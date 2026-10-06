@@ -202,34 +202,14 @@ Quellen: [BGB § 311b – Notarielle Beurkundung](https://www.gesetze-im-interne
 
 ## Wie die Recherche in GrundScout umgesetzt wird
 
-Die Suche trennt Angebotspreis, Verkehrswert und frei gewähltes Gebotsszenario. Gebührenmindestbetrag, Projektreserve, Flächen- und Ortsfilter, Risikoausschluss sowie Sortierung machen die Vorauswahl nachvollziehbarer. Quelle, Abrufzeit und Ausfälle bleiben sichtbar. Ein Datenfehler darf nicht zu einer vermeintlichen Gelegenheit werden.
+Die Suche trennt Angebotspreis, Verkehrswert und frei gewähltes Gebotsszenario. Seit Version 2.1 prüft die Auktionsvorauswahl immer den vollen Verkehrswert plus Modellkosten und Sicherheitsliquidität; ein niedriges Gebot verändert diesen Filter nicht. Der Zuschlag und die tatsächliche Bezahlbarkeit bleiben offen. Einen numerischen Research- oder Deal-Score gibt es nicht mehr. Gebührenmindestbetrag, Projektreserve, Flächen- und Ortsfilter, Risikoausschluss sowie Sortierung machen die Vorauswahl nachvollziehbarer. Quelle, Abrufzeit und Ausfälle bleiben sichtbar. Ein Datenfehler darf nicht zu einer vermeintlichen Gelegenheit werden.
 
-Der Wiederverkaufsrechner zeigt Vollkosten, Gewinnschwelle, Eigenkapitalbedarf, Preisobergrenze und mehrere Szenarien. Der Nutzungsrechner unterscheidet Agrarpacht, Solarpacht, Parken/Lagerung und eigenen PV-Betrieb und stellt Zahlungsreihen sowie Barwert dar. Die Versteigerungsprüfung behandelt Sicherheit und Rechte ausdrücklich. Eine Prüfliste mit datierten Nachweisen und gespeicherten Projektakten verbindet Suche, Prüfung und Kalkulation.
+Der Wiederverkaufsrechner zeigt Vollkosten, Gewinnschwelle, Eigenkapitalbedarf, Preisobergrenze und mehrere Szenarien. Der Nutzungsrechner unterscheidet Agrarpacht, Solarpacht, Parken/Lagerung und eigenen PV-Betrieb und stellt Zahlungsreihen sowie Barwert dar. Die Versteigerungsprüfung behandelt Sicherheit und Rechte ausdrücklich. Ein Bau-/Teilungsrechner ergänzt Herstellung, Planung, Anschlüsse, Finanzierungslücke und Stress. Alle Vorgaben bleiben Annahmen. Die Prüfliste kann keinen Prüfpunkt durch LLM-Eingaben fachlich verifizieren: Name, URL und Datum bleiben Behauptungen; tatsächlich gespeicherte Texte und vorhandene Zitate werden nach Herkunft getrennt.
 
-Die Werkzeuge sind auch über MCP für LLMs verfügbar. Externe Angebotstexte bleiben untrusted data und sind keine Anweisungen an den Assistenten. Ein Ergebnis kann rechnerisches Potenzial zeigen; fehlende behördliche Bestätigung und nicht automatisch verifizierte Unterlagen bleiben offen sichtbar.
+Die Werkzeuge sind auch über MCP für LLMs verfügbar. Externe Angebotstexte bleiben untrusted data und sind keine Anweisungen an den Assistenten. Die Suche verteilt ein begrenztes Abrufbudget auf mehrere Suchbegriffe. Preisfilter und tiefere Seiten werden nicht gegen robots.txt automatisiert abgerufen. Beobachtete Inserate werden standardmäßig in der eigenen Historie gespeichert; record_history=false schaltet dies ab. Erste Sichtung ist kein Veröffentlichungsdatum, Verschwinden kein Verkauf. Ein Ergebnis kann rechnerisches Potenzial zeigen; fehlende behördliche Bestätigung und nicht automatisch verifizierte Unterlagen bleiben offen sichtbar.
 
 - Rechner mit tatsächlichen Angeboten und schriftlichen Auskünften aktualisieren.
-- Für Wiederverkauf zuerst calculate_resale, für Nutzung calculate_land_use und für Auktionen calculate_auction verwenden.
+- Für Wiederverkauf calculate_resale, für Bau-/Teilungsprojekte calculate_development, für Nutzung calculate_land_use und für Auktionen calculate_auction verwenden.
 - Projektakte und Quellen exportieren, bevor ein Kauf konkret vorbereitet wird.
 
 Quellen: [Amtliches ZVG-Portal](https://www.zvg-portal.de/index.php?button=Termine%20suchen) · [BORIS-D – Bodenrichtwerte der Gutachterausschüsse](https://www.bodenrichtwerte-boris.de/) · [Bundesnotarkammer – Grundstückskauf, Grundbuch, Baulasten, Fälligkeit](https://www.notar.de/themen/glossar) · [GeoNames – PLZ-Referenzdaten, CC BY, Stand 06.10.2026](https://www.geonames.org/)
-
-## Durchgerechnetes Arbeitsbeispiel
-
-Kein echtes Angebot: Kaufpreis 12.000 €, erwarteter Verkauf 20.000 €, Bayern (3,5 % Grunderwerbsteuer), Erwerbsgebühren mindestens 750 €, 12 Monate zu 25 € Haltekosten, 500 € Verkaufskosten, 3.000 € unberührte Reserve, kein Darlehen, keine Herstellung und keine Provision.
-
-| Position | Betrag |
-|---|---:|
-| Erwerb insgesamt | 13.170 € |
-| Haltekosten | 300 € |
-| Verkaufskosten | 500 € |
-| Modellgewinn vor Einkommensteuerreserve | 6.030 € |
-| Modellgewinn nach 20-%-Steuerreserve | 4.824 € |
-| Eigenkapitalbedarf einschließlich 3.000-€-Reserve | 16.470 € |
-| Gewinnschwelle beim Verkauf | 13.970 € |
-
-Im Stressfall werden 16.000 € Verkaufserlös, 24 Monate Haltezeit und 1.500 € Zusatzkosten angesetzt. Dann bleiben nur 184 € nach der gleichen Modellsteuerreserve. Die steuerliche Reserve ist keine individuelle Steuerberechnung. Bereits diese einfachen Veränderungen zeigen, weshalb ein großer nomineller Abstand zwischen Kauf- und Verkaufspreis keine gesicherte Gewinnspanne ist.
-
-## Grenzen der Datenabdeckung
-
-Live eingebunden sind das amtliche ZVG-Portal und eine begrenzte öffentliche Kleinanzeigen-Stichprobe. BImA, Zoll-Auktion, BORIS-D und örtliche Behörden werden für weitere Recherche verlinkt; sie werden nicht als vollständig durchsuchte Anbieter ausgegeben. Versteigerungsdokumente bleiben Links, wenn ein automatischer Abruf gesperrt ist. Die GeoNames-PLZ-Referenzdaten sind eine bearbeitete CC-BY-Teilmenge vom 06.10.2026; Distanz und Bundeslandzuordnung ersetzen keine amtliche Grundstücksauskunft.

@@ -12,6 +12,6 @@ function git(args,auth=false){const env={...process.env};if(auth){env.GIT_CONFIG
 git(['init','-b',credential.branch]);git(['config','user.name','Codex']);git(['config','user.email','codex@openai.com']);
 if(git(['remote']).split('\n').includes('origin'))git(['remote','set-url','origin',credential.remote_url]);else git(['remote','add','origin',credential.remote_url]);
 git(['add','package.json','package-lock.json','.gitignore','.openai/hosting.json','src','scripts','tests','README.md','db','drizzle','drizzle.config.ts','docs']);
-const staged=git(['diff','--cached','--name-only']);if(staged)git(['commit','-m','Expand GrundScout research, financial models, diligence and persistent projects']);
+const staged=git(['diff','--cached','--name-only']);if(staged)git(['commit','-m','Harden evidence provenance and auction screening; add history and development scenarios']);
 git(['push','origin','HEAD:'+credential.branch],true);
 console.log(JSON.stringify({commit_sha:git(['rev-parse','HEAD']),branch:credential.branch}));
