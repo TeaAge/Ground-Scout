@@ -1,0 +1,17 @@
+{
+  "name": "grundscout",
+  "version": "1.0.0",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "dev": "node scripts/dev.mjs",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "dependencies": {
+    "linkedom": "0.18.12"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12"
+  }
+}
