@@ -1,41 +1,47 @@
-# GrundScout
+# GrundScout 2
 
-Privates, deutschsprachiges Recherchewerkzeug für Grundstücke in Deutschland. Enthält Browseroberfläche, JSON-HTTP-Endpunkte und einen stateless Streamable-HTTP-MCP-Server. Keine LLM-API oder kostenpflichtiger Suchschlüssel erforderlich.
+Deutschlandweite Grundstücksrecherche für ein Ausgangsbudget von 20.000 €. Browseroberfläche und 18 MCP-Werkzeuge verbinden Suche, belastbare Vorprüfung und Wirtschaftlichkeitsmodelle. Die bestehende private Site bleibt erhalten.
 
-## Start
+## Funktionen
 
-Node.js 24 oder neuer: `npm ci`, `npm run dev`. Die lokale Entwicklung läuft ausschließlich auf `127.0.0.1:4173` und setzt eine lokale Testidentität. Diese Entwicklungsbrücke wird nicht veröffentlicht. Falls dein Rechner einen Proxy benötigt: `NODE_USE_ENV_PROXY=1 npm run dev`.
+- Amtliche ZVG-Suche über 16 Bundesländer und begrenzte öffentliche Kleinanzeigen-Stichprobe; Quellenstatus, Abrufzeit, Cache und ehrliche Abdeckung.
+- Bauland und Solar-Prüfflächen getrennt; Preisart Angebot / Verkehrswert / Gebotsszenario bleibt erhalten.
+- Ort, PLZ, ungefähre Umkreissuche, Fläche, Terminfenster, Risikoausschluss, Sortierung, Pagination, JSON- und CSV-Export.
+- Erwerbsmodell mit Steuer, Gebührenmindestbetrag, angegebener Provision und Reserve; keine Vollkostengarantie.
+- Wiederverkauf: Vollkosten, Halten, einfaches Darlehen, Steuerreserve, Gewinnschwelle, Preisobergrenze und drei Szenarien.
+- ZVG: 10-%-Sicherheitsliquidität auf Verkehrswert, Bargebot, Rechte, Wertgrenzen und Zinsen. Sicherheit wird nicht doppelt als Kaufaufwand gezählt.
+- Agrarpacht, Solarpacht, Parken/Lagerung, PV-Betrieb: Zahlungsreihe, Barwert, Betriebsamortisation, Verzögerung und Restwert.
+- Strenger Wertvergleich: getrennte Angebote / Transaktionen / Gutachten bzw. BORIS; gleiche PLZ, Nutzung, Entwicklung und Erschließung; Alter, ähnliche Fläche, unabhängige Objekte und begründete Anpassungen.
+- Strategieabhängige Prüfung: fehlende, behauptete, dokumentierte und blockierte Nachweise. Kritische Lücken werden nicht durch einen Durchschnitt verdeckt.
+- Dauerhafte eigene Projektakten und Suchprofile in Sites D1; Eigentumsprüfung bei jedem Zugriff, Revisionen gegen versehentliches Überschreiben.
+- Ausführlicher Quellenleitfaden mit 18 Themen; [vollständige Recherche](docs/recherche.md), [Schemas](docs/tool-schemas.json), [Rechenbeispiele](docs/rechenbeispiele.json).
 
-`npm test` prüft Preise, Flächen, Budget, Versteigerungsdaten, Ausschlussmerkmale, Vergleichsregeln, robots.txt und MCP-Authentifizierung. `npm run build` erstellt einen Cloudflare-kompatiblen ESM-Worker in `dist/server/index.js`.
+## Entwicklung
 
-## Werkzeuge
+Node 24, `npm ci`, `npm test`, `NODE_USE_ENV_PROXY=1 npm run dev`, `npm run build`.
 
-- `search_land`: Bundesland, Nutzung (`building`, `solar`, `all`), Quelle, Gesamtbudget, Projektreserve, hypothetische Gebotsquote, Mindestfläche und Ergebnislimit.
-- `assess_land`: Bis zu 30 externe Kandidaten. Abschlag nur bei bekanntem Preis bzw. gekennzeichnetem Gebotsszenario und übergebener HTTPS-Wertreferenz. Referenzen werden nicht automatisch inhaltlich verifiziert.
-- `plan_land_research`: Zielgerichtete Suchanfragen, amtliche Quellen und Prüfschritte.
+Der lokale HTTP-Server läuft ausschließlich auf 127.0.0.1:4173. Nur diese Entwicklungsbrücke setzt die lokale Testidentität. Der produktive Worker verlangt die von Sites gesetzte `oai-authenticated-user-id`. Lokal wird dieselbe generierte SQL-Struktur mit Node SQLite genutzt; lokale Daten liegen ignoriert in `.sites-runtime/`.
 
-MCP: `POST /mcp` mit JSON-RPC `initialize`, `tools/list`, `tools/call`, `ping` und Notifications. Protokollversionen 2024-11-05, 2025-03-26 und 2025-06-18. JSON-Antworten, kein SSE-Dauerstream und keine Sessions. `GET` antwortet mit 405. Werkzeuge sind lesend. Ihre Ergebnisse enthalten fremde, nicht vertrauenswürdige Angebotstexte.
+D1-Schema in `db/schema.ts`; Änderungen mit `npm run db:generate`. Generierte Dateien unter `drizzle/` werden geprüft, versioniert und mit dem Worker ausgeliefert. Produktiv findet keine Laufzeit-Tabellenerzeugung statt. Bereits angewandte Migrationen bleiben unverändert.
 
-Weitere Schnittstellen: `POST /api/search`, `/api/assess`, `/api/plan`, `GET /api/tools`, `/health`. Browser und MCP verwenden dieselbe Suchlogik. Optionale WebMCP-Registrierung erfolgt nur bei Unterstützung von `document.modelContext`.
+## MCP / API
 
-## Quellen und Effizienz
+Stateless Streamable HTTP: POST `/mcp`. Discovery ohne Nutzerdaten; Tools-Aufrufe brauchen die private Sites-Anmeldung. Werkzeugdefinitionen: GET `/api/tools`. Einheitliche Browser-API: POST `/api/tool` mit `{ "name": "calculate_resale", "arguments": { "purchase_eur": 12000, "sale_eur": 20000, "state": "by" } }`. Die alten Routen `/api/search`, `/api/assess` und `/api/plan` bleiben kompatibel.
 
-Die ZVG-Suche fragt die zugänglichen amtlichen Suchübersichten mit den Grundstückskategorien 15, 16 und 17 über alle 16 Bundesländer ab. Geschützte Detail- und Anhangseiten werden nur verlinkt. Kleinanzeigen liefert eine begrenzte Stichprobe der ersten zwei erlaubten Suchseiten pro Suchbegriff, mit lokaler Budgetfilterung. Robots-Regeln werden vor Abrufen berücksichtigt. Keine Anmeldung, CAPTCHA-Umgehung oder gesperrten internen APIs der Quellen.
+Recherche: `search_land`, `plan_land_research`, `assess_land`, `get_land_research_guide`, `list_land_sources`.
 
-Maximal drei gleichzeitige Abrufe; Verkaufsseiten maximal zwei. Quellen haben Größen- und Zeitlimits. Resultate werden je Worker-Isolat 15 Minuten zwischengespeichert und gleichzeitige identische Abrufe zusammengeführt. Der Cache ist flüchtig und garantiert keinen überregionalen gemeinsamen Cache. Fehler einer Quelle bleiben sichtbar; kein Ersatz durch erfundene Datensätze. Abrufzeit bedeutet nicht Publikationszeit oder erneut bestätigte Objektverfügbarkeit.
+Berechnung und Prüfung: `calculate_resale`, `calculate_auction`, `calculate_land_use`, `compare_land_references`, `check_land_diligence`.
 
-## Bewertungsgrenzen
+Ablage: `save_land_project`, `get_land_project`, `list_land_projects`, `delete_land_project`, `export_land_project`, `save_land_search`, `list_land_searches`, `delete_land_search`.
 
-- „Unbebaut“ bestätigt weder Baurecht noch PV-Zulässigkeit. Bauland- und PV-Indizien stammen aus öffentlichen Beschreibungen.
-- Verkehrswert ist kein Angebotspreis. Ein Gebotsszenario verspricht keinen Zuschlag; Wertgrenzen und bestehenbleibende Rechte werden nicht automatisch bewertet.
-- Mehrere Wertangaben bleiben unaufgelöst, statt einen Gesamtwert zu erfinden.
-- Der Kostenfilter verwendet bekannte Bundesland-Grunderwerbsteuer bzw. konservativ 6,5 % bei unbekanntem Bundesland, zusätzlich pauschal 1 % sonstige Gebühren bei Auktionen und 2 % bei normalen Käufen. Provision, Erschließung, Rechte und weitere Risiken sind nicht vollständig enthalten. Steuersätze sind Implementierungsannahmen (Stand Oktober 2026), keine verbindliche Beratung. Bremens Satz wurde gegen https://www.service.bremen.de/dienstleistungen/grunderwerbsteuer-9673 geprüft.
-- Preisauffälligkeiten aus Verkaufsangeboten benötigen mindestens drei andere Angebote derselben PLZ, ähnlicher Fläche und Baulandkategorie. Der Vergleich verwendet Angebotspreise, keine Verkaufspreise. Duplikate werden anhand der Quell-ID entfernt; Mehrfachanzeigen desselben Grundstücks können trotzdem den Vergleich verzerren.
-- BORIS-Werte dürfen nur für passende Nutzungsart, Entwicklungszustand, Stichtag und Lage angepasst verwendet werden. Das Werkzeug importiert nicht automatisch nationale Bodenrichtwertdaten.
-- Die lokale Anbieter-Stichprobe ist weder eine vollständige Deutschlandabdeckung noch ein Beweis der Bebaubarkeit oder Unterbewertung. Bundeslandfilter schließen Verkaufsangebote ohne belegtes Bundesland aus.
+Die bestehende GrundScout-Verbindung bleibt derselbe private MCP-Endpunkt. Eine persönliche Plugin-Verbindung muss vom Nutzer verfügbar gemacht werden; sie wird nicht durch Quellcodeinstallation automatisch eingerichtet. Externe MCP-Clients müssen die Sites-Anmeldung unterstützen. Optionale `document.modelContext`-Registrierung erfolgt nur bei Browserunterstützung.
 
-## Hosting und Verbindung
+## Quellen und Grenzen
 
-Die private Site schützt Datenzugriffe am Hosting-Rand. Der Worker verlangt für Datenendpunkte das von Sites bestätigte Header-Feld `oai-authenticated-user-id`. Discovery liefert keine privaten Daten. Für ChatGPT/Codex wird die von Sites bereitgestellte persönliche Plugin-Verbindung verwendet. Andere MCP-Clients benötigen Unterstützung für die entsprechende OAuth-Anmeldung.
+Live-Angebote sind nicht der gesamte Markt. Amtliche Termine können fehlen oder sich ändern. BORIS, BImA, Zoll und örtliche Quellen sind Recherchelinks, keine eingebauten vollständigen Suchadapter. ZVG-Detailseiten und Dokumente werden verlinkt; robots.txt und Weiterleitungs-/Hostgrenzen werden eingehalten. Es gibt kein CAPTCHA- oder Login-Umgehen. Maximal drei gleichzeitige Netzabrufe, 15-Minuten-Cache, gebündelte identische Anfragen, begrenzte Seitentiefe und Reaktionsgröße.
 
-Kein Kauf, Gebot oder Kontakt mit Verkäufern wird ausgelöst. Sämtliche Prüfungen sind Recherche.
+[GeoNames](https://www.geonames.org/) liefert eine bearbeitete Referenz von 8.161 eindeutigen Siedlungs-PLZ; Attribution und Bearbeitung in [geodata-attribution.md](docs/geodata-attribution.md). Bundesland und Distanzen sind abgeleitete Referenzen, keine amtlichen Flurstücksdaten. Mehrdeutige PLZ bleiben ungeklärt. Snapshot 06.10.2026.
+
+Unterbewertung, Baurecht, Netzanschluss, Quelleninhalt und vorgelegte Unterlagen werden nicht automatisch rechtlich bestätigt. 0 % Steuerreserve bedeutet keine Steuerfreiheit. Darlehen werden ohne Tilgungsverlauf modelliert. Der PV-Beispielsatz 6,19 ct/kWh gilt nur bei passenden Voraussetzungen und Inbetriebnahmestichtag August–Dezember 2026; spätere Projekte brauchen aktuelle Werte. Pachtmittelwert 357 €/ha/Jahr stammt aus der Landwirtschaftsstatistik 2023, nicht aus einem aktuellen örtlichen Angebot. Keine automatischen Käufe, Gebote, Kontaktaufnahmen oder unbeaufsichtigten Suchläufe.
+
+Nutzerakten sind private Kontodaten. Sie können vollständig exportiert und ausdrücklich gelöscht werden. Schreib-/Löschwerkzeuge sind entsprechend gekennzeichnet; API/MCP-Originprüfung, begrenzte Anfragen, vorbereitete SQL-Anweisungen und escaped UI-Texte schützen den Zugriff. CSV-Export schützt gegen Formelausführung durch Angebotstext.
