@@ -1,5 +1,6 @@
 import { parseHTML } from 'linkedom';
 import {postalLocation,postalCenter,distanceKm} from './geography.mjs';
+import {SOURCE_CATALOG} from './source-catalog.mjs';
 
 export const STATES = {bw:'Baden-Württemberg',by:'Bayern',be:'Berlin',br:'Brandenburg',hb:'Bremen',hh:'Hamburg',he:'Hessen',mv:'Mecklenburg-Vorpommern',ni:'Niedersachsen',nw:'Nordrhein-Westfalen',rp:'Rheinland-Pfalz',sl:'Saarland',sn:'Sachsen',st:'Sachsen-Anhalt',sh:'Schleswig-Holstein',th:'Thüringen'};
 export const TAX = {bw:.05,by:.035,be:.06,br:.065,hb:.055,hh:.055,he:.06,mv:.06,ni:.05,nw:.065,rp:.05,sl:.065,sn:.055,st:.05,sh:.065,th:.05};
@@ -22,7 +23,13 @@ Object.assign(SEARCH_SCHEMA.properties,{
   record_history:{type:'boolean',default:true},
   offset:{type:'integer',minimum:0,maximum:10000,default:0},
   include_unverified_regions:{type:'boolean',default:false},
-  refresh:{type:'boolean',default:false,description:'Quellen neu laden; Rate-Limits und robots.txt bleiben gültig.'}
+  include_public_sources:{type:'boolean',default:true},
+  public_source_ids:{type:'array',items:{type:'string',enum:SOURCE_CATALOG.map(s=>s.id)},maxItems:14,default:SOURCE_CATALOG.filter(s=>s.default_enabled).map(s=>s.id)},
+  public_page_budget:{type:'integer',minimum:1,maximum:40,default:16},
+  include_registered_sources:{type:'boolean',default:true},
+  include_classifieds:{type:'boolean',default:false,description:'Gemischte Kleinanzeigen zusätzlich abfragen; erkannte Maklerangebote werden ausgeschlossen.'},
+  robots_policy:{type:'string',enum:['observe','respect'],default:'observe',description:'observe protokolliert robots.txt als Hinweis; respect beachtet die Regeln. Zugangssperren bleiben bestehen.'},
+  refresh:{type:'boolean',default:false,description:'Quellen neu laden; technische Abrufgrenzen bleiben bestehen.'}
 });
 export function validateSearch(input={}) {
   if (!input || typeof input!=='object' || Array.isArray(input)) throw new Error('Suchparameter müssen ein Objekt sein.');
@@ -102,6 +109,7 @@ export function parseSales(html,now=new Date()) {
     const heading=el.querySelector('h2,h3');const title=clean(heading?.textContent||data.title||data.name);
     for(const n of el.querySelectorAll('script,style,svg'))n.remove();
     const text=clean(el.textContent),description=clean(data.description||'');
+    if(/Immobilienmakler|Maklerprovision|Courtage|Vermittlungsprovision|Maklerunternehmen/i.test(text+' '+description))continue;
     if(/(?:\bgesuch\b|suche.{0,30}(?:grundstück|grundstueck)|zu vermieten|verpacht|mietgarten|pachtgarten|tausche)/i.test(title))continue;
     const priceNodes=[...el.querySelectorAll('p,span')].map(n=>clean(n.textContent)).filter(t=>t.length<55&&/\d.*(?:€|EUR)/i.test(t));
     const priceText=priceNodes[0]||'';const price=priceFromText(priceText);if(!price||price<100)continue;
@@ -133,13 +141,16 @@ export function attachComparables(items) {
     return {...item,discount:{status:'offer_sample_deviation_only',market_value_verified:false,percent:Math.round((1-item.price_eur/item.area_m2/median)*100),reference_eur:Math.round(median*item.area_m2),basis:'Median von Angebotspreisen gleicher PLZ, ähnlicher Fläche und Kategorie; keine Verkaufspreise oder amtliche Bewertung.',confirmed:false,comparable_count:comps.length,sources:comps.slice(0,8).map(c=>c.source_url)}};
   });
 }
+export function passesLandFilters(x,options){
+  const patterns={partial:/anteil/i,forest:/wald|forst/i,access:/wege|verkehrs|arrondierung|zufahrt/i,leasehold:/erbbaurecht/i,contamination:/bodenbelastung/i,building_duty:/baupflicht|wiederverkauf/i};
+const distance=options.radius_km&&x.geo?distanceKm(postalCenter(options.center_postal_code),x.geo):null;return (!options.radius_km||distance!==null&&distance<=options.radius_km)&&!x.canceled&&!x.expired&&(!options.min_area_m2||x.area_m2>=options.min_area_m2)&&(!options.max_area_m2||x.area_m2&&x.area_m2<=options.max_area_m2)&&(!options.locality||clean(x.location).toLowerCase().includes(options.locality.toLowerCase()))&&(!options.postal_prefix||postal(x)?.startsWith(options.postal_prefix))&&(!options.auction_after||x.source!=='auction'||x.auction_date&&x.auction_date>=options.auction_after)&&(!options.auction_before||x.source!=='auction'||x.auction_date&&x.auction_date<=options.auction_before)&&!options.excluded_risks.some(k=>x.issues.some(i=>patterns[k].test(i)))&&(options.use!=='building'||x.building_status==='indicated'||options.include_unknown&&x.building_status==='unknown'&&!x.issues.some(i=>/wege|wald|anteil/i.test(i)))&&(options.use!=='solar'||x.solar_status==='indicated'||options.include_unknown&&x.solar_status==='needs_review');
+}
 export function rankAndFilter(items,options) {
   const unique=[...new Map(items.map(x=>[x.id,x])).values()];const evaluated=attachComparables(unique).map(x=>{
     const costs=acquisitionEstimate(x,options);
     return {...x,confirmed_undervaluation:false,costs,distance_km_approx:options.radius_km&&x.geo?distanceKm(postalCenter(options.center_postal_code),x.geo):null,triage:{status:x.issues.length?'risks_identified':'documents_required',known_fields:[...(x.area_m2?['area']:[]),...(x.state?['state']:[]),...(x.auction_date?['auction_date']:[])],issues:x.issues,permission_verified:false,profit_assessment:'not_assessed'},price_signal:x.discount?'offer_sample_deviation_only':x.source==='auction'?'auction_terms_required':'unproven'};
   });
-  const patterns={partial:/anteil/i,forest:/wald|forst/i,access:/wege|verkehrs|arrondierung|zufahrt/i,leasehold:/erbbaurecht/i,contamination:/bodenbelastung/i,building_duty:/baupflicht|wiederverkauf/i};
-  const filtered=evaluated.filter(x=>(!options.radius_km||x.distance_km_approx!==null&&x.distance_km_approx<=options.radius_km)&&!x.canceled&&!x.expired&&x.costs.screening_total_eur!==null&&x.costs.screening_total_eur<=options.budget_eur&&(x.source!=='auction'||x.costs.security_plus_reserve_within_budget)&&(!options.min_area_m2||x.area_m2>=options.min_area_m2)&&(!options.max_area_m2||x.area_m2&&x.area_m2<=options.max_area_m2)&&(!options.locality||clean(x.location).toLowerCase().includes(options.locality.toLowerCase()))&&(!options.postal_prefix||postal(x)?.startsWith(options.postal_prefix))&&(!options.auction_after||x.source!=='auction'||x.auction_date&&x.auction_date>=options.auction_after)&&(!options.auction_before||x.source!=='auction'||x.auction_date&&x.auction_date<=options.auction_before)&&!options.excluded_risks.some(k=>x.issues.some(i=>patterns[k].test(i)))&&(options.use!=='building'||x.building_status==='indicated'||options.include_unknown&&x.building_status==='unknown'&&!x.issues.some(i=>/wege|wald|anteil/i.test(i)))&&(options.use!=='solar'||x.solar_status==='indicated'||options.include_unknown&&x.solar_status==='needs_review'));
+  const filtered=evaluated.filter(x=>passesLandFilters(x,options)&&x.costs.screening_total_eur!==null&&x.costs.screening_total_eur<=options.budget_eur&&(x.source!=='auction'||x.costs.security_plus_reserve_within_budget));
   const value=(x,k)=>k==='total_cost'?x.costs.screening_total_eur:k==='unit_price'?x.area_m2?(x.source==='auction'?x.valuation_eur:x.price_eur)/x.area_m2:Infinity:k==='auction_date'?x.auction_date||'9999':k==='discount'?-(x.discount?.percent??-Infinity):x.issues.length;
   return filtered.map(x=>({...x,budget_headroom_eur:x.source==='auction'?null:options.budget_eur-x.costs.screening_total_eur,data_quality:{known_area:!!x.area_m2,known_state:!!x.state,has_primary_auction_source:x.provider==='ZVG-Portal · Justiz',permission_verified:false,comparable_reference:!!x.discount},ranking_basis:'Ausgewiesene Sortierregel; kein numerischer Deal- oder Investmentscore.'})).sort((a,b)=>{const av=value(a,options.sort),bv=value(b,options.sort);return (av<bv?-1:av>bv?1:0)||a.costs.screening_total_eur-b.costs.screening_total_eur;});
 }

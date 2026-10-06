@@ -1,5 +1,7 @@
 # Grundstücke günstig kaufen, wiederverkaufen oder wirtschaftlich nutzen
 
+> Versionshinweis: Dieser Leitfaden beschreibt teilweise den Stand 2.1. GrundScout 2.2 ergänzt öffentliche Direktquellen, frei registrierbare Quellen, PDF-Textabruf und konfigurierbare robots-Strategien. Aktueller Funktionsumfang und tatsächliche Quellentests: [Quellenausbau](quellenausbau.md).
+
 Recherche für Deutschland · Stand 2026-10-06 · Ausgangsbudget 20.000 €
 
 ## Was mit 20.000 € realistisch ist

@@ -15,6 +15,13 @@
       "when": 1791313768906,
       "tag": "0001_dear_risque",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1791320303622,
+      "tag": "0002_vengeful_ego",
+      "breakpoints": true
     }
   ]
 }

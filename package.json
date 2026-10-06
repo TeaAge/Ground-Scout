@@ -1,6 +1,6 @@
 {
   "name": "grundscout",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "type": "module",
   "private": true,
   "scripts": {
@@ -11,7 +11,8 @@
   },
   "dependencies": {
     "drizzle-orm": "^0.44.7",
-    "linkedom": "0.18.12"
+    "linkedom": "0.18.12",
+    "unpdf": "^1.8.1"
   },
   "devDependencies": {
     "drizzle-kit": "^0.31.6",

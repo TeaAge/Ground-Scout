@@ -1,6 +1,14 @@
-# GrundScout 2.1
+# GrundScout 2.2
 
-Deutschlandweite Grundstücksrecherche für 20.000 € Gesamtbudget. Browseroberfläche und 25 MCP-Werkzeuge unterstützen Kandidatensuche, tatsächliche Textherkunft, offene Prüfungen und Wirtschaftlichkeitsszenarien. Die bestehende private Site und MCP-Verbindung bleiben erhalten.
+Deutschlandweite Grundstücksrecherche für 20.000 € Gesamtbudget. Browseroberfläche und 31 MCP-Werkzeuge unterstützen Kandidatensuche, tatsächliche Textherkunft, offene Prüfungen und Wirtschaftlichkeitsszenarien. Die bestehende private Site und MCP-Verbindung bleiben erhalten.
+
+## Quellenverwaltung und öffentliche Direktverkäufer
+
+14 zusätzliche Quellenprofile für Gerichte, BVVG, Landgesellschaft, Kommunen und öffentliche Verkäufer; neun standardmäßig aktiv. Eigene öffentliche HTTPS-Quellen mit CSS-Selektoren ergänzen. Begrenzter Crawl mit Round-Robin-Seitenbudget, Detailtiefe, PDF-/externen Links und privaten Abrufberichten. Bekannte Maklerportale ausgeschlossen, Kleinanzeigen nur opt-in.
+
+`robots_policy=observe` protokolliert Regeln als Hinweis; `respect` beachtet sie. Zugangssperren, CAPTCHA und HTTP 401/403/429 werden nicht umgangen. Keine vollständige Marktdeckung behauptet. Mindestgebote, Orientierungswerte und Angebote nach Gebot bekommen keine Kaufpreis- oder Budgetbestätigung.
+
+[Tatsächlich geprüfte Quellen, Ablauf und weitere Verbesserungen](docs/quellenausbau.md). Neue Werkzeuge: `list_land_crawl_sources`, `save_land_crawl_source`, `delete_land_crawl_source`, `crawl_land_source`, `get_land_crawl_runs`, `inspect_land_url`.
 
 ## Änderungen nach der kritischen Prüfung
 
@@ -16,7 +24,7 @@ Vollständige Einordnung aller zwölf Kritikpunkte: [kritische Bewertung](docs/k
 
 ## Bestehende Funktionen
 
-ZVG-Suche über 16 Bundesländer und begrenzte öffentliche Kleinanzeigen-Stichprobe; Ort, PLZ, ungefähre Umkreissuche, Fläche, Terminfenster, Risikoausschluss, Sortierung, Pagination, JSON-/CSV-Export. Bauland und Solar-Prüfflächen getrennt. Bei Bauland ist ungeklärte Nutzung standardmäßig ausgeschlossen; ein Anbieterhinweis verifiziert trotzdem kein Baurecht.
+ZVG-Suche über 16 Bundesländer, öffentliche Direktquellen, eigene Quellen und optionale Kleinanzeigen-Stichprobe; Ort, PLZ, ungefähre Umkreissuche, Fläche, Terminfenster, Risikoausschluss, Sortierung, Pagination, JSON-/CSV-Export. Bauland und Solar-Prüfflächen getrennt. Bei Bauland ist ungeklärte Nutzung standardmäßig ausgeschlossen; ein Anbieterhinweis verifiziert trotzdem kein Baurecht.
 
 Wiederverkauf rechnet Erwerb, Halten, einfache Finanzierung, Steuerreserve, Gewinnschwelle, Preisobergrenze und drei Szenarien. Auktionen rechnen Sicherheit, Rechte, Wertgrenzen und Zinsen. Agrarpacht, Solarpacht, Parken/Lagerung und PV-Betrieb besitzen getrennte Zahlungsreihen, Barwert und Amortisation. Erwerbs-/Projektkosten und genehmigte Nutzung werden durch das Rechnen nicht bewiesen.
 
@@ -26,7 +34,7 @@ Eigene Projektakten, Suchprofile, Quelltexte und Anzeigenbeobachtungen liegen da
 
 Node 24: `npm ci`, `npm test`, `NODE_USE_ENV_PROXY=1 npm run dev`, `npm run build`.
 
-Der lokale Server läuft nur auf 127.0.0.1:4173 und setzt ausschließlich dort eine lokale Testidentität. Produktiv stammt `oai-authenticated-user-id` von Sites. Lokale Daten liegen ignoriert in `.sites-runtime/`. D1-Schema: `db/schema.ts`; Änderungen mit `npm run db:generate`. Generierte SQL-Migrationen werden geprüft und ausgeliefert. Angewandte Migrationen bleiben unverändert. Version 2.1 ergänzt drei Tabellen ohne Eingriffe in vorhandene Projekte/Suchprofile.
+Der lokale Server läuft nur auf 127.0.0.1:4173 und setzt ausschließlich dort eine lokale Testidentität. Produktiv stammt `oai-authenticated-user-id` von Sites. Lokale Daten liegen ignoriert in `.sites-runtime/`. D1-Schema: `db/schema.ts`; Änderungen mit `npm run db:generate`. Generierte SQL-Migrationen werden geprüft und ausgeliefert. Angewandte Migrationen bleiben unverändert. Version 2.2 ergänzt `crawl_sources`, `crawl_runs` und Dokumentmetadaten. Bestehende Projekt- und Suchdaten werden erhalten.
 
 ## MCP / API
 
@@ -39,13 +47,13 @@ Stateless Streamable HTTP: POST `/mcp`. Discovery ohne Nutzerdaten; Tools-Aufruf
 - Projektakten: `save_land_project`, `get_land_project`, `list_land_projects`, `delete_land_project`, `export_land_project`.
 - Suchprofile: `save_land_search`, `list_land_searches`, `delete_land_search`.
 
-Nachweisablauf: Text tatsächlich abrufen oder hinterlegen → Dokument-ID → wortgetreues Zitat mit Prüfpunkt verknüpfen → Textnachweis-ID als `evidence_id` in `check_land_diligence` verwenden. Nur der Server setzt die Herkunft. Eingereichter Text bleibt `user_submitted`, auch mit amtlicher URL. Ein serverseitiger Abruf ist `server_retrieved`. Ein Zitatbezug bestätigt das Vorkommen im Text, keine Richtigkeit oder Anwendung auf das Flurstück. PDF-Originale werden nicht automatisch geparst/archiviert. Der alte Eingabestatus `documented` wird zur Kompatibilität angenommen, aber zu `claimed` herabgestuft. Kein LLM kann `verified` setzen; kritische fachliche Prüfungen bleiben unabhängig offen.
+Nachweisablauf: Text tatsächlich abrufen oder hinterlegen → Dokument-ID → wortgetreues Zitat mit Prüfpunkt verknüpfen → Textnachweis-ID als `evidence_id` in `check_land_diligence` verwenden. Nur der Server setzt die Herkunft. Eingereichter Text bleibt `user_submitted`, auch mit amtlicher URL. Ein serverseitiger Abruf ist `server_retrieved`. Ein Zitatbezug bestätigt das Vorkommen im Text, keine Richtigkeit oder Anwendung auf das Flurstück. Öffentliche PDF werden bis 6 MB und 25 Seiten gelesen; die Originalbytes werden gehasht, aber nicht dauerhaft archiviert. Teiltexte und OCR-Bedarf sind ausgewiesen. Der alte Eingabestatus `documented` wird zur Kompatibilität angenommen, aber zu `claimed` herabgestuft. Kein LLM kann `verified` setzen; kritische fachliche Prüfungen bleiben unabhängig offen.
 
 Die bestehende private GrundScout-Verbindung bleibt derselbe MCP-Endpunkt. Ein Nutzer muss diese Verbindung in seinem LLM-Client verfügbar machen; externe Clients brauchen Sites-Anmeldung. Optionale Browser-Registrierung über `document.modelContext` nur bei Unterstützung. Kein neuer Plugin- oder Authentifizierungsdienst wird eingerichtet.
 
 ## Datenlage und Grenzen
 
-Live-Angebote sind kein vollständiger Markt. BImA, Zoll, BORIS und kommunale Quellen sind ohne eigene vollständige Suchadapter weiterhin Recherchewege. Freigegebene öffentliche Textseiten können über die Dokumentfunktion gesichert werden; das macht ihre gesamten Angebote nicht automatisch durchsuchbar. ZVG-Dokumente/Details werden verlinkt, wenn ihr Abruf ausgeschlossen ist. Kleinanzeigen-Preisfilter, Sortierfilter und Seiten ab sechs sind laut überprüfter robots.txt gesperrt. Kein Umgehen von Login, CAPTCHA oder Quellenregeln. Maximal drei gleichzeitige Netzabrufe, 15-Minuten-Suchcache, begrenzte Seiten und Antwortgröße.
+Live-Angebote sind kein vollständiger Markt. Gerichtshinweise und zusätzliche Quellenprofile sind keine vollständigen Angebotsdatenbanken. BImA benötigt einen JavaScript-/API-Adapter, Sachsen einen funktionierenden Formularadapter; Zoll hat keine belegte Grundstückskategorie. Diese Quellen sind standardmäßig ausgeschaltet. Fremde Ursprünge werden entdeckt, nicht automatisch gecrawlt. Quellenfehler, Seiten- und Laufzeitgrenzen bleiben sichtbar. Alle Abrufe sind begrenzt; Dokumentinhalt ist nicht fachlich verifiziert.
 
 Historie speichert maximal 250 verschiedene Einträge je eigener Suche, dedupliziert identische gecachte Beobachtungen und beginnt mit eigenen Abrufen. Anzeigen-ID ist keine Flurstücksidentität; keine anbieterübergreifende Parzellen-Dublettenerkennung. Verschwundene Anzeigen werden nicht als verkauft markiert. Weder tatsächliche Transaktionsdaten noch Käufernachfrage werden automatisch beschafft.
 
