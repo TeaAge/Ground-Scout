@@ -392,7 +392,7 @@
     {
       "name": "assess_land",
       "title": "Einfache Preisprüfung",
-      "description": "Bis zu 30 Kandidaten mit angegebenen Quellen prüfen. Kein Nachweis sicherer Unterbewertung. Für strenge Vergleichbarkeit compare_land_references nutzen.",
+      "description": "Bis zu 30 Kandidaten mit angegebenen Quellen prüfen. Wertreferenz braucht einen gültigen Stichtag innerhalb von 24 Monaten. Kein Nachweis sicherer Unterbewertung. Für strenge Vergleichbarkeit compare_land_references nutzen.",
       "inputSchema": {
         "type": "object",
         "properties": {
