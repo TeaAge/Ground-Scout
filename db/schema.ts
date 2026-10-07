@@ -1,4 +1,4 @@
-import {sqliteTable,text,integer,index} from 'drizzle-orm/sqlite-core';
+import {sqliteTable,text,integer,index,primaryKey} from 'drizzle-orm/sqlite-core';
 export const projects=sqliteTable('projects',{
   id:text('id').primaryKey(),ownerId:text('owner_id').notNull(),title:text('title').notNull(),status:text('status').notNull().default('researching'),payload:text('payload').notNull(),revision:integer('revision').notNull().default(1),createdAt:text('created_at').notNull(),updatedAt:text('updated_at').notNull()
 },t=>[index('idx_projects_owner_updated').on(t.ownerId,t.updatedAt)]);
@@ -20,3 +20,9 @@ export const crawlSources=sqliteTable('crawl_sources',{
 export const crawlRuns=sqliteTable('crawl_runs',{
  id:text('id').primaryKey(),ownerId:text('owner_id').notNull(),sourceId:text('source_id').notNull(),payload:text('payload').notNull(),createdAt:text('created_at').notNull()
 },t=>[index('idx_crawl_runs_owner_created').on(t.ownerId,t.createdAt)]);
+export const llmSnapshots=sqliteTable('llm_snapshots',{
+ id:text('id').primaryKey(),ownerId:text('owner_id').notNull(),metadata:text('metadata').notNull(),createdAt:text('created_at').notNull()
+},t=>[index('idx_llm_snapshots_owner_created').on(t.ownerId,t.createdAt)]);
+export const llmSnapshotItems=sqliteTable('llm_snapshot_items',{
+ snapshotId:text('snapshot_id').notNull(),ownerId:text('owner_id').notNull(),listingKey:text('listing_key').notNull(),position:integer('position').notNull(),payload:text('payload').notNull(),sourceText:text('source_text').notNull()
+},t=>[primaryKey({columns:[t.snapshotId,t.listingKey]}),index('idx_llm_items_owner_snapshot_position').on(t.ownerId,t.snapshotId,t.position)]);

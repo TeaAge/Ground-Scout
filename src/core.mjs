@@ -33,7 +33,7 @@ Object.assign(SEARCH_SCHEMA.properties,{
 });
 export function validateSearch(input={}) {
   if (!input || typeof input!=='object' || Array.isArray(input)) throw new Error('Suchparameter müssen ein Objekt sein.');
-  for(const k of Object.keys(input)) if(!SEARCH_SCHEMA.properties[k]) throw new Error('Unbekannter Suchparameter: '+k);
+  for(const k of Object.keys(input)) if(!Object.hasOwn(SEARCH_SCHEMA.properties,k)) throw new Error('Unbekannter Suchparameter: '+k);
   const o={...Object.fromEntries(Object.entries(SEARCH_SCHEMA.properties).map(([k,v])=>[k,v.default])),...input};
   for(const [key,s] of Object.entries(SEARCH_SCHEMA.properties)) {
     const v=o[key];if(s.type==='string'&&(typeof v!=='string'||v.length>(s.maxLength??1000)||s.pattern&&!new RegExp(s.pattern).test(v)))throw new Error('Ungültiger Text: '+key);if(s.type==='array'&&(!Array.isArray(v)||v.length>s.maxItems||v.some(x=>!s.items.enum.includes(x))))throw new Error('Ungültige Liste: '+key);if(s.enum&&!s.enum.includes(v)) throw new Error('Ungültiger Wert für '+key);
@@ -96,7 +96,8 @@ export function parseAuctions(html,state,now=new Date()) {
     const value=nums.length===1?nums[0]:null;
     const date=fields.Termin||'';const auctionDate=germanDate(date);const canceled=/aufgehoben|eingestellt|abgesetzt/i.test(date+' '+location);
     const links=[...document.querySelectorAll('a')].filter(x=>x.getAttribute('href')?.includes('showAnhang')).map(x=>({title:clean(x.textContent),url:new URL(x.getAttribute('href').trim(),'https://www.zvg-portal.de/').href}));
-    out.push({id:`zvg:${state}:${id}`,title,location:clean(location.replace(title+':','')),state,geo:postalLocation(location),source:'auction',provider:'ZVG-Portal · Justiz',source_url:url.href,price_eur:null,valuation_eur:value,price_kind:'court_valuation',valuation_raw:valueText.slice(0,200),area_m2:areaFromText(location),auction_date:auctionDate,auction_label:date,canceled,expired:!!auctionDate&&auctionDate<now.toISOString().slice(0,10),case_number:clean(link.textContent.replace('(Detailansicht)','')),documents:links.slice(0,3),fetched_at:now.toISOString(),...classify(location)});
+    const sourceText=clean(Object.entries(fields).map(([k,v])=>k+': '+v).join('\n'));
+    out.push({id:`zvg:${state}:${id}`,title,location:clean(location.replace(title+':','')),state,geo:postalLocation(location),source:'auction',provider:'ZVG-Portal · Justiz',source_url:url.href,price_eur:null,valuation_eur:value,price_kind:'court_valuation',valuation_raw:valueText,area_m2:areaFromText(location),auction_date:auctionDate,auction_label:date,canceled,expired:!!auctionDate&&auctionDate<now.toISOString().slice(0,10),case_number:clean(link.textContent.replace('(Detailansicht)','')),documents:links.slice(0,3),source_text:sourceText.slice(0,64000),source_text_complete:sourceText.length<=64000,source_text_basis:'normalized_zvg_search_fields',fetched_at:now.toISOString(),...classify(location)});
   }
   return out;
 }

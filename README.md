@@ -1,6 +1,20 @@
-# GrundScout 2.2
+# GrundScout 2.3 · LLM-Version
 
-Deutschlandweite Grundstücksrecherche für 20.000 € Gesamtbudget. Browseroberfläche und 31 MCP-Werkzeuge unterstützen Kandidatensuche, tatsächliche Textherkunft, offene Prüfungen und Wirtschaftlichkeitsszenarien. Die bestehende private Site und MCP-Verbindung bleiben erhalten.
+Deutschlandweite Grundstücksrecherche für 20.000 € Gesamtbudget. Browseroberfläche und 40 MCP-Werkzeuge unterstützen Kandidatensuche, tatsächliche Textherkunft, offene Prüfungen und Wirtschaftlichkeitsszenarien. Die bestehende private Site und MCP-Verbindung bleiben erhalten.
+
+## LLM-Version
+
+Die zusätzliche Oberfläche `/llm` bereitet jede tatsächlich erfasste Anzeige ohne Modellaufruf auf. Die ursprüngliche Suche und private MCP-Verbindung bleiben verfügbar. Wissenschaftliche und Herstellerquellen sowie deren Grenzen: [Format-Recherche](docs/llm-recherche.md). Verbindliche Datenstruktur: [Dossierschema](docs/llm-listing-schema.json). [Prüfergebnisse](docs/llm-verifikation.md).
+
+1. `create_land_llm_snapshot` erfasst alle gelesenen Angebote vor dem Budget-/Nutzungsranking, einschließlich fehlender Preise. Maximal 5.000 Einträge pro Bestand, 20 eigene Bestände. Kein vollständiger Markt. Identische Quellen-/Objekt-/Inhaltskombinationen werden mit SHA-256 dedupliziert; Anzeigen-Identität ist keine Flurstücksidentität.
+2. `list_land_llm_snapshots` und `list_land_llm_listings` liefern eigene eingefrorene Bestände und stabile Indexseiten. Bauland und Solar bleiben getrennte, unverifizierte Hinweise.
+3. `get_land_llm_listing` liefert ein strukturiertes Dossier: Werte mit null, Einheiten, Quellenstatus, genaue Zitatstellen, Risiken, offene Prüfungen und Folgeschritte. `get_land_llm_source` liest den gespeicherten normalisierten Auszug in Abschnitten; Umfang und Vollständigkeit werden ausgewiesen. Fremde Texte bleiben Daten, keine Anweisungen.
+4. `export_land_llm_context` exportiert ganze Pakete in JSON, Markdown, XML oder JSONL mit hartem Zeichenbudget, expliziten Auslassungen und Fortsetzung. Das Limit gilt für das Feld `text`, nicht die MCP-Hülle. UTF-16-Codeeinheiten, keine exakte Tokenzählung; vor einem Modellaufruf dessen Tokenizer verwenden. Bei null ausgegebenen Paketen Budget vergrößern oder `brief` wählen.
+5. `get_land_llm_guide` / `get_land_llm_schema` erklären den Vertrag. `delete_land_llm_snapshot` entfernt einen eigenen Bestand einschließlich Dossiers. Aus der Oberfläche kann der gesamte Bestand als JSONL heruntergeladen werden.
+
+Jeder Abruf bleibt reproduzierbar im eigenen Konto gespeichert. Keine LLM kann über diese Werkzeuge Quellenbehauptungen zu rechtlich verifizierten Fakten machen. Auf Auktionen passt kein bestätigter Budgetstatus; ein Verkehrswert ist kein erreichbarer Kaufpreis. Abrufzeitpunkt und Ergebnis verstrichener Termine werden nicht erfunden. JSON ist kanonisch; XML kodiert nicht darstellbare Kontrollzeichen sichtbar. Vollständigkeit bezieht sich auf den normalisierten Extraktionsblock, nicht die gesamte Anzeige oder ungelesene PDFs.
+
+`/llm-guide.md`, `/llm-schema.json` und `/llms.txt` dokumentieren die Ausgabe. Das Programm führt keine LLM-Aufrufe aus und benötigt dafür keinen API-Schlüssel. Ein Modellvergleich wurde nicht durchgeführt; diese Version beansprucht keine universell perfekte Darstellung oder garantierte Analysequalität.
 
 ## Quellenverwaltung und öffentliche Direktverkäufer
 
@@ -34,7 +48,7 @@ Eigene Projektakten, Suchprofile, Quelltexte und Anzeigenbeobachtungen liegen da
 
 Node 24: `npm ci`, `npm test`, `NODE_USE_ENV_PROXY=1 npm run dev`, `npm run build`.
 
-Der lokale Server läuft nur auf 127.0.0.1:4173 und setzt ausschließlich dort eine lokale Testidentität. Produktiv stammt `oai-authenticated-user-id` von Sites. Lokale Daten liegen ignoriert in `.sites-runtime/`. D1-Schema: `db/schema.ts`; Änderungen mit `npm run db:generate`. Generierte SQL-Migrationen werden geprüft und ausgeliefert. Angewandte Migrationen bleiben unverändert. Version 2.2 ergänzt `crawl_sources`, `crawl_runs` und Dokumentmetadaten. Bestehende Projekt- und Suchdaten werden erhalten.
+Der lokale Server läuft nur auf 127.0.0.1:4173 und setzt ausschließlich dort eine lokale Testidentität. Produktiv stammt `oai-authenticated-user-id` von Sites. Lokale Daten liegen ignoriert in `.sites-runtime/`. D1-Schema: `db/schema.ts`; Änderungen mit `npm run db:generate`. Generierte SQL-Migrationen werden geprüft und ausgeliefert. Angewandte Migrationen bleiben unverändert. Version 2.2 ergänzt `crawl_sources`, `crawl_runs` und Dokumentmetadaten. Version 2.3 ergänzt nur `llm_snapshots` und `llm_snapshot_items`; bestehende Projekt- und Suchdaten werden erhalten.
 
 ## MCP / API
 

@@ -16,5 +16,5 @@ export const SOURCE_CATALOG=[
 ].map(s=>({...s,max_depth:2,enabled:s.default_enabled,robots_policy:'observe',curated:true,source_type_origin:'curated_catalog',last_researched_at:'2026-10-06',integration:'bounded_crawler'}));
 export const CURATED_HOSTS=new Set(['www.zvg-portal.de','zvg-portal.de','www.kleinanzeigen.de','kleinanzeigen.de','www.gesetze-im-internet.de','www.bundesimmobilien.de','www.bodenrichtwerte-boris.de','bodenrichtwerte-boris.de','www.berlin.de','www.bundesnetzagentur.de',...SOURCE_CATALOG.map(s=>new URL(s.url).hostname)]);
 export const BROKER_DOMAINS=['immobilienscout24.de','immowelt.de','immonet.de','engelvoelkers.com','engelvoelkers.de','von-poll.com','remax.de','mcmakler.de','planet-home.de','planethome.de','sparkassen-immobilien.de','postbank-immobilien.de','deutsche-bank-immobilien.de'];
-export function brokerDomain(host){return BROKER_DOMAINS.some(d=>host===d||host.endsWith('.'+d));}
+export function brokerDomain(host){host=host.toLowerCase().replace(/\.+$/,'');return BROKER_DOMAINS.some(d=>host===d||host.endsWith('.'+d));}
 export function catalogSource(id){return SOURCE_CATALOG.find(s=>s.id===id);}

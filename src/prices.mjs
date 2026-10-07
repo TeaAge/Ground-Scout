@@ -1,0 +1,13 @@
+const parseNumber=s=>{const n=Number(s.replace(/\s/g,'').replace(/\./g,'').replace(',','.'));return Number.isFinite(n)&&n>0?n:null;};
+export function priceEvidence(text,areaM2){
+ const regex=/(?<![\p{L}])(?:Mindest(?:gebot|angebot|kaufpreis)|Verkehrswert|Orientierungs(?:wert|preis)|Kaufpreis|Preis|Kaufangebot)\s*(?:\([^)]*\))?\s*[:\-]?\s*(\d[\d. ]*(?:,\d{1,2})?)\s*(?:€|EUR|Euro)(\s*(?:\/|pro|je)\s*(?:m²|m2|qm|ha|Hektar))?/giu;
+ const observations=[...text.matchAll(regex)].filter(m=>!/(?:\bkein(?:e[rns]?)?|\bnicht)\s*$/i.test(text.slice(Math.max(0,m.index-35),m.index))).map(m=>{const kind=/^Mindest/i.test(m[0])?'minimum_offer':/^Verkehrswert/i.test(m[0])?'valuation_reference':/^Orientierungs/i.test(m[0])?'guide_value':'asking_price',unit=m[2]?/ha|Hektar/i.test(m[2])?'ha':'m2':'object',amount=parseNumber(m[1]);return {kind,amount,currency:'EUR',unit,quote:m[0],start:m.index,end:m.index+m[0].length};}).filter(o=>o.amount!==null);
+ const base={price_eur:null,price_kind:'unknown',price_excerpt:null,price_observations:observations};
+ if(!observations.length)return {...base,price_kind:/nach gebot|bieterverfahren|gegen gebot/i.test(text)?'offer_required':'unknown'};
+ const total=o=>o.unit==='object'?o.amount:areaM2?Math.round(o.amount*areaM2/(o.unit==='ha'?10000:1)*100)/100:null;
+ const different=new Set(observations.map(o=>total(o)??o.amount));if(different.size>1)return {...base,price_kind:'ambiguous',price_excerpt:observations.map(o=>o.quote).join(' | ').slice(0,500)};
+ const rank={minimum_offer:3,guide_value:2,valuation_reference:1,asking_price:0},o=[...observations].sort((a,b)=>rank[b.kind]-rank[a.kind])[0];
+ if(o.kind!=='asking_price')return {...base,price_kind:o.kind,[o.kind==='minimum_offer'?'minimum_offer_eur':'reference_value_eur']:o.unit==='object'?o.amount:total(o),price_excerpt:o.quote};
+ if(/bieterverfahren|gegen gebot|nach gebot/i.test(text))return {...base,price_kind:'offer_required',price_excerpt:o.quote};
+ return {...base,price_eur:total(o),price_kind:o.unit==='ha'?'asking_price_per_ha':o.unit==='m2'?'asking_price_per_m2':'asking_price',price_excerpt:o.quote,...(o.unit==='m2'?{price_per_m2:o.amount}:o.unit==='ha'?{price_per_ha_eur:o.amount}:{})};
+}

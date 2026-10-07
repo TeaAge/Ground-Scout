@@ -6,7 +6,7 @@ const pct=(d=0)=>num(d,100);
 const schema=properties=>({type:'object',properties,additionalProperties:false});
 export function validate(schema,input={}) {
   if(!input||typeof input!=='object'||Array.isArray(input))throw new Error('Parameter müssen ein Objekt sein.');
-  for(const k of Object.keys(input))if(!schema.properties[k])throw new Error('Unbekannter Parameter: '+k);
+  for(const k of Object.keys(input))if(!Object.hasOwn(schema.properties,k))throw new Error('Unbekannter Parameter: '+k);
   const out={};
   for(const [k,s] of Object.entries(schema.properties)){
     const v=Object.hasOwn(input,k)?input[k]:s.default;
