@@ -1,11 +1,12 @@
 const EXPANDED_SOURCES=[
+ {id:'bahn',name:'DB Bahnliegenschaften',category:'public_seller',state:'all',url:'https://www.bahnliegenschaften.de/immobilien/',role:'direct_offers'},
  {id:'lgsa',name:'Landgesellschaft Sachsen-Anhalt',category:'public_seller',state:'st',url:'https://www.lgsa.de/de/grundstuecke/bebaute-und-unbebaute-grundstuecke/',listing_selector:'a.grundstueckTeaser',role:'direct_offers'},
  {id:'lbih',name:'Landesbetrieb Bau und Immobilien Hessen',category:'public_seller',state:'he',url:'https://lbih.hessen.de/service-center/fuer-immobilieninteressenten/unsere-immobilienangebote',role:'direct_offers'},
  {id:'lbih_aneignung',name:'LBIH – Fiskalerbschaften und Aneignungsrechte',category:'public_seller',state:'he',url:'https://lbih.hessen.de/service-center/fuer-immobilieninteressenten/unsere-immobilien-galerie',role:'special_rights_offers'},
  {id:'nlg',name:'Niedersächsische Landgesellschaft',category:'public_seller',state:'ni',url:'https://www.nlg.de/bauherren/gewerbegrundstuecke',role:'direct_offers'},
- {id:'kip',name:'KIP Kommunale Immobilienplattform',category:'marketplace',state:'all',url:'https://www.kip.net/',role:'municipal_and_private_offers'},
+ {id:'kip',name:'KIP Kommunale Immobilienplattform',category:'marketplace',state:'all',url:'https://www.kip.net/berlin/bauen/grundstuecke',role:'municipal_and_private_offers'},
  {id:'dga',name:'Deutsche Grundstücksauktionen',category:'broker',state:'all',url:'https://www.dga-ag.de/',role:'voluntary_auctions'},
- {id:'diia',name:'Deutsche Internet Immobilien Auktionen',category:'broker',state:'all',url:'https://www.diia.de/',role:'voluntary_auctions'},
+ {id:'diia',name:'Deutsche Internet Immobilien Auktionen',category:'broker',state:'all',url:'https://www.diia.de/?page=objectListRunning&thema=auctions',role:'voluntary_auctions'},
  {id:'land_immo',name:'land.immo',category:'marketplace',state:'all',url:'https://land.immo/',role:'land_marketplace'},
  {id:'select_auktionen',name:'select-smart Immobilienauktionen',category:'marketplace',state:'all',url:'https://select-smart.de/immobilien/auktionen/art/grundstueck/',role:'voluntary_auction_aggregation'},
  {id:'scout',name:'ImmoScout24',category:'marketplace',state:'all',url:'https://www.immobilienscout24.de/Suche/de/grundstueck-kaufen',role:'javascript_portal'},
@@ -39,6 +40,6 @@ export const SOURCE_CATALOG=[
  {id:'zoll',name:'Zoll-Auktion',category:'public_auction',state:'all',url:'https://www.zoll-auktion.de/auktion/',role:'general_auction_no_verified_land_category',default_enabled:false,max_pages:1}
 ,...EXPANDED_SOURCES].map(s=>({...s,max_depth:2,enabled:s.default_enabled,robots_policy:'observe',curated:true,source_type_origin:'curated_catalog',last_researched_at:'2026-10-08',integration:s.id==='bima'?'public_json_in_long_search':'html_or_document_crawler'}));
 export const CURATED_HOSTS=new Set(['www.zvg-portal.de','zvg-portal.de','www.kleinanzeigen.de','kleinanzeigen.de','www.gesetze-im-internet.de','www.bundesimmobilien.de','www.bodenrichtwerte-boris.de','bodenrichtwerte-boris.de','www.berlin.de','www.bundesnetzagentur.de',...SOURCE_CATALOG.map(s=>new URL(s.url).hostname)]);
-export const BROKER_DOMAINS=['immobilienscout24.de','immowelt.de','immonet.de','engelvoelkers.com','engelvoelkers.de','von-poll.com','remax.de','mcmakler.de','planet-home.de','planethome.de','sparkassen-immobilien.de','postbank-immobilien.de','deutsche-bank-immobilien.de'];
+export const BROKER_DOMAINS=['diia.de','dga-ag.de','immobilienscout24.de','immowelt.de','immonet.de','engelvoelkers.com','engelvoelkers.de','von-poll.com','remax.de','mcmakler.de','planet-home.de','planethome.de','sparkassen-immobilien.de','postbank-immobilien.de','deutsche-bank-immobilien.de'];
 export function brokerDomain(host){host=host.toLowerCase().replace(/\.+$/,'');return BROKER_DOMAINS.some(d=>host===d||host.endsWith('.'+d));}
 export function catalogSource(id){return SOURCE_CATALOG.find(s=>s.id===id);}

@@ -1,10 +1,10 @@
 # Grundstücksanzeigen als LLM-Kontext
 
-Recherche und Implementierungsentscheidung · 7. Oktober 2026
+Recherche vom 7. Oktober; Implementierungsrevision · 8. Oktober 2026
 
 ## Ergebnis
 
-Ein für jede LLM und jede Aufgabe „perfektes“ Anzeigenformat ist nicht belegt. Die richtige Aufbereitung hängt vom Modell, der Aufgabe, den Eingangsdaten und dem verfügbaren Kontext ab. Für GrundScout ist ein kurzer Anzeigenindex mit nachladbaren, belegbaren Einzeldossiers sinnvoller als ein einziges sehr langes Dokument. JSON bildet die verbindliche Struktur; Markdown erleichtert die menschliche Prüfung, XML dient als alternatives Exportformat. Ein Format kann fehlende Grundstücksfakten nicht ersetzen.
+Ein für jede LLM und jede Aufgabe „perfektes“ Anzeigenformat ist nicht belegt. Die richtige Aufbereitung hängt vom Modell, der Aufgabe, den Eingangsdaten und dem verfügbaren Kontext ab. Für GrundScout ist ein kurzer Anzeigenindex mit nachladbaren, belegbaren Einzeldossiers sinnvoller als ein einziges sehr langes Dokument. JSON bildet das verbindliche Speicherschema; kompakte Markdown-Projektionen sind in Version 4 die Standardausgabe für LLMs und Downloads. Rohdaten und JSON bleiben gezielt abrufbar; XML dient als alternatives Exportformat. Ein Format kann fehlende Grundstücksfakten nicht ersetzen.
 
 Die Recherche berücksichtigt Herstellerdokumentation, den MCP-Standard, eine begutachtete Langkontextstudie, einen aktuellen Formatvergleich, W3C-Provenienz und OWASP. Aussagen über generierte Ausgabeformate wurden ausdrücklich von Aussagen über Eingabekontext unterschieden. Es wurden keine eigenen Modellantworten über eine kostenpflichtige Modell-API gemessen. Daher wird keine Verbesserung der tatsächlichen LLM-Treffergenauigkeit in Prozent behauptet.
 
@@ -26,7 +26,7 @@ Alle Links wurden am 7. Oktober 2026 recherchiert. Die beiden Studien belegen un
 
 ## Vergleich der Darstellungen
 
-**JSON:** Eindeutige Zahlen, Nullwerte, Arrays, verschachtelte Quellen und maschinelle Validierung sprechen für JSON als Hauptformat. Schlüssel kosten Kontext, und lange verschachtelte Antworten sind für Menschen schlechter zu überblicken. Die Bindung an ein Schema ist wichtiger als möglichst viele Metadaten bei jedem einzelnen Feld zu wiederholen.
+**JSON:** Eindeutige Zahlen, Nullwerte, Arrays, verschachtelte Quellen und maschinelle Validierung sprechen für JSON als Speicher- und Validierungsformat. Schlüssel kosten Kontext, und lange verschachtelte Antworten sind für Menschen schlechter zu überblicken. Die Bindung an ein Schema ist wichtiger als möglichst viele Metadaten bei jedem einzelnen Feld zu wiederholen.
 
 **Markdown:** Gut für Abschnittshierarchie, kurze Prüfaufgaben und einzelne Dossiers. Kleine Tabellen eignen sich für Preisarten oder Formatvergleiche. Große Tabellen mit langen Zellen, vielen leeren Werten und Freitext sind ein ungünstiges Hauptformat. Zitierter Fremdtext wird abgegrenzt; Backticks und andere Zeichen aus Inseraten dürfen diese Grenze nicht beenden.
 
@@ -62,7 +62,7 @@ Der Originalauszug ist mit Zeichen-Cursor nachladbar. Diese Pagination ist verlu
 
 ## Empfohlener Ablauf mit einer LLM
 
-1. `create_land_llm_snapshot`: tatsächlich erreichbare Angebote einsammeln und privat einfrieren. Das schreibt einen neuen Recherchebestand, keinen Kaufauftrag.
+1. `groundscout` mit `action=start`, danach `continue`: fortsetzbare Quellen-/Angebotssuche; mit `freeze` einen stabilen Bestand erfassen. Die alte `create_land_llm_snapshot`-Schnellabfrage bleibt ein begrenzter Kompatibilitätsweg. Das schreibt einen neuen Recherchebestand, keinen Kaufauftrag.
 2. `list_land_llm_listings`: kurze Übersicht; Bauland- und Solar-Hinweise getrennt filtern. Kritische Lücken sind schon hier sichtbar.
 3. `get_land_llm_listing`: ausgewählte Anzeigen im Detail lesen. Alle Zahlen und Einschränkungen anhand der Quellen- und Zitat-IDs nennen.
 4. `get_land_llm_source`: fehlende Textstellen mit dem bereitgestellten Cursor nachladen; bei Bedarf `inspect_land_url` für die aktuelle öffentliche Detailseite verwenden.
@@ -88,3 +88,11 @@ Diese Prüfungen testen Datenaufbereitung und Softwareverhalten. Für eine spät
 ## Erweiterung am 8. Oktober 2026: fortsetzbare Langsuche
 
 Die neue bevorzugte Erfassung ist `create_land_search_job` und wiederholtes `run_land_search_job`. Rohangebote werden vor Budgetauswahl gespeichert. `list_land_search_results` liefert einen kleinen Index, `get_land_search_listing` ein Dossier über stabilen Schlüssel. `snapshot_land_search_job` friert paginierte Ausschnitte für die bestehenden LLM- und Verwertungsfunktionen ein. Makleranzeigen bleiben mit vorsichtigem Hinweis enthalten. Seitenfehler, Parsergrenzen, Herkunft eingereichter Browser-DOMs und offene Aufgaben müssen mitgelesen werden; `market_complete` bleibt falsch. [Ausführlicher Ablauf](langsuche.md).
+
+## Revision 4: konkreter Kontextverbrauch
+
+Der bisherige Markdown-Export war weitgehend Voll-JSON in einem Codeblock. Das wurde ersetzt: kurze Preis-/Risiko-/Quellenabschnitte, explizite Lücken, zitierte fremde Daten und nächste Schritte. Ein Kurzindex trägt keine vollständige Rohbeschreibung; diese wird gezielt nachgeladen. Der Standard-MCP-Katalog wurde von 62 auf zwölf zentrale Werkzeuge verkleinert, während `/mcp/advanced` alle 66 aktuellen Funktionen erreichbar macht. `groundscout` führt die häufigen Such-/Lese-/Exportaktionen mit aktionsbezogener Validierung zusammen.
+
+PDF ist ein Quellenformat, kein bevorzugtes LLM-Kontextformat. Allgemeine Merkblätter werden weder automatisch verarbeitet noch an jedes Dossier gehängt. Objektunterlagen bleiben per URL auffindbar; benötigte Textfenster werden als Markdown mit tatsächlichen Seitenbezügen geliefert. Scans bleiben OCR-Aufgaben.
+
+Gemessen werden Zeichen auf denselben gespeicherten Datensätzen, keine behauptete Tokenzahl oder Verbesserung der Modellgenauigkeit. Die Prüfberichte geben Stichprobenumfang, Ausgabeumfang, offene Aufgaben und die genaue Messbasis an. Ein kleinerer Text allein ist kein Investmentvorteil. [Arbeitsanleitung](langsuche.md).

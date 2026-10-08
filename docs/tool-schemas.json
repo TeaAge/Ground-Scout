@@ -1,5 +1,211 @@
 [
   {
+    "name": "groundscout",
+    "title": "GrundScout · LLM-Arbeitsplatz",
+    "description": "Markdown-first. action=start parameters={filters:{budget_eur:20000,reserve_eur:3000}}; continue={job_id,request_budget}; index/export={job_id,selection:all|budget|unpriced,offset,limit,max_chars}; listing={job_id,listing_key}; discovery={job_id,offset,limit}; accept_discovery={job_id,task_key,urls:[{url}],exhausted_query}; status/coverage/freeze/documents={job_id}; control={job_id,action:pause|resume|increase_limits}; retry={job_id}; tasks={job_id,status,offset}; request_document={job_id,url,listing_key}; document={job_id,document_key}; repair={job_id,after_rowid,through_rowid}; jobs={}. next_offset/next_after_rowid verfolgen. Alle Parameter werden durch bestehende strenge Aktionsschemas geprüft. Kein Kauf/Gebot/Kontakt. Erweiterte Werkzeuge unter /mcp/advanced.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "enum": [
+            "start",
+            "continue",
+            "status",
+            "jobs",
+            "control",
+            "retry",
+            "tasks",
+            "index",
+            "listing",
+            "export",
+            "coverage",
+            "discovery",
+            "accept_discovery",
+            "import_urls",
+            "repair",
+            "documents",
+            "request_document",
+            "document",
+            "freeze"
+          ]
+        },
+        "parameters": {
+          "type": "object",
+          "default": {}
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "repair_land_search_job",
+    "title": "Bestehenden Bestand bereinigen",
+    "description": "Fortsetzbare kanonische Dublettenzusammenführung, Miet-/Gesuchquarantäne und symbolische Preisbereinigung. Rohhistorie und Snapshots bleiben erhalten. Cursor und through_rowid beibehalten.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "job_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,120}$"
+        },
+        "upgrade_document_policy": {
+          "type": "boolean",
+          "default": true
+        },
+        "after_rowid": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 0
+        },
+        "through_rowid": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "default": 40
+        }
+      },
+      "required": [
+        "job_id"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "accept_land_agent_discovery",
+    "title": "Ergebnisse einer LLM-Websuche übernehmen",
+    "description": "Offene Suchanfragen mit tatsächlichen Ergebnislinks ergänzen. Links werden separat gelesen, kein Aufwerten von LLM-Behauptungen zu Beweisen.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "job_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,120}$"
+        },
+        "task_key": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "urls": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 200,
+          "items": {
+            "type": "object",
+            "properties": {
+              "url": {
+                "type": "string",
+                "maxLength": 2000
+              },
+              "title": {
+                "type": "string",
+                "maxLength": 250,
+                "default": ""
+              },
+              "discovered_via": {
+                "type": "string",
+                "maxLength": 2000,
+                "default": ""
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "page",
+                  "sitemap",
+                  "pdf"
+                ],
+                "default": "page"
+              }
+            },
+            "required": [
+              "url"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "exhausted_query": {
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "required": [
+        "job_id",
+        "task_key",
+        "urls"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "request_land_search_document",
+    "title": "Unterlage gezielt einplanen",
+    "description": "Konkretes Quelldokument gezielt lesen statt alle PDFs automatisch abzuarbeiten. Danach Markdown-Text abrufbar, Originalquelle erhalten.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "job_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,120}$"
+        },
+        "url": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 250,
+          "default": ""
+        },
+        "listing_key": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "page_start": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000,
+          "default": 1
+        }
+      },
+      "required": [
+        "job_id",
+        "url"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
     "name": "import_land_rendered_page",
     "title": "Gerenderten Browserauszug einlesen",
     "description": "Optionaler Begleiter scripts/browser-capture.mjs liefert DOM-Auszüge öffentlicher JavaScript-Seiten. Übergabe kann auch von Nutzer/LLM stammen: Herkunft bleibt user_submitted, niemals serververifiziert. Extrahiert Anzeigen und plant tatsächliche Folgeabrufe. Kein Login-/CAPTCHA-Zugang.",
@@ -299,6 +505,7 @@
                   "zeitz",
                   "bima",
                   "zoll",
+                  "bahn",
                   "lgsa",
                   "lbih",
                   "lbih_aneignung",
@@ -323,7 +530,7 @@
                   "stadt_wetzlar"
                 ]
               },
-              "maxItems": 36,
+              "maxItems": 37,
               "default": [
                 "court_koeln",
                 "court_muenchen",
@@ -334,6 +541,7 @@
                 "plauen",
                 "halle",
                 "blb_nrw",
+                "bahn",
                 "lgsa",
                 "lbih",
                 "lbih_aneignung",
@@ -438,19 +646,19 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 200000,
-          "default": 20000
+          "default": 100000
         },
         "max_pages_per_host": {
           "type": "integer",
           "minimum": 1,
           "maximum": 100000,
-          "default": 5000
+          "default": 50000
         },
         "max_depth": {
           "type": "integer",
           "minimum": 1,
           "maximum": 20,
-          "default": 6
+          "default": 8
         },
         "follow_external": {
           "type": "boolean",
@@ -466,7 +674,15 @@
         },
         "read_pdfs": {
           "type": "boolean",
-          "default": true
+          "default": false
+        },
+        "discovery_mode": {
+          "type": "string",
+          "enum": [
+            "agent",
+            "server"
+          ],
+          "default": "agent"
         }
       },
       "required": [],
@@ -482,7 +698,7 @@
   {
     "name": "run_land_search_job",
     "title": "Gespeicherte Suche fortsetzen",
-    "description": "Arbeitet einen begrenzten Schritt ab und speichert Angebote, Folgeseiten, neu entdeckte Quellen, Detailseiten und PDF-Seitenfenster. Wiederholen solange frontier.queued>0; Limits und blockierte Quellen separat prüfen. Sperren werden nicht automatisch wiederholt. Kein Hintergrundlauf nach dem Aufruf.",
+    "description": "Arbeitet einen begrenzten Schritt ab und speichert Angebote, Folgeseiten, neu entdeckte Quellen, Detailseiten. PDF-Seitenfenster nur gezielt oder nach ausdrücklichem Opt-in. Wiederholen solange frontier.queued>0; Limits und blockierte Quellen separat prüfen. Sperren werden nicht automatisch wiederholt. Kein Hintergrundlauf nach dem Aufruf.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -584,7 +800,9 @@
             "blocked",
             "error",
             "held",
-            "review"
+            "review",
+            "waiting_agent",
+            "deferred"
           ],
           "default": "all"
         },
@@ -669,6 +887,10 @@
           "type": "boolean",
           "default": false
         },
+        "include_non_sales": {
+          "type": "boolean",
+          "default": false
+        },
         "sort": {
           "type": "string",
           "enum": [
@@ -720,9 +942,10 @@
           "type": "string",
           "enum": [
             "raw",
-            "dossier"
+            "dossier",
+            "markdown"
           ],
-          "default": "dossier"
+          "default": "markdown"
         }
       },
       "required": [
@@ -902,7 +1125,9 @@
             "blocked",
             "error",
             "held",
-            "review"
+            "review",
+            "waiting_agent",
+            "deferred"
           ],
           "default": "all"
         },
@@ -1064,6 +1289,10 @@
           "type": "boolean",
           "default": false
         },
+        "include_non_sales": {
+          "type": "boolean",
+          "default": false
+        },
         "sort": {
           "type": "string",
           "enum": [
@@ -1082,7 +1311,7 @@
             "markdown",
             "xml"
           ],
-          "default": "jsonl"
+          "default": "markdown"
         },
         "max_chars": {
           "type": "integer",
@@ -2056,6 +2285,7 @@
                   "zeitz",
                   "bima",
                   "zoll",
+                  "bahn",
                   "lgsa",
                   "lbih",
                   "lbih_aneignung",
@@ -2080,7 +2310,7 @@
                   "stadt_wetzlar"
                 ]
               },
-              "maxItems": 36,
+              "maxItems": 37,
               "default": [
                 "court_koeln",
                 "court_muenchen",
@@ -2091,6 +2321,7 @@
                 "plauen",
                 "halle",
                 "blb_nrw",
+                "bahn",
                 "lgsa",
                 "lbih",
                 "lbih_aneignung",
@@ -2386,7 +2617,7 @@
   {
     "name": "get_land_llm_listing",
     "title": "Einzelanzeige für eine LLM lesen",
-    "description": "Ein gespeichertes Dossier: Faktenfelder mit null, Einheiten, Herkunft, Status; tatsächlich gefundene Zitate und genaue Positionen; Kostenannahmen und offene Prüfungen. JSON kanonisch; Markdown, XML und JSONL alternativ. Zitatprüfung bestätigt Textvorkommen, keine Rechtstatsache.",
+    "description": "Ein gespeichertes Dossier: Faktenfelder mit null, Einheiten, Herkunft, Status; tatsächlich gefundene Zitate und genaue Positionen; Kostenannahmen und offene Prüfungen. Kompaktes Markdown ist Standard; JSON-Speicherschema, XML und JSONL gezielt wählbar. Zitatprüfung bestätigt Textvorkommen, keine Rechtstatsache.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -2406,7 +2637,7 @@
             "xml",
             "jsonl"
           ],
-          "default": "json"
+          "default": "markdown"
         },
         "detail": {
           "type": "string",
@@ -3095,7 +3326,7 @@
             "xml",
             "jsonl"
           ],
-          "default": "json"
+          "default": "markdown"
         },
         "detail": {
           "type": "string",
@@ -3850,6 +4081,7 @@
               "zeitz",
               "bima",
               "zoll",
+              "bahn",
               "lgsa",
               "lbih",
               "lbih_aneignung",
@@ -3874,7 +4106,7 @@
               "stadt_wetzlar"
             ]
           },
-          "maxItems": 36,
+          "maxItems": 37,
           "default": [
             "court_koeln",
             "court_muenchen",
@@ -3885,6 +4117,7 @@
             "plauen",
             "halle",
             "blb_nrw",
+            "bahn",
             "lgsa",
             "lbih",
             "lbih_aneignung",
@@ -4181,6 +4414,7 @@
               "zeitz",
               "bima",
               "zoll",
+              "bahn",
               "lgsa",
               "lbih",
               "lbih_aneignung",
@@ -4205,7 +4439,7 @@
               "stadt_wetzlar"
             ]
           },
-          "maxItems": 36,
+          "maxItems": 37,
           "default": [
             "court_koeln",
             "court_muenchen",
@@ -4216,6 +4450,7 @@
             "plauen",
             "halle",
             "blb_nrw",
+            "bahn",
             "lgsa",
             "lbih",
             "lbih_aneignung",

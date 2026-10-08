@@ -8,7 +8,7 @@ export {allowedByRobots} from './network.mjs';
 export async function readPublicDocument(url){const r=await fetchPublic(url,{reject_redirect:true});if(r.text===null)throw new Error('PDF: readDocument verwenden.');return r.text;}
 async function pool(values,fn,concurrency=3){const results=[];let index=0;await Promise.all(Array.from({length:Math.min(concurrency,values.length)},async()=>{while(index<values.length){const i=index++;try{results[i]=await fn(values[i]);}catch(e){results[i]={error:e.message};}}}));return results;}
 export async function auctions(state,options){
- const body=new URLSearchParams({land_abk:state,ger_id:'0',order_by:'2',vtermin:new Date().toISOString().slice(0,10)});for(const x of ['15','16','17'])body.append('obj_arr[]',x);
+ const body=new URLSearchParams({land_abk:state,ger_id:'0',order_by:'2',vtermin:new Date().toISOString().slice(0,10)});for(const x of ['14','15','16','17'])body.append('obj_arr[]',x);
  const r=await fetchPublic('https://www.zvg-portal.de/index.php?button=Suchen&all=1',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:body.toString(),refresh:options.refresh,robots_policy:options.robots_policy});
  const items=parseAuctions(r.text||'',state,new Date(r.fetched_at));if(!items.length&&!/keine[\s\S]{0,100}(?:termine|objekte|ergebnisse|gefunden)|0 Treffer|keine Einträge|Insgesamt\s*(?:<[^>]*>\s*)*0\b/i.test(r.text||''))throw new Error('Keine Termine lesbar; leere Liste oder geändertes Seitenformat.');
  return {items,state,provider:'ZVG-Portal',fetched_at:r.fetched_at,cached:r.cached,status:'ok',robots:r.robots};

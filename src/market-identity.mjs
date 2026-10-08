@@ -2,9 +2,14 @@ import {publicURL} from './network.mjs';
 import {textHash} from './evidence.mjs';
 import {withMediation} from './intermediation.mjs';
 export function canonicalURL(raw){
- const u=publicURL(raw);for(const k of [...u.searchParams.keys()])if(/^(?:ref|referrer|tracking|_ga|_gl)$/i.test(k))u.searchParams.delete(k);u.searchParams.sort();return u.href;
+ const u=publicURL(raw);for(const k of [...u.searchParams.keys()])if(/^(?:ref|referrer|tracking|_ga|_gl)$/i.test(k))u.searchParams.delete(k);if(/(?:^|\.)zvg-portal\.de$/.test(u.hostname)&&u.searchParams.get('button')==='showAnhang'&&['/','/index.php'].includes(u.pathname))u.pathname='/index.php';u.searchParams.sort();return u.href;
 }
 export async function recordKey(r){
+ const host=new URL(r.source_url).hostname,path=new URL(r.source_url).pathname;
+ const ka=path.match(/\/s-anzeige\/[^/]+\/(\d+)(?:-|\/|$)/);if(/(?:^|\.)kleinanzeigen\.de$/.test(host)&&(ka||/^ka:\d+$/.test(r.id||'')))return textHash('ka:'+ (ka?.[1]||r.id.slice(3)));
+ if(host==='www.kip.net'&&/_G\d+/.test(decodeURI(path)))return textHash('kip:'+decodeURI(path).match(/_G(\d+)/)[1]);
+ if(host==='www.diia.de'&&new URL(r.source_url).searchParams.has('loadObjectId'))return textHash('diia:'+new URL(r.source_url).searchParams.get('loadObjectId'));
+ if(host==='www.bahnliegenschaften.de'&&/\/detailseite\/\d+-/.test(path))return textHash('db:'+path.match(/\/detailseite\/(\d+)-/)[1]);
  if(/^zvg:/.test(r.id||''))return textHash(r.id);
  const u=new URL(canonicalURL(r.source_url)),fid=u.searchParams.get('FID')||u.searchParams.get('fid');
  if(fid&&/^\d+\.\d+\.\d+$/.test(fid))return textHash(u.hostname+'|FID='+fid);

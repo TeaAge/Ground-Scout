@@ -1,48 +1,43 @@
-# GrundScout 3.0
+# GrundScout 4.0
 
-Privates Werkzeug für deutschlandweite Grundstücksrecherche mit 62 MCP-Funktionen. Die neue Startseite `/market` sammelt Anzeigen in gespeicherten, fortsetzbaren Suchläufen. Bauland-Hinweise und mögliche Solarflächen bleiben getrennt. 20.000 € sind Gesamtbudget; ein günstiger Anzeigenpreis beweist weder Baurecht noch Rentabilität.
+Privates Recherchewerkzeug für deutschlandweite Grundstücksangebote. **Markdown ist die Standardausgabe für LLMs und Downloads.** Bauland-Hinweise und mögliche Solarflächen bleiben getrennt; 20.000 € sind Gesamtbudget. Preise, Flurstücke, Baurecht und Rentabilität bleiben prüfbedürftig.
 
-## Langsuche statt kleiner Stichprobe
+## Was gegenüber 3.0 korrigiert wurde
 
-36 Quellenprofile, 77 zusätzlich recherchierte Einstiegslinks und 192 regionale Suchanfragen bei deutschlandweiter Suche. Amtliches ZVG-Portal für alle 16 Länder und tatsächliche Detailseiten, Gemeinden, Landgesellschaften, öffentliche Verkäufer, Auktionsanbieter, Portale und Makler. BImA besitzt einen eigenen Adapter für die öffentliche JSON-Schnittstelle mit Pagination. Eigene Quellen und zusätzliche Links aus einer LLM-Websuche können jederzeit ergänzt werden.
+- Kleinanzeigen wird über die tatsächliche Verkaufskategorie ohne verpflichtendes Stichwort gesucht: nationale Liste, 16 Bundesländer, Preisfilter als erste Suchwelle und zusätzlich die ungefilterte nationale Verkaufsliste. Alle gefundenen Folgeseiten bleiben im Arbeitsvorrat. Die irreführende Überschrift „zur Miete/Pacht“ des Portals ist kein Beweis für den Transaktionstyp; Filterlinks und konkrete Anzeigenfelder sind maßgeblich.
+- Eigene Parser für KIP-Regionen, einzelne KIP-Karten und Detailfelder, laufende DIIA-Auktionen sowie Bahnliegenschaften. KIP-Länder-Einstiege führen über tatsächliche Landkreis-/Gemeindeverzeichnisse zu Angebotslisten. BImA unterscheidet strukturierte Grundstückstypen von Häusern und Mietobjekten. ZVG berücksichtigt auch gewerblich genutzte Grundstücke.
+- Einstiegsquellen werden vor tiefen Detailketten gelesen. Makler bleiben enthalten und werden vorsichtig annotiert.
+- Kanonische Anzeigen-IDs vereinigen wechselnde Titel/Slugs. PDF-URL-Aliase und mehrfach verlinkte Eltern erzeugen nicht mehrere Abrufe desselben Seitenfensters. Verschiedene Flurstücke mit ähnlichen Titeln werden nicht allein deshalb vereinigt.
+- PDFs werden **standardmäßig nicht automatisch geladen**. Objektunterlagen bleiben gezielt nachladbar; allgemeine Merkblätter werden nicht an jedes Dossier angehängt. Gelesene PDF-Texte werden als Markdown mit Originalseitenbezug bereitgestellt. Originaldateien bleiben Quellen, keine künstlich erzeugten MD-Beweise.
+- Kompakte Markdown-Indizes und Dossiers ersetzen Markdown mit eingebettetem Voll-JSON. Regeln einmal pro Kontextblock; Risiken, Preisarten, Quellen und offene Prüfungen bleiben sichtbar. JSON/XML/JSONL und Rohtext bleiben gezielt abrufbar.
+- `/mcp` zeigt 12 zentrale Werkzeuge, einschließlich `groundscout` als kontrolliertem Arbeitsplatz. `/mcp/advanced` zeigt alle 66 Werkzeuge. Bestehende Funktionen bleiben über MCP und API aufrufbar.
+- Die LLM erhält persistente Websuchanfragen und kann ihre verfügbaren Webwerkzeuge nutzen. Links werden übernommen und vom Server anschließend tatsächlich gelesen; eine Modellangabe wird kein Nachweis. Ohne konfigurierten Such-API-Schlüssel werden standardmäßig keine 192 potenziell gesperrten Suchmaschinenabrufe versucht.
+- Alte Suchbestände lassen sich in begrenzten Schritten bereinigen: Dubletten, Miet-/Gesuchquarantäne, symbolische Preise und aufgeschobene PDF-Arbeit. Originalhistorie und eingefrorene Bestände bleiben erhalten.
 
-Folgeseiten, externe Quellen, Objektseiten, Sitemaps und PDF-Seitenfenster werden in einer dauerhaften Warteschlange verfolgt. Ein abgebrochener Aufruf verliert den Suchfortschritt nicht. Die Standardgrenzen betragen 20.000 logische Abrufe, 5.000 Seiten pro Host und Tiefe 6; sie können erhöht werden. Gespeicherte Daten aus großen Listen werden ohne weitere Netzabrufe in kleinen Blöcken vervollständigt. Rohangebote bleiben vor der Budgetauswahl gespeichert, auch oberhalb des Budgets oder ohne Preis.
+## LLM-Start
 
-**Maklerfilter deaktiviert.** Angebote mit erkennbarer Vermittlung erhalten einen Hinweis: Breitere Vermarktung kann die Chance auf einen unentdeckten Preisvorteil verringern. Das ist keine statistisch belegte Gewinnprognose und kein Ausschlussgrund. Ein Portal allein beweist keine Maklervermittlung. Beobachtete Provisionsangaben fließen als unverifizierte Annahme in das Kostenmodell ein.
+```json
+{"name":"groundscout","arguments":{"action":"start","parameters":{"filters":{"state":"all","budget_eur":20000,"reserve_eur":3000}}}}
+```
 
-Kein seriöser Crawler kann nachweisen, alle Grundstücksangebote des Internets zu erfassen. GrundScout meldet deshalb offene Aufgaben, Fehler, Sperren, Parsergrenzen und fehlende Daten. `market_complete` bleibt falsch. Ein abgearbeiteter bekannter Arbeitsvorrat ist keine Vollmarktdeckung. JavaScript-Portale und Scans benötigen teilweise zusätzliche Bearbeitung; CAPTCHA, Login und technische Zugangssperren werden nicht umgangen. `robots_policy=observe` protokolliert Regeln, `respect` beachtet sie.
+Anschließend `continue` mit `job_id`, solange ausführbare Aufgaben offen sind. `index` liefert kurze Markdown-Blöcke mit `next_offset`, `listing` ein Dossier über `listing_key`, `coverage` die tatsächliche Quellenabdeckung. `discovery` liefert Websuchanfragen; Ergebnisse mit `accept_discovery` und dem zugehörigen `task_key` zurückgeben. Für eine Kaufprüfung `freeze`, dann die Verwertungsanleitung und strengen Modelle nutzen. [Genaue Anleitung und Parameter](docs/langsuche.md).
 
-## Empfohlener LLM-Ablauf
+Die Startseite `/market` setzt Schritte fort, solange die Seite geöffnet ist und die Fortsetzung aktiviert bleibt. Fortschritt bleibt gespeichert. `/llm` bietet stabile eingefrorene Bestände, einzelne Markdown-Dossiers und `.md`-Downloads. PDF-Berichte werden nicht erzeugt.
 
-1. `get_land_search_capabilities` liest tatsächliche Adapter und Suchmaschinenkonfiguration.
-2. `create_land_search_job` legt einen privaten Lauf an. `run_land_search_job` wiederholen, solange offene Aufgaben vorhanden sind; Daten- und Seitenlimits mitprüfen.
-3. `get_land_search_tasks` mit `error`, `blocked`, `held` und `review` lesen. Quellen, die nicht ausgelesen wurden, sind keine leeren Märkte. Nachrecherchierte Links mit `import_land_search_urls` ergänzen.
-4. `list_land_search_results` paginiert Anzeigen und Kostenmodelle. `get_land_search_listing` lädt eine einzelne Anzeige über einen stabilen Schlüssel. `export_land_search_context` exportiert ganze Anzeigen innerhalb eines Zeichenbudgets.
-5. `snapshot_land_search_job` friert Ausschnitte ein; `next_offset` für weitere Ausschnitte verfolgen. Danach `plan_land_exploitation` und `get_land_exploitation_step` für jeden interessanten Fall nutzen.
-6. Tatsächliche Dokumente und Zitate prüfen. `run_land_exploitation_model` und `calculate_land_cashflows` rechnen nur ausdrücklich eingetragene Annahmen. Unbekannte Kosten sind nicht null. Grundbuch, Baurecht, Erschließung, Rechte, Exit und vollständige Projektkosten bleiben zu klären.
+## Grenzen und Betrieb
 
-Die Website setzt Schritte automatisch fort, solange sie geöffnet ist und die Fortsetzung aktiviert bleibt. Eine LLM kann Schritte über mehrere Sitzungen ausführen. Es gibt keinen behaupteten unbeaufsichtigten Dauerlauf nach dem Schließen. `control_land_search_job` pausiert, setzt fort oder erhöht Grenzen; `retry_land_search_job` wiederholt Fehler ausdrücklich. Nutzerbezogene Daten bleiben privat.
-
-## Suchmaschinen und JavaScript-Seiten
-
-Standard ist öffentliche DuckDuckGo-HTML-Suche. Sie kann technisch blockiert werden; dann bleiben die konkreten Behörden-/Verkäuferquellen nutzbar, und die Sperre wird angezeigt. Optional: `LAND_SEARCH_PROVIDER=brave` und das Site-Secret `LAND_SEARCH_BRAVE_KEY`. Die API hat eigene Ergebnis- und Tarifgrenzen; Zugangsdaten werden nicht ausgegeben. Es ist kein Schlüssel vorkonfiguriert.
-
-Der optionale lokale Begleiter `scripts/browser-capture.mjs` liest öffentliche Browserdarstellungen mit separat installiertem `puppeteer-core`. Übergabe über `import_land_rendered_page`. Auch ein so eingereichter DOM-Auszug bleibt `user_submitted_browser_html`, kein unabhängiger Behördennachweis. Der gehostete HTTP-Crawler führt kein beliebiges JavaScript aus. [Ablauf und Grenzen](docs/langsuche.md).
-
-## Bestehende Recherche, Nachweise und Modelle
-
-45 bisherige Funktionen bleiben erhalten: begrenzte Schnellabfrage `search_land`, eigene Quellen, Suchprofile und Projektakten, Historie, Dokumente und Textnachweise, LLM-Bestände und Verwertungspläne; Wiederverkauf, Auktion, Entwicklung, Agrar-/Solarpacht, Parken/Lagerung, PV und datierte Zahlungsreihen. [Verwertungsleitfaden](docs/grundstueck-verwertung.md), [Recherche](docs/recherche.md), [LLM-Kontext](docs/llm-recherche.md).
-
-Kein numerischer Investment-Score. BORIS ist Zonenkontext, kein individueller Verkehrswert. Mindestangebote, Orientierungspreise, Angebots- und Verkehrswerte bleiben getrennt. Ein frei gewählter Auktionsgebotsanteil erzeugt keine bestätigte Budgetpassung. Ein Dateiname, eine URL oder eine Modellbehauptung erzeugt keinen verifizierten Prüfpunkt. Serverabruf und Zitatvorkommen belegen Herkunft bzw. Textvorkommen, keine rechtliche Anwendung auf ein Flurstück. [Historische kritische Bewertung](docs/kritische-bewertung.md).
-
-Anzeigenidentitäten, ZVG-IDs und bestimmte kommunale FID-Aliase werden zusammengeführt; widersprüchliche Werte bleiben sichtbar. Das ersetzt keine flurstücksübergreifende Dublettenprüfung. Erste Sichtung ist kein Veröffentlichungsdatum, verschwundene Anzeige kein Verkauf. Transaktionspreise und Käufernachfrage werden nicht automatisch beschafft. PLZ-Mittelpunkte von [GeoNames](docs/geodata-attribution.md) ersetzen keine amtliche Lage oder Grundstücksgeometrie.
-
-## Entwicklung und Betrieb
+100.000 logische Abrufaufgaben, 50.000 pro Host und Tiefe 8 sind veränderbare Standardgrenzen; Budgets und Sperren bleiben sichtbar. Große Listen werden in gespeicherten Teilblöcken verarbeitet. Nicht gelesene Quellen sind keine leeren Märkte. Auch eine leere Warteschlange beweist keine vollständige Internetabdeckung; `market_complete` bleibt falsch. JavaScript-Portale, Scans, Zugangssperren und fehlende Transaktionsdaten bleiben echte Grenzen. Die gehostete Anwendung hat keine eigene LLM-Websuche; dafür dient die Agenten-Schnittstelle. Optional kann eine Brave-API mit Site-Secrets konfiguriert werden. Der Browserbegleiter ist separat und seine Auszüge bleiben eingereichte, unverifizierte Angaben.
 
 Node 24: `npm ci`, `npm test`, `NODE_USE_ENV_PROXY=1 npm run dev`, `npm run build`.
 
-Lokal: 127.0.0.1:4173 mit ausschließlicher lokaler Testidentität. Produktiv kommt die Identität von Sites. POST `/api/tool` mit `{ "name": "create_land_search_job", "arguments": {} }`; Schemas unter `/api/tools`, MCP unter `/mcp`. Alte API-Routen bleiben kompatibel. Quelle, Aufgaben, Dokumente, Projekte und Bestände sind an die angemeldete Nutzer-ID gebunden. UI-Texte werden escaped; HTTPS-/DNS-Zielprüfung, Größenlimits, vorbereitete SQL-Anweisungen und Originprüfung bleiben aktiv.
+Öffentliche Adapterprüfung ohne Verbindung zur produktiven Site:
 
-Sites D1 speichert private Daten. `db/schema.ts` und `npm run db:generate`; generierte SQL prüfen, frühere Migrationen unverändert lassen. Version 3.0 ergänzt `search_jobs`, `search_tasks`, `search_listings` und `search_documents`. Lokale `.sites-runtime/`-Daten werden nicht veröffentlicht. Build-Artefakte und Schema-Migrationen gehören in das Sites-Paket. [Quellen und Verifikation](docs/quellenausbau.md), [MCP-Schemas](docs/tool-schemas.json).
+```sh
+NODE_USE_ENV_PROXY=1 node scripts/audit-live.mjs 12 /tmp/grundscout-audit
+```
 
-Keine automatischen Nachrichten, Käufe oder Gebote. Steuerreserve, Verkaufserlös, Baukosten und Genehmigungen bleiben ungeprüfte Szenarioannahmen.
+Dieses Skript erzeugt einen lokalen privaten Recherchebestand, `.md`-Angebotsindex und prüfbare Roh-/Abdeckungsdaten. Die Schrittzahl ist ein Testumfang, kein Vollmarktnachweis.
+
+Produktive Nutzeridentität und Zugangsschutz kommen von Sites. Private Daten liegen in D1; lokale `.sites-runtime/`-Daten gehören nicht ins Deployment. Version 4 nutzt dieselben Tabellen und bewahrt vorhandene Projekte, Nachweise und Bestände. HTTPS-/DNS-Zielprüfung, Zugriffsschutz, Originprüfung, Eingabegrenzen und vorbereitete SQL-Abfragen bleiben aktiv. Kein Kontakt, Gebot oder Kauf wird automatisch ausgelöst.
+
+[Recherche](docs/recherche.md) · [Verwertung](docs/grundstueck-verwertung.md) · [LLM-Formate](docs/llm-recherche.md) · [Quellen und Verifikation](docs/quellenausbau.md) · [Historische kritische Bewertung](docs/kritische-bewertung.md)

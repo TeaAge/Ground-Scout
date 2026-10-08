@@ -1,4 +1,12 @@
 const parseNumber=s=>{const n=Number(s.replace(/\s/g,'').replace(/\./g,'').replace(',','.'));return Number.isFinite(n)&&n>0?n:null;};
+export function unitPriceIndicated(display,amount,description=''){
+ const unit='(?:m²|m2|qm|Quadratmeter)',direct=new RegExp('(?:€|EUR)\\s*(?:/|pro|je)\\s*'+unit,'i');
+ if(direct.test(display))return true;
+ if(new RegExp('(?:Preis|Kaufpreis)\\s*(?:je|pro)\\s*'+unit,'i').test(description))return true;
+ const quotes=new RegExp('(\\d[\\d. ]*(?:,\\d{1,2})?)\\s*(?:€|EUR)\\s*(?:/|pro|je)\\s*'+unit,'gi');
+ // An unrelated unit-price example must not multiply the separately advertised total.
+ return [...description.matchAll(quotes)].some(m=>parseNumber(m[1])===amount);
+}
 export function priceEvidence(text,areaM2){
  const regex=/(?<![\p{L}])(?:Mindest(?:gebot|angebot|kaufpreis)|Verkehrswert|Orientierungs(?:wert|preis)|Kaufpreisvorstellung|Auktionslimit|Startpreis|Kaufpreis|Preis|Kaufangebot)\s*(?:\([^)]*\))?\s*[:\-]?\s*(\d[\d. ]*(?:,\d{1,2})?)\s*(?:€|EUR|Euro)(\s*(?:\/|pro|je)\s*(?:m²|m2|qm|ha|Hektar))?/giu;
  const observations=[...text.matchAll(regex)].filter(m=>!/(?:\bkein(?:e[rns]?)?|\bnicht)\s*$/i.test(text.slice(Math.max(0,m.index-35),m.index))).map(m=>{const kind=/^(?:Mindest|Auktionslimit|Startpreis)/i.test(m[0])?'minimum_offer':/^Verkehrswert/i.test(m[0])?'valuation_reference':/^(?:Orientierungs|Kaufpreisvorstellung)/i.test(m[0])?'guide_value':'asking_price',unit=m[2]?/ha|Hektar/i.test(m[2])?'ha':'m2':'object',amount=parseNumber(m[1]);return {kind,amount,currency:'EUR',unit,quote:m[0],start:m.index,end:m.index+m[0].length};}).filter(o=>o.amount!==null);

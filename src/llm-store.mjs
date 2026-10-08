@@ -3,7 +3,7 @@ import {SEARCH_SCHEMA,validateSearch} from './core.mjs';
 import {collectLand} from './sources.mjs';
 import {evidenceDB} from './evidence.mjs';
 import {LLM_SCHEMA_VERSION,LLM_RULES,prepareListing,briefListing,projectPacket,renderContext,contextStats} from './llm-context.mjs';
-const id={type:'string',pattern:'^[A-Za-z0-9_-]{1,120}$'},key={type:'string',pattern:'^[a-f0-9]{64}$'},format={type:'string',enum:['json','markdown','xml','jsonl'],default:'json'},detail={type:'string',enum:['brief','dossier'],default:'dossier'};
+const id={type:'string',pattern:'^[A-Za-z0-9_-]{1,120}$'},key={type:'string',pattern:'^[a-f0-9]{64}$'},format={type:'string',enum:['json','markdown','xml','jsonl'],default:'markdown'},detail={type:'string',enum:['brief','dossier'],default:'dossier'};
 const obj=(properties,required=[])=>({type:'object',properties,required,additionalProperties:false});
 export const LLM_CREATE_SCHEMA=obj({filters:{...SEARCH_SCHEMA,default:{}},index_limit:{type:'integer',minimum:1,maximum:50,default:20}});
 export const LLM_SNAPSHOT_SCHEMA=obj({snapshot_id:id},['snapshot_id']);

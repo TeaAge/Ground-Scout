@@ -1,5 +1,6 @@
 import {mkdir,writeFile,readFile} from 'node:fs/promises';
 import {build} from 'esbuild';
+await writeFile('src/workflow-guide.mjs','export const WORKFLOW_GUIDE='+JSON.stringify(await readFile('docs/langsuche.md','utf8'))+';\n');
 await writeFile('src/llm-guide.mjs','export const LLM_GUIDE='+JSON.stringify(await readFile('docs/llm-recherche.md','utf8'))+';\n');
 await writeFile('src/crawl-report.mjs','export const CRAWL_REPORT='+JSON.stringify(await readFile('docs/quellenausbau.md','utf8'))+';\n');
 await writeFile('src/review.mjs','export const REVIEW_MARKDOWN='+JSON.stringify(await readFile('docs/kritische-bewertung.md','utf8'))+';\n');

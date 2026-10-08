@@ -1,3 +1,4 @@
+import {unitPriceIndicated} from './prices.mjs';
 import { parseHTML } from 'linkedom';
 import {postalLocation,postalCenter,distanceKm} from './geography.mjs';
 import {withMediation} from './intermediation.mjs';
@@ -68,6 +69,8 @@ export function classify(text) {
   if(/erbbaurecht/.test(t)) issues.push('Erbbaurecht statt Grundstückseigentum');
   if(/altlast|kontaminiert|belasteter boden/.test(t)) issues.push('Hinweis auf Bodenbelastung');
   if(/baupflicht|bauverpflichtung|wiederkaufsrecht|selbstnutzungspflicht/.test(t))issues.push('Baupflicht / Wiederverkaufsbindung prüfen');
+  if(/unerschlossen|nicht (?:vollständig )?erschlossen|erschließung (?:fehlt|offen)/.test(t))issues.push('Erschließung fehlt oder ist offen');
+  if(/gemeinsame zufahrt/.test(t))issues.push('Gemeinsame Zufahrt: dingliche Sicherung und Nutzungsumfang prüfen');
   if(/kein(?:e)? (?:zufahrt|wegerecht)|ohne (?:zufahrt|wegerecht)/.test(t))issues.push('Zufahrt / Wegerecht ungeklärt');
   const negative=/nicht bebaubar|kein bauland|keine bebauung|bebauung (?:ist )?(?:nicht|ausgeschlossen)|kleingarten|schrebergarten|pachtgarten/.test(t);
   const uncertain=/bauerwartung|rohbauland|baurecht (?:unklar|offen)|genehmigung (?:steht aus|offen)|kein(?:e|en)? bebauungsplan|keine baugenehmigung/.test(t);
@@ -103,7 +106,7 @@ export function parseAuctions(html,state,now=new Date()) {
   return out.map(withMediation);
 }
 export function isWantedOrRental(title) {
-  return /^(?:suche|gesucht|gesuch|wir suchen|ich suche)\b|(?:\bgesuch\b|suche.{0,60}(?:grundstück|grundstueck|wiese|weide)|zu vermieten|zur (?:miete|pacht)|verpacht|mietgarten|pachtgarten|tausche)/i.test(title);
+  return /^(?:suche|gesucht|gesuch|wir suchen|ich suche)\b|(?:\bgesuch\b|\bgesucht\b|suche.{0,60}(?:grundstück|grundstueck|wiese|weide)|zu vermieten|zur (?:miete|pacht)|zu verpachten|zum anpachten|mietgarten|pachtgarten|tausche)/i.test(title);
 }
 export function parseSales(html,now=new Date()) {
   const {document}=parseHTML(html);const out=[];
@@ -118,10 +121,10 @@ export function parseSales(html,now=new Date()) {
     const priceNodes=[...el.querySelectorAll('p,span')].map(n=>clean(n.textContent)).filter(t=>t.length<55&&/\d.*(?:€|EUR)/i.test(t));
     const priceText=priceNodes[0]||'';const price=priceFromText(priceText),placeholder=price!==null&&price<100&&/VB|verhandel|Symbol|Platzhalter/i.test(text);
     const c=classify(title+' '+description);
-    if(!/grundstück|grundstueck|bauland|bauplatz|bauplätze|baugebiet|acker|grünland|wiese|freifläche/i.test(title+' '+description))continue;
+    if(!/grundstück|grundstueck|bauland|bauplatz|bauplätze|baugebiet|acker|grünland|wiese|freifläche|\bwald\b|forst/i.test(title+' '+description))continue;
     const loc=[...el.querySelectorAll('span')].map(n=>clean(n.textContent)).find(t=>/^\d{5}\s+/.test(t));
     const areaNode=[...el.querySelectorAll('p,span')].map(n=>clean(n.textContent)).find(t=>/^\d[\d., ]*\s*(?:m²|m2|qm)$/.test(t));
-    const area=areaFromText(areaNode||'');const perSq=/€\s*\/\s*(?:m²|qm|m2)|€\s*(?:pro|je)\s*(?:m²|qm|m2)|(?:Preis|Kaufpreis)\s*(?:je|pro)\s*(?:m²|qm|m2)/i.test(priceText+' '+description),ambiguousUnit=!perSq&&/Neubaugebiet|(?:neues?|freie)\s+(?:Baugebiet|Bauplätze)|freie Bauplätze/i.test(title);
+    const area=areaFromText(areaNode||'');const perSq=unitPriceIndicated(priceText,price,description+' '+title),ambiguousUnit=!perSq&&/Neubaugebiet|(?:neues?|freie)\s+(?:Baugebiet|Bauplätze)|freie Bauplätze/i.test(title);
     const auctionAd=/zwangsversteiger|verkehrswert/i.test(title+' '+description);
     out.push({id:`ka:${id}`,title,location:clean(loc||'Ort in der Quelle prüfen'),state:postalLocation(loc)?.state??null,state_basis:postalLocation(loc)?'postal_reference':null,geo:postalLocation(loc),source:auctionAd?'auction':'sale',provider:auctionAd?'Kleinanzeigen · Versteigerungsanzeige':'Kleinanzeigen',source_url:'https://www.kleinanzeigen.de'+href,price_eur:auctionAd||placeholder||ambiguousUnit?null:perSq&&area?Math.round(price*area):perSq?null:price,valuation_eur:auctionAd?price:null,price_kind:auctionAd?'court_valuation':ambiguousUnit?'unknown':placeholder||!price?'offer_required':perSq?'asking_price_per_m2':'asking_price',price_per_m2:auctionAd?null:perSq?price:area?Math.round(price/area*100)/100:null,area_m2:area,auction_date:auctionAd?germanDate(description):null,auction_label:auctionAd?'Termin in der Originalquelle prüfen':null,documents:[],fetched_at:now.toISOString(),description:description.slice(0,700),source_text:clean(title+' '+text+' '+description),source_text_complete:true,source_text_basis:'normalized_classified_card',price_unit_ambiguous:ambiguousUnit,display_price_eur_claim:price,...c});
   }

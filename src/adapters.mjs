@@ -1,3 +1,4 @@
+import {unitPriceIndicated} from './prices.mjs';
 import {parseHTML} from 'linkedom';
 import {clean,classify,parseSales,STATES,isWantedOrRental} from './core.mjs';
 import {landCandidate,landArea,parsePublicPage} from './crawler.mjs';
@@ -8,7 +9,7 @@ const land=/grundst|bauland|bauplatz|acker|grünland|forst|wald|freifl|land_plot
 export function bimaPage(json,url,profile,now){
  if(!Array.isArray(json.data)||!Number.isFinite(json.meta?.total))throw new Error('BImA-Schnittstelle: Liste/Gesamtzahl fehlen.');
  const candidates=[];
- for(const item of json.data){const a=item.attributes||{},title=clean(a.title||a.offer_id),text=clean([title,a.property_type,a.description_note,a.location_note,a.other_note].filter(Boolean).join(' '));if(!land.test(text)||/RENT|LEASE/.test(a.commercialization_type||''))continue;
+ for(const item of json.data){const a=item.attributes||{},title=clean(a.title||a.offer_id),text=clean([title,a.property_type,a.description_note,a.location_note,a.other_note].filter(Boolean).join(' '));if((a.property_type?!['buy_site','business_site'].includes(a.property_type):!land.test(text))||/RENT|LEASE/.test(a.commercialization_type||''))continue;
   const source_url='https://apis.bundesimmobilien.de/immo/real_estate_offers/'+item.id,source_text=JSON.stringify(a),isPrice= /purchase|buy|sale|selling|price/i.test(a.display_price_attribute_name||'')&&!/rent/i.test(a.display_price_attribute_name||'');
   const rawPrice=typeof a.display_price==='number'?a.display_price:null,price_eur=isPrice&&!a.price_on_application&&rawPrice>=100?rawPrice:null;
   const area= /plot|land|grund|total_area/i.test(a.display_area_attribute_name||'')&&typeof a.display_area==='number'?a.display_area:null;
@@ -29,20 +30,21 @@ export function auctionDetail(html,old,url,now){
 export function salesPage(html,url,profile,now){const candidates=parseSales(html,new Date(now)).map(r=>({...r,listing_identity:'object_url',extraction_stage:'index'}));const {document}=parseHTML(html),next=[];
  for(const a of document.querySelectorAll('a[href]'))if(/next/i.test(a.getAttribute('rel')||'')||/Nächste|Weiter|^\d+$/.test(clean(a.textContent))&&/seite:\d+/.test(a.getAttribute('href')||''))try{const u=publicURL(new URL(a.getAttribute('href'),url).href);if(u.hostname==='www.kleinanzeigen.de')next.push({url:u.href,kind:'classifieds',profile,priority:12});}catch{}
  if(!candidates.length&&!/keine (?:Anzeigen|Ergebnisse)|0 Ergebnisse|Noch keine Anzeigen/i.test(html))throw new Error('Kleinanzeigen-Seite nicht als lesbare Angebotsliste erkannt.');
- return {candidates,next,links:[],documents:[],parser:'classified_cards',text:null};}
+ return {candidates,next,links:[],documents:[],parser:'classified_cards',total_available_records:Number(clean(document.querySelector('h1')?.textContent).match(/von\s+([\d.]+)/)?.[1]?.replaceAll('.',''))||null,scanned_records:document.querySelectorAll('article[data-adid]').length,text:null};}
 export function classifiedDetail(html,url,profile,now){
  const {document}=parseHTML(html),h=document.querySelector('#viewad-title,h1'),title=clean(h?.textContent);
  const section=document.querySelector('#viewad-description-text,#viewad-description'),info=document.querySelector('#viewad-main-info'),priceNode=document.querySelector('#viewad-price,.ad-price'),address=document.querySelector('#viewad-locality');
- if(!h||!section||isWantedOrRental(title))return null;
+ if(!h||!section||/^(?:suche|gesucht|gesuch|wir suchen|ich suche)\b|\bgesucht\b/i.test(title))return null;
  const text=clean([title,info?.textContent,section.textContent,document.querySelector('#viewad-details')?.textContent,document.querySelector('#viewad-contact')?.textContent].filter(Boolean).join(' '));
  const priceText=clean(priceNode?.textContent),amount=Number(priceText.match(/[\d.]+(?:,\d{1,2})?/)?.[0]?.replaceAll('.','').replace(',','.'))||null;
- const unit=/€\s*\/\s*(?:m²|qm|m2)|(?:Preis|Kaufpreis)\s*(?:je|pro)\s*(?:m²|qm|m2)/i.test(priceText+' '+text);
+ const unit=unitPriceIndicated(priceText,amount,text);
  const area=landArea(clean(document.querySelector('#viewad-details')?.textContent||''));
  const ambiguous=/Neubaugebiet|(?:neues?|freie)\s+(?:Baugebiet|Bauplätze)|freie Bauplätze/i.test(title)&&!unit;
  const placeholder=amount!==null&&amount<100&&/VB|verhandel|Symbol|Platzhalter/i.test(priceText+' '+text);
  const total=ambiguous||placeholder?null:unit?area&&amount?amount*area:null:amount;
- const r=landCandidate(text+' Kaufangebot',title,url,profile,now,0,{source_text:text,price_eur:total,price_kind:placeholder||amount===null?'unknown':unit?'asking_price_per_m2':'asking_price',area_m2:area,location:clean(address?.textContent)||null,extractor:'classified_detail_fields'});
- if(!r)return null;r.listing_identity='object_url';r.extraction_stage='detail';r.price_unit_ambiguous=ambiguous;r.display_price_eur_claim=amount;
+ const rental=isWantedOrRental(title)||/(?:Art|Angebotsart)\s*:?\s*(?:Mieten|Miete|Pacht)\b/i.test(clean(document.querySelector('#viewad-details')?.textContent));
+ const r=landCandidate(text+' Kaufangebot',rental?'Grundstück Angebot':title,url,profile,now,0,{source_text:text,price_eur:total,price_kind:placeholder||amount===null?'unknown':unit?'asking_price_per_m2':'asking_price',area_m2:area,location:clean(address?.textContent)||null,extractor:'classified_detail_fields'});
+ if(!r)return null;r.title=title;if(rental){r.price_eur=null;r.price_kind='not_for_sale';r.transaction_type='rental';}r.listing_identity='object_url';r.extraction_stage='detail';r.price_unit_ambiguous=ambiguous;r.display_price_eur_claim=amount;
  if(ambiguous){r.price_eur=null;r.price_kind='unknown';r.issues.push('Preis-/Flächeneinheit eines Baugebietsangebots ungeklärt');}
  return r;
 }
