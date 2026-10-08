@@ -1,5 +1,6 @@
 import { parseHTML } from 'linkedom';
 import {postalLocation,postalCenter,distanceKm} from './geography.mjs';
+import {withMediation} from './intermediation.mjs';
 import {SOURCE_CATALOG} from './source-catalog.mjs';
 
 export const STATES = {bw:'Baden-Württemberg',by:'Bayern',be:'Berlin',br:'Brandenburg',hb:'Bremen',hh:'Hamburg',he:'Hessen',mv:'Mecklenburg-Vorpommern',ni:'Niedersachsen',nw:'Nordrhein-Westfalen',rp:'Rheinland-Pfalz',sl:'Saarland',sn:'Sachsen',st:'Sachsen-Anhalt',sh:'Schleswig-Holstein',th:'Thüringen'};
@@ -24,10 +25,10 @@ Object.assign(SEARCH_SCHEMA.properties,{
   offset:{type:'integer',minimum:0,maximum:10000,default:0},
   include_unverified_regions:{type:'boolean',default:false},
   include_public_sources:{type:'boolean',default:true},
-  public_source_ids:{type:'array',items:{type:'string',enum:SOURCE_CATALOG.map(s=>s.id)},maxItems:14,default:SOURCE_CATALOG.filter(s=>s.default_enabled).map(s=>s.id)},
+  public_source_ids:{type:'array',items:{type:'string',enum:SOURCE_CATALOG.map(s=>s.id)},maxItems:SOURCE_CATALOG.length,default:SOURCE_CATALOG.filter(s=>s.default_enabled).map(s=>s.id)},
   public_page_budget:{type:'integer',minimum:1,maximum:40,default:16},
   include_registered_sources:{type:'boolean',default:true},
-  include_classifieds:{type:'boolean',default:false,description:'Gemischte Kleinanzeigen zusätzlich abfragen; erkannte Maklerangebote werden ausgeschlossen.'},
+  include_classifieds:{type:'boolean',default:true,description:'Kleinanzeigen zusätzlich abfragen; Maklerangebote bleiben mit Hinweis enthalten.'},
   robots_policy:{type:'string',enum:['observe','respect'],default:'observe',description:'observe protokolliert robots.txt als Hinweis; respect beachtet die Regeln. Zugangssperren bleiben bestehen.'},
   refresh:{type:'boolean',default:false,description:'Quellen neu laden; technische Abrufgrenzen bleiben bestehen.'}
 });
@@ -99,7 +100,10 @@ export function parseAuctions(html,state,now=new Date()) {
     const sourceText=clean(Object.entries(fields).map(([k,v])=>k+': '+v).join('\n'));
     out.push({id:`zvg:${state}:${id}`,title,location:clean(location.replace(title+':','')),state,geo:postalLocation(location),source:'auction',provider:'ZVG-Portal · Justiz',source_url:url.href,price_eur:null,valuation_eur:value,price_kind:'court_valuation',valuation_raw:valueText,area_m2:areaFromText(location),auction_date:auctionDate,auction_label:date,canceled,expired:!!auctionDate&&auctionDate<now.toISOString().slice(0,10),case_number:clean(link.textContent.replace('(Detailansicht)','')),documents:links.slice(0,3),source_text:sourceText.slice(0,64000),source_text_complete:sourceText.length<=64000,source_text_basis:'normalized_zvg_search_fields',fetched_at:now.toISOString(),...classify(location)});
   }
-  return out;
+  return out.map(withMediation);
+}
+export function isWantedOrRental(title) {
+  return /^(?:suche|gesucht|gesuch|wir suchen|ich suche)\b|(?:\bgesuch\b|suche.{0,60}(?:grundstück|grundstueck|wiese|weide)|zu vermieten|zur (?:miete|pacht)|verpacht|mietgarten|pachtgarten|tausche)/i.test(title);
 }
 export function parseSales(html,now=new Date()) {
   const {document}=parseHTML(html);const out=[];
@@ -110,27 +114,26 @@ export function parseSales(html,now=new Date()) {
     const heading=el.querySelector('h2,h3');const title=clean(heading?.textContent||data.title||data.name);
     for(const n of el.querySelectorAll('script,style,svg'))n.remove();
     const text=clean(el.textContent),description=clean(data.description||'');
-    if(/Immobilienmakler|Maklerprovision|Courtage|Vermittlungsprovision|Maklerunternehmen/i.test(text+' '+description))continue;
-    if(/(?:\bgesuch\b|suche.{0,30}(?:grundstück|grundstueck)|zu vermieten|verpacht|mietgarten|pachtgarten|tausche)/i.test(title))continue;
+    if(isWantedOrRental(title))continue;
     const priceNodes=[...el.querySelectorAll('p,span')].map(n=>clean(n.textContent)).filter(t=>t.length<55&&/\d.*(?:€|EUR)/i.test(t));
-    const priceText=priceNodes[0]||'';const price=priceFromText(priceText);if(!price||price<100)continue;
+    const priceText=priceNodes[0]||'';const price=priceFromText(priceText),placeholder=price!==null&&price<100&&/VB|verhandel|Symbol|Platzhalter/i.test(text);
     const c=classify(title+' '+description);
-    if(!/grundstück|grundstueck|bauland|bauplatz|acker|grünland|wiese|freifläche/i.test(title+' '+description))continue;
+    if(!/grundstück|grundstueck|bauland|bauplatz|bauplätze|baugebiet|acker|grünland|wiese|freifläche/i.test(title+' '+description))continue;
     const loc=[...el.querySelectorAll('span')].map(n=>clean(n.textContent)).find(t=>/^\d{5}\s+/.test(t));
     const areaNode=[...el.querySelectorAll('p,span')].map(n=>clean(n.textContent)).find(t=>/^\d[\d., ]*\s*(?:m²|m2|qm)$/.test(t));
-    const area=areaFromText(areaNode||'');const perSq=/€\s*\/\s*(?:m²|qm|m2)|€\s*(?:pro|je)\s*(?:m²|qm|m2)/i.test(priceText);
+    const area=areaFromText(areaNode||'');const perSq=/€\s*\/\s*(?:m²|qm|m2)|€\s*(?:pro|je)\s*(?:m²|qm|m2)|(?:Preis|Kaufpreis)\s*(?:je|pro)\s*(?:m²|qm|m2)/i.test(priceText+' '+description),ambiguousUnit=!perSq&&/Neubaugebiet|(?:neues?|freie)\s+(?:Baugebiet|Bauplätze)|freie Bauplätze/i.test(title);
     const auctionAd=/zwangsversteiger|verkehrswert/i.test(title+' '+description);
-    out.push({id:`ka:${id}`,title,location:clean(loc||'Ort in der Quelle prüfen'),state:postalLocation(loc)?.state??null,state_basis:postalLocation(loc)?'postal_reference':null,geo:postalLocation(loc),source:auctionAd?'auction':'sale',provider:auctionAd?'Kleinanzeigen · Versteigerungsanzeige':'Kleinanzeigen',source_url:'https://www.kleinanzeigen.de'+href,price_eur:auctionAd?null:perSq&&area?Math.round(price*area):perSq?null:price,valuation_eur:auctionAd?price:null,price_kind:auctionAd?'court_valuation':perSq?'asking_price_per_m2':'asking_price',price_per_m2:auctionAd?null:perSq?price:area?Math.round(price/area*100)/100:null,area_m2:area,auction_date:auctionAd?germanDate(description):null,auction_label:auctionAd?'Termin in der Originalquelle prüfen':null,documents:[],fetched_at:now.toISOString(),description:description.slice(0,180),...c});
+    out.push({id:`ka:${id}`,title,location:clean(loc||'Ort in der Quelle prüfen'),state:postalLocation(loc)?.state??null,state_basis:postalLocation(loc)?'postal_reference':null,geo:postalLocation(loc),source:auctionAd?'auction':'sale',provider:auctionAd?'Kleinanzeigen · Versteigerungsanzeige':'Kleinanzeigen',source_url:'https://www.kleinanzeigen.de'+href,price_eur:auctionAd||placeholder||ambiguousUnit?null:perSq&&area?Math.round(price*area):perSq?null:price,valuation_eur:auctionAd?price:null,price_kind:auctionAd?'court_valuation':ambiguousUnit?'unknown':placeholder||!price?'offer_required':perSq?'asking_price_per_m2':'asking_price',price_per_m2:auctionAd?null:perSq?price:area?Math.round(price/area*100)/100:null,area_m2:area,auction_date:auctionAd?germanDate(description):null,auction_label:auctionAd?'Termin in der Originalquelle prüfen':null,documents:[],fetched_at:now.toISOString(),description:description.slice(0,700),source_text:clean(title+' '+text+' '+description),source_text_complete:true,source_text_basis:'normalized_classified_card',price_unit_ambiguous:ambiguousUnit,display_price_eur_claim:price,...c});
   }
-  return out;
+  return out.map(withMediation);
 }
 export function acquisitionEstimate(item,options) {
-  const auction=item.source==='auction',base=auction?(item.valuation_eur?Math.round(item.valuation_eur*options.auction_bid_fraction):null):item.price_eur;
-  const rate=TAX[item.state]??.065,other=auction?.01:.02;
-  const estimate=p=>p===null?null:Math.ceil(p+(p<=2500?0:p*rate)+Math.max(options.purchase_fee_min_eur??750,p*other)+p*(options.purchase_broker_percent??0)/100+options.reserve_eur);
+  const auction=item.source==='auction',base=auction?(item.valuation_eur?Math.round(item.valuation_eur*options.auction_bid_fraction):null):Number.isFinite(item.price_eur)?item.price_eur:null;
+  const rate=TAX[item.state]??.065,other=auction?.01:.02,brokerPercent=Math.max(options.purchase_broker_percent??0,item.intermediation?.commission_percent_claim??0);
+  const estimate=p=>p===null?null:Math.ceil(p+(p<=2500?0:p*rate)+Math.max(options.purchase_fee_min_eur??750,p*other)+p*brokerPercent/100+options.reserve_eur);
   const screening=estimate(auction?item.valuation_eur??null:base);
   const security=auction&&item.valuation_eur?Math.ceil(item.valuation_eur*.1):null;
-  return {basis:auction?'Illustratives Gebot, kein bekannter Kaufpreis':'Unverifizierter Angebotspreis',purchase_eur:base,transfer_tax_rate:rate,other_cost_rate:other,reserve_eur:options.reserve_eur,total_eur:estimate(base),screening_total_eur:screening,budget_basis:auction?'full_valuation_screen_only':'asking_price_cost_model',budget_status:auction?'unknown':screening<=options.budget_eur?'model_only':'over_budget',security_liquidity_eur:security,security_plus_reserve_within_budget:security!==null?security+options.reserve_eur<=options.budget_eur:null,auction_terms_verified:false,excludes:['Nicht angegebene Maklerprovision','Erschließung','Altlasten / Abriss','Projektkosten außerhalb der Reserve','Bestehenbleibende Rechte und weitere Versteigerungskosten'],assumptions:auction?'Auktionsfilter verwendet 100 % Verkehrswert plus Pauschalkosten, unabhängig vom frei gewählten Gebot. Erreichbarkeit eines Zuschlags und vollständiger Budgetbedarf bleiben unbekannt.':'Steuer, Gebührenmindestbetrag, angegebene Provision und Reserve modelliert. Offene Grundstücks- und Projektkosten fehlen.'};
+  return {basis:auction?'Illustratives Gebot, kein bekannter Kaufpreis':'Unverifizierter Angebotspreis',purchase_eur:base,transfer_tax_rate:rate,other_cost_rate:other,broker_percent_model:brokerPercent,broker_percent_verified:false,reserve_eur:options.reserve_eur,total_eur:estimate(base),screening_total_eur:screening,budget_basis:auction?'full_valuation_screen_only':'asking_price_cost_model',budget_status:auction||screening===null?'unknown':screening<=options.budget_eur?'model_only':'over_budget',security_liquidity_eur:security,security_plus_reserve_within_budget:security!==null?security+options.reserve_eur<=options.budget_eur:null,auction_terms_verified:false,excludes:['Nicht angegebene Maklerprovision','Erschließung','Altlasten / Abriss','Projektkosten außerhalb der Reserve','Bestehenbleibende Rechte und weitere Versteigerungskosten'],assumptions:auction?'Auktionsfilter verwendet 100 % Verkehrswert plus Pauschalkosten, unabhängig vom frei gewählten Gebot. Erreichbarkeit eines Zuschlags und vollständiger Budgetbedarf bleiben unbekannt.':'Steuer, Gebührenmindestbetrag, angegebene Provision und Reserve modelliert. Offene Grundstücks- und Projektkosten fehlen.'};
 }
 function postal(item){return String(item.location??'').match(/\b\d{5}\b/)?.[0]??null;}
 export function attachComparables(items) {

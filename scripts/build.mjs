@@ -1,6 +1,8 @@
 import {mkdir,writeFile,readFile} from 'node:fs/promises';
 import {build} from 'esbuild';
 await writeFile('src/llm-guide.mjs','export const LLM_GUIDE='+JSON.stringify(await readFile('docs/llm-recherche.md','utf8'))+';\n');
+await writeFile('src/crawl-report.mjs','export const CRAWL_REPORT='+JSON.stringify(await readFile('docs/quellenausbau.md','utf8'))+';\n');
+await writeFile('src/review.mjs','export const REVIEW_MARKDOWN='+JSON.stringify(await readFile('docs/kritische-bewertung.md','utf8'))+';\n');
 await writeFile('src/llm-schema.mjs','export const LLM_PACKET_SCHEMA='+JSON.stringify(JSON.parse(await readFile('docs/llm-listing-schema.json','utf8')))+';\n');
 await writeFile('src/exploitation-guide.mjs','export const EXPLOITATION_GUIDE='+JSON.stringify(await readFile('docs/grundstueck-verwertung.md','utf8'))+';\nexport const EXPLOITATION_SOURCES='+JSON.stringify(JSON.parse(await readFile('docs/verwertungs-quellen.json','utf8')))+';\n');
 await mkdir('dist/server',{recursive:true});

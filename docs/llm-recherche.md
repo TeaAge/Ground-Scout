@@ -84,3 +84,7 @@ Ein geeignetes Antwortschema für den aufrufenden Assistenten: Anzeigen-Schlüss
 - Dieselben Quellen liefern in den Darstellungen dieselben Zahlen, Preisarten, Lücken und Verweise.
 
 Diese Prüfungen testen Datenaufbereitung und Softwareverhalten. Für eine spätere Aussage zur tatsächlichen LLM-Qualität ist zusätzlich ein Modellbenchmark nötig: echte, unabhängig annotierte Grundstücksanzeigen, festgelegte Modelle und Promptversionen, verdeckte Testfälle, Datenlücken und adversariale Texte; Messung von Faktentreue, Preisartverwechslungen, belegten Zitaten, nicht erfundenen Rechtsaussagen, Tokenverbrauch und Laufzeit. Ein bloß kürzerer Export reicht als Erfolgsnachweis nicht aus.
+
+## Erweiterung am 8. Oktober 2026: fortsetzbare Langsuche
+
+Die neue bevorzugte Erfassung ist `create_land_search_job` und wiederholtes `run_land_search_job`. Rohangebote werden vor Budgetauswahl gespeichert. `list_land_search_results` liefert einen kleinen Index, `get_land_search_listing` ein Dossier über stabilen Schlüssel. `snapshot_land_search_job` friert paginierte Ausschnitte für die bestehenden LLM- und Verwertungsfunktionen ein. Makleranzeigen bleiben mit vorsichtigem Hinweis enthalten. Seitenfehler, Parsergrenzen, Herkunft eingereichter Browser-DOMs und offene Aufgaben müssen mitgelesen werden; `market_complete` bleibt falsch. [Ausführlicher Ablauf](langsuche.md).

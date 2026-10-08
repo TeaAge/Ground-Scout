@@ -1,5 +1,7 @@
 # GrundScout 2: kritische Prüfung und Änderungen in Version 2.1
 
+> Historische Bewertung der damaligen Version. GrundScout 3.0 ergänzt eine dauerhafte Suchwarteschlange, weitere Quellen, BImA-JSON, Detail-/PDF-Fortsetzung und Maklerhinweise; aktuelle Funktionen und Grenzen stehen in [Quellenausbau](quellenausbau.md) und [Langsuche](langsuche.md). Die frühere Markt- und PDF-Abdeckung beschreibt nicht den aktuellen Stand.
+
 > Versionshinweis: Dieser Leitfaden beschreibt teilweise den Stand 2.1. GrundScout 2.2 ergänzt öffentliche Direktquellen, frei registrierbare Quellen, PDF-Textabruf und konfigurierbare robots-Strategien. Aktueller Funktionsumfang und tatsächliche Quellentests: [Quellenausbau](quellenausbau.md).
 
 Stand: 6. Oktober 2026. Grundlage: tatsächlich vorhandener Quellcode von Version 2, die vorgelegte Analyse, aktuelle Primärquellen und Tests der überarbeiteten Implementierung. Deutschlandweit, 20.000 € Gesamtbudget, kein vorhandenes Dach. Diese Bewertung beschreibt das Werkzeug und seine Datenlage; sie bewertet kein konkretes Grundstück.

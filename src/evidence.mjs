@@ -3,7 +3,7 @@ import {clean} from './core.mjs';
 import {CHECK_IDS} from './diligence.mjs';
 import {readDocument} from './crawler.mjs';
 export const DOCUMENT_IMPORT_SCHEMA={type:'object',properties:{name:{type:'string',maxLength:250},text:{type:'string',maxLength:64000},source_url:{type:'string',maxLength:2000}},required:['name','text'],additionalProperties:false};
-export const DOCUMENT_CAPTURE_SCHEMA={type:'object',properties:{url:{type:'string',maxLength:2000},robots_policy:{type:'string',enum:['observe','respect'],default:'observe'},max_pdf_pages:{type:'integer',minimum:1,maximum:25,default:25}},required:['url'],additionalProperties:false};
+export const DOCUMENT_CAPTURE_SCHEMA={type:'object',properties:{url:{type:'string',maxLength:2000},robots_policy:{type:'string',enum:['observe','respect'],default:'observe'},start_pdf_page:{type:'integer',minimum:1,maximum:10000,default:1},max_pdf_pages:{type:'integer',minimum:1,maximum:100,default:25}},required:['url'],additionalProperties:false};
 export const DOCUMENT_ID_SCHEMA={type:'object',properties:{id:{type:'string',pattern:'^[A-Za-z0-9_-]{1,120}$'}},required:['id'],additionalProperties:false};
 export const EVIDENCE_CLAIM_SCHEMA={type:'object',properties:{document_id:{type:'string',pattern:'^[A-Za-z0-9_-]{1,120}$'},check_id:{type:'string',pattern:'^[a-z_]{1,40}$'},statement:{type:'string',maxLength:2500},quote:{type:'string',maxLength:2000}},required:['document_id','check_id','statement','quote'],additionalProperties:false};
 export function evidenceDB(context){if(!context?.userId)throw new Error('Anmeldung erforderlich.');if(!context.env?.DB)throw new Error('Nachweisablage derzeit nicht verfügbar.');return context.env.DB;}
