@@ -1,6 +1,20 @@
-# GrundScout 2.3 · LLM-Version
+# GrundScout 2.4 · Verwertung und LLM-Version
 
-Deutschlandweite Grundstücksrecherche für 20.000 € Gesamtbudget. Browseroberfläche und 40 MCP-Werkzeuge unterstützen Kandidatensuche, tatsächliche Textherkunft, offene Prüfungen und Wirtschaftlichkeitsszenarien. Die bestehende private Site und MCP-Verbindung bleiben erhalten.
+Deutschlandweite Grundstücksrecherche für 20.000 € Gesamtbudget. Browseroberfläche und 45 MCP-Werkzeuge unterstützen Kandidatensuche, tatsächliche Textherkunft, offene Prüfungen und Wirtschaftlichkeitsszenarien. Die bestehende private Site und MCP-Verbindung bleiben erhalten.
+
+## Verwertung pro Grundstück
+
+Die zusätzliche Ansicht `/exploitation` öffnet sich aus jedem eigenen LLM-Dossier mit **Verwertungsplan**. Sie liefert einen verzweigten Rechercheablauf mit Abhängigkeiten, Dokumenten, Behörden-/Fachfragen, Werkzeugaufrufen und erwarteten Ergebnissen. Elf Strategiepfade: Wiederverkauf, Nachbarverkauf, Teilung, Entwicklung, Agrarpacht, Wald, Solarpacht, eigener PV-Betrieb, Parken/Lagerung, Halten und Sonderprüfung. Auktionen, öffentliche Verkaufsbedingungen, Anteile/Erbbaurechte und Gebäudebündel ergänzen eigene Schritte. Regelbasierte Zuordnung bleibt eine Hypothese; lange gespeicherte Anzeigentexte werden bis 16.000 Zeichen berücksichtigt, verbleibende Begrenzung ist sichtbar.
+
+[Ausführlicher Verwertungsleitfaden](docs/grundstueck-verwertung.md): rund 4.700 Wörter, 27 Fachkapitel plus Einführung. [Rechercheprotokoll](docs/verwertungs-quellen.json): 38 Quellen mit Prüfdatum und tatsächlichem Leseumfang. Gesetzes-/Fachkontext bestätigt keine Objektanwendbarkeit. [Verifikation](docs/verwertungs-verifikation.md).
+
+- `get_land_exploitation_guide`: ganze Kapitel mit Zeichenbudget, Auslassungen und Fortsetzung.
+- `plan_land_exploitation`: Plan aus einem eigenen eingefrorenen Dossier; nächste Rechercheaufträge und passende Rechenwerkzeuge.
+- `get_land_exploitation_step`: ein vollständiger konkreter Auftrag mit Quellen, Nachweisstatus und offenen Voraussetzungen.
+- `run_land_exploitation_model`: bestehende Wiederverkaufs-/Entwicklungs-/Auktions-/Nutzungsmodelle erst mit **allen ausdrücklich vorliegenden Feldern** ausführen. Fehlend/null gibt `needs_inputs`, keine Zahlen aus stillen Beispielen.
+- `calculate_land_cashflows`: datierte Einnahmen, sämtliche Pflichtkosten, NPV ACT/365, geeignete XIRR, Finanzierungs-/Sicherheitsliquidität und optionale Stressrechnung. Endwert ist keine Zahlung; Reserve wird einmal zum Kapitalbedarf addiert. Fehlende/null-Beträge ergeben `not_calculable`. Vollständige Darlehensrückzahlung ist für abschließende Eigenkapitalwerte erforderlich.
+
+Exporte und eigene Projektakten unter `data.exploitation` speichern Eingaben, Plan, Nachweis-IDs und Rechenversionen. Erfundenes UI-Beispiel wird gesondert gekennzeichnet. Bearbeitete Eingaben machen vorherige sichtbare Ergebnisse ungültig. Kein Materialstatus erledigt rechtliche Voraussetzungen; kein Tool kauft, bietet oder sendet selbst Nachrichten. Private Daten und bestehende MCP-Verbindung bleiben erhalten. `/exploitation-guide.md` und `/exploitation-sources.json` stellen allgemeine Dokumentation bereit. Version 2.4 verändert kein Datenbankschema.
 
 ## LLM-Version
 

@@ -1,0 +1,347 @@
+{
+  "researched_at": "2026-10-08",
+  "sources": [
+    {
+      "id": "bau30",
+      "title": "BauGB § 30",
+      "url": "https://www.gesetze-im-internet.de/bbaug/__30.html",
+      "read_scope": "full_page",
+      "topic": "Baurecht im Plan",
+      "checked_at": "2026-10-08",
+      "property_applicability_verified": false
+    },
+    {
+      "id": "bau34",
+      "title": "BauGB § 34",
+      "url": "https://www.gesetze-im-internet.de/bbaug/__34.html",
+      "read_scope": "full_page",
+      "topic": "Innenbereich",
+      "checked_at": "2026-10-08",
+      "property_applicability_verified": false
+    },
+    {
+      "id": "bau35",
+      "title": "BauGB § 35",
+      "url": "https://www.gesetze-im-internet.de/bbaug/__35.html",
+      "read_scope": "official_search_excerpt",
+      "topic": "Außenbereich und PV",
+      "checked_at": "2026-10-08",
+      "property_applicability_verified": false
+    },
+    {
+      "id": "division",
+      "title": "BauGB § 19",
+      "url": "https://www.gesetze-im-internet.de/bbaug/__19.html",
+      "read_scope": "full_page",
+      "topic": "Teilung",
+      "checked_at": "2026-10-08",
+      "property_applicability_verified": false
+    },
+    {
+      "id": "preemption",
+      "title": "BauGB § 24",
+      "url": "https://www.gesetze-im-internet.de/bbaug/__24.html",
+      "read_scope": "full_page",
+      "topic": "Vorkaufsrecht",
+      "checked_at": "2026-10-08",
+      "property_applicability_verified": false
+    },
+    {
+      "id": "servicing",
+      "title": "BauGB § 127",
+      "url": "https://www.gesetze-im-internet.de/bbaug/__127.html",
+      "read_scope": "official_search_excerpt",
+      "topic": "Erschließungsbeiträge",
+      "checked_at": "2026-10-08",
+      "property_applicability_verified": false
+    },
+    {
+      "id": "contributions",
+      "title": "BauGB § 129",
+      "url": "https://www.gesetze-im-internet.de/bbaug/__129.html",
+      "read_scope": "official_search_excerpt",
+      "topic": "Beitragsumfang",
+      "checked_at": "2026-10-08",
+      "property_applicability_verified": false
+    },
+    {
+      "id": "registry",
+      "title": "GBO § 12",
+      "url": "https://www.gesetze-im-internet.de/gbo/__12.html",
+      "read_scope": "official_search_excerpt",
+      "topic": "Berechtigtes Interesse",
+      "checked_at": "2026-10-08",
+      "property_applicability_verified": false
+    },
+    {
+      "id": "notary",
+      "title": "BGB § 311b",
+      "url": "https://www.gesetze-im-internet.de/bgb/__311b.html",
+      "read_scope": "full_page",
+      "topic": "Kaufverpflichtung",
+      "checked_at": "2026-10-08",
+      "property_applicability_verified": false
+    },
+    {
+      "id": "soil",
+      "title": "BBodSchG § 4",
+      "url": "https://www.gesetze-im-internet.de/bbodschg/__4.html",
+      "read_scope": "official_search_excerpt",
+      "topic": "Bodenschutzpflichten",
+      "checked_at": "2026-10-08",
+      "property_applicability_verified": false
+    },
+    {
+      "id": "flood",
+      "title": "WHG § 78",
+      "url": "https://www.gesetze-im-internet.de/whg_2009/__78.html",
+      "read_scope": "full_page",
+      "topic": "Überschwemmungsgebiet",
+      "checked_at": "2026-10-08",
+      "property_applicability_verified": false
+    },
+    {
+      "id": "flood_risk",
+      "title": "WHG § 78b",
+      "url": "https://www.gesetze-im-internet.de/whg_2009/__78b.html",
+      "read_scope": "official_search_excerpt",
+      "topic": "Weitere Risikogebiete",
+      "checked_at": "2026-10-08",
+      "property_applicability_verified": false
+    },
+    {
+      "id": "boris",
+      "title": "ImmoWertV § 16",
+      "url": "https://www.gesetze-im-internet.de/immowertv_2022/__16.html",
+      "read_scope": "full_page",
+      "topic": "Zonenwert",
+      "checked_at": "2026-10-08",
+      "property_applicability_verified": false
+    },
+    {
+      "id": "comps",
+      "title": "ImmoWertV § 24",
+      "url": "https://www.gesetze-im-internet.de/immowertv_2022/__24.html",
+      "read_scope": "full_page",
+      "topic": "Vergleichsfälle",
+      "checked_at": "2026-10-08",
+      "property_applicability_verified": false
+    },
+    {
+      "id": "residual",
+      "title": "ImmoWertV § 40",
+      "url": "https://www.gesetze-im-internet.de/immowertv_2022/__40.html",
+      "read_scope": "official_search_excerpt",
+      "topic": "Entwicklungswert",
+      "checked_at": "2026-10-08",
+      "property_applicability_verified": false
+    },
+    {
+      "id": "minimum",
+      "title": "ZVG § 44",
+      "url": "https://www.gesetze-im-internet.de/zvg/__44.html",
+      "read_scope": "full_page",
+      "topic": "Geringstes Gebot",
+      "checked_at": "2026-10-08",
+      "property_applicability_verified": false
+    },
+    {
+      "id": "rights",
+      "title": "ZVG § 52",
+      "url": "https://www.gesetze-im-internet.de/zvg/__52.html",
+      "read_scope": "official_search_excerpt",
+      "topic": "Bestehenbleibende Rechte",
+      "checked_at": "2026-10-08",
+      "property_applicability_verified": false
+    },
+    {
+      "id": "interest",
+      "title": "ZVG § 49",
+      "url": "https://www.gesetze-im-internet.de/zvg/__49.html",
+      "read_scope": "official_search_excerpt",
+      "topic": "Bargebot und Zinsen",
+      "checked_at": "2026-10-08",
+      "property_applicability_verified": false
+    },
+    {
+      "id": "security",
+      "title": "ZVG § 68",
+      "url": "https://www.gesetze-im-internet.de/zvg/__68.html",
+      "read_scope": "full_page",
+      "topic": "Sicherheit",
+      "checked_at": "2026-10-08",
+      "property_applicability_verified": false
+    },
+    {
+      "id": "security_form",
+      "title": "ZVG § 69",
+      "url": "https://www.gesetze-im-internet.de/zvg/__69.html",
+      "read_scope": "official_search_excerpt",
+      "topic": "Form der Sicherheit",
+      "checked_at": "2026-10-08",
+      "property_applicability_verified": false
+    },
+    {
+      "id": "limit70",
+      "title": "ZVG § 74a",
+      "url": "https://www.gesetze-im-internet.de/zvg/__74a.html",
+      "read_scope": "full_page",
+      "topic": "Wertgrenze auf Antrag",
+      "checked_at": "2026-10-08",
+      "property_applicability_verified": false
+    },
+    {
+      "id": "limit50",
+      "title": "ZVG § 85a",
+      "url": "https://www.gesetze-im-internet.de/zvg/__85a.html",
+      "read_scope": "full_page",
+      "topic": "Wertgrenze",
+      "checked_at": "2026-10-08",
+      "property_applicability_verified": false
+    },
+    {
+      "id": "transfer_tax",
+      "title": "GrEStG § 9",
+      "url": "https://www.gesetze-im-internet.de/grestg_1983/__9.html",
+      "read_scope": "official_search_excerpt",
+      "topic": "Auktionssteuerbasis",
+      "checked_at": "2026-10-08",
+      "property_applicability_verified": false
+    },
+    {
+      "id": "tax_threshold",
+      "title": "GrEStG § 3",
+      "url": "https://www.gesetze-im-internet.de/grestg_1983/__3.html",
+      "read_scope": "official_search_excerpt",
+      "topic": "Steuerausnahmen",
+      "checked_at": "2026-10-08",
+      "property_applicability_verified": false
+    },
+    {
+      "id": "income_tax",
+      "title": "EStG § 23",
+      "url": "https://www.gesetze-im-internet.de/estg/__23.html",
+      "read_scope": "full_page",
+      "topic": "Privater Verkauf",
+      "checked_at": "2026-10-08",
+      "property_applicability_verified": false
+    },
+    {
+      "id": "agriculture",
+      "title": "GrdstVG § 2",
+      "url": "https://www.gesetze-im-internet.de/grdstvg/__2.html",
+      "read_scope": "full_page",
+      "topic": "Genehmigung Erwerb",
+      "checked_at": "2026-10-08",
+      "property_applicability_verified": false
+    },
+    {
+      "id": "forest",
+      "title": "BWaldG § 9",
+      "url": "https://www.gesetze-im-internet.de/bwaldg/__9.html",
+      "read_scope": "full_page",
+      "topic": "Waldumwandlung",
+      "checked_at": "2026-10-08",
+      "property_applicability_verified": false
+    },
+    {
+      "id": "share",
+      "title": "BGB § 749",
+      "url": "https://www.gesetze-im-internet.de/bgb/__749.html",
+      "read_scope": "full_page",
+      "topic": "Gemeinschaft",
+      "checked_at": "2026-10-08",
+      "property_applicability_verified": false
+    },
+    {
+      "id": "leasehold",
+      "title": "ErbbauRG § 2",
+      "url": "https://www.gesetze-im-internet.de/erbbauv/__2.html",
+      "read_scope": "reference_only",
+      "topic": "Vertragsinhalt",
+      "checked_at": "2026-10-08",
+      "property_applicability_verified": false
+    },
+    {
+      "id": "eeg",
+      "title": "EEG § 48",
+      "url": "https://www.gesetze-im-internet.de/eeg_2014/__48.html",
+      "read_scope": "official_search_excerpt",
+      "topic": "PV-Erlösvoraussetzungen",
+      "checked_at": "2026-10-08",
+      "property_applicability_verified": false
+    },
+    {
+      "id": "grid",
+      "title": "Bundesnetzagentur Netzanschluss",
+      "url": "https://www.bundesnetzagentur.de/DE/Fachthemen/ElektrizitaetundGas/ErneuerbareEnergien/Netzanschluss/artikel.html",
+      "read_scope": "full_page",
+      "topic": "Netzprüfung",
+      "checked_at": "2026-10-08",
+      "property_applicability_verified": false
+    },
+    {
+      "id": "tenders",
+      "title": "Bundesnetzagentur Solar erstes Segment",
+      "url": "https://www.bundesnetzagentur.de/DE/Fachthemen/ElektrizitaetundGas/Ausschreibungen/Solaranlagen1/start.html",
+      "read_scope": "full_page",
+      "topic": "Ausschreibung",
+      "checked_at": "2026-10-08",
+      "property_applicability_verified": false
+    },
+    {
+      "id": "nature",
+      "title": "BfN Freiflächen-PV",
+      "url": "https://www.bfn.de/freiflaechen-solaranlagen-pv-ffa",
+      "read_scope": "official_search_excerpt",
+      "topic": "Natur",
+      "checked_at": "2026-10-08",
+      "property_applicability_verified": false
+    },
+    {
+      "id": "pv_contract",
+      "title": "LWK Niedersachsen PV-Nutzungsverträge",
+      "url": "https://www.lwk-niedersachsen.de/lwk/news/39615_Freiflaechen-Photovoltaikanlagen_Landwirtschaftskammer_raet_zur_Vorsicht_bei_Nutzungsvertraegen",
+      "read_scope": "full_page",
+      "topic": "Vertragsrisiken",
+      "checked_at": "2026-10-08",
+      "property_applicability_verified": false
+    },
+    {
+      "id": "construction",
+      "title": "Destatis Baupreise",
+      "url": "https://www.destatis.de/DE/Themen/Wirtschaft/Preise/Baupreise-Immobilienpreisindex/_inhalt.html",
+      "read_scope": "official_search_excerpt",
+      "topic": "Indexgrenzen",
+      "checked_at": "2026-10-08",
+      "property_applicability_verified": false
+    },
+    {
+      "id": "trade_tax",
+      "title": "BMF EStH 2025 Anhang 17",
+      "url": "https://amtliche-handbuecher.bundesfinanzministerium.de/esth/2025/B-Anhaenge/Anhang-17/inhalt.html",
+      "read_scope": "official_search_excerpt",
+      "topic": "Gewerblicher Grundstückshandel",
+      "checked_at": "2026-10-08",
+      "property_applicability_verified": false
+    },
+    {
+      "id": "npv",
+      "title": "OpenStax NPV",
+      "url": "https://openstax.org/books/principles-finance/pages/16-2-net-present-value-npv-method",
+      "read_scope": "full_page",
+      "topic": "Finanzmethode",
+      "checked_at": "2026-10-08",
+      "property_applicability_verified": false
+    },
+    {
+      "id": "irr",
+      "title": "OpenStax IRR",
+      "url": "https://openstax.org/books/principles-finance/pages/16-3-internal-rate-of-return-irr-method",
+      "read_scope": "full_page",
+      "topic": "Finanzmethode",
+      "checked_at": "2026-10-08",
+      "property_applicability_verified": false
+    }
+  ]
+}
