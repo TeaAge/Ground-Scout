@@ -1,15 +1,15 @@
 # GrundScout 7 · Reparaturen und abschließende Prüfung
 
-Stand: 9. Oktober 2026. Sechs Funktions- und Reparaturrunden wurden durchgeführt. Die letzte vollständige Funktionsprüfung, sämtliche Regressionstests und die anschließende Prüfung aller exportierten Datensätze bestehen. Der erneute Live-Quellenlauf brachte keine weitere reproduzierte interne Fehlfunktion hervor. Nicht erreichbare oder nicht auswertbare Quellen bleiben ausdrücklich offen.
+Stand: 9. Oktober 2026. Sieben Funktions- und Reparaturrunden wurden durchgeführt. Die letzte vollständige Funktionsprüfung, sämtliche Regressionstests und die anschließende Prüfung aller exportierten Datensätze bestehen. Der erneute Live-Quellenlauf brachte keine weitere reproduzierte interne Fehlfunktion hervor. Nicht erreichbare oder nicht auswertbare Quellen bleiben ausdrücklich offen.
 
 ## Tatsächlicher Prüfstand
 
 | Prüfung | Ergebnis |
 |---|---:|
-| Automatisierte Regressionstests | 269 bestanden, 0 fehlgeschlagen, 0 übersprungen |
+| Automatisierte Regressionstests | 270 bestanden, 0 fehlgeschlagen, 0 übersprungen |
 | Registrierte Werkzeuge tatsächlich erfolgreich ausgeführt | 71 von 71 |
 | LLM-Arbeitsplatzaktionen tatsächlich erfolgreich ausgeführt | 33 von 33 |
-| Aufrufe im letzten vollständigen Funktionslauf | 354 |
+| Aufrufe im letzten vollständigen Funktionslauf | 357 |
 | Fehlerantworten im letzten Funktionslauf | 0 |
 | Aufrufe mit vorhandenem Ausgabeschema geprüft | 136, keine Abweichung |
 | Vollständig erneut normalisierte und als LLM-Paket geprüfte Datensätze | 2.916 |
@@ -19,7 +19,7 @@ Stand: 9. Oktober 2026. Sechs Funktions- und Reparaturrunden wurden durchgeführ
 
 Die Funktionsprüfung führt den tatsächlichen lokalen Worker über JSON-RPC aus. Öffentliche Quellen werden tatsächlich per HTTP gelesen. Rechenbeispiele mit ausdrücklich eingegebenen Annahmen sind gesondert markiert. Der lokale Prüfbenutzer dient ausschließlich der isolierten Testdatenbank. Das ist keine nachgeahmte Anmeldung am produktiven Nutzerkonto. Veröffentlichung und eine mögliche autorisierte HTTP-Stichprobe der privaten Site werden separat protokolliert; eine MCP-Plugin-OAuth-Verbindung wird dadurch nicht installiert oder getestet.
 
-Die 269 Tests enthalten unter anderem Zugriffstrennung zwischen Nutzern, SSRF-/DNS- und Redirectgrenzen, SQL-/Prototyp-/Eingabegrenzen, untrusted Quelltext, Kontext- und Cursorgrenzen, Gebühren, konservative Finanzmodelle, WFS/GML/GeoJSON-Pagination, parallele SQLite-Zugriffe, Laufsperren, Reparaturen ohne Veränderung historischer Quellenereignisse und echte bereits gelesene Anzeigen als Regression-Fixtures. Die zusätzlichen 28 Preis- und 31 Quellen-Grenztests wurden in die dauerhaft ausführbare Testsuite übernommen.
+Die 270 Tests enthalten unter anderem Zugriffstrennung zwischen Nutzern, SSRF-/DNS- und Redirectgrenzen, SQL-/Prototyp-/Eingabegrenzen, untrusted Quelltext, Kontext- und Cursorgrenzen, Gebühren, konservative Finanzmodelle, WFS/GML/GeoJSON-Pagination, parallele SQLite-Zugriffe, Laufsperren, Reparaturen ohne Veränderung historischer Quellenereignisse und echte bereits gelesene Anzeigen als Regression-Fixtures. Die zusätzlichen 28 Preis- und 31 Quellen-Grenztests wurden in die dauerhaft ausführbare Testsuite übernommen.
 
 ## Behobene Schwachstellen
 
@@ -49,6 +49,7 @@ Die 269 Tests enthalten unter anderem Zugriffstrennung zwischen Nutzern, SSRF-/D
 | Ältere Schnellabfrage umgeht neue Schutzregeln | Auch dieser Einstieg normalisiert Miet-/Erbpacht-, Auslands- und Seitenrollen vor den Kaufansichten. |
 | Kontakt- und Rechtslinks verbrauchen Sucharbeit | Automatische Linkentdeckung filtert eindeutige Kontakt-/Gesetzespfade. Eine Weiterleitung vom früheren Angebot auf einen Behördenkontakt wird als Nichtangebot abgeschlossen. |
 | Wiederholungstest erreicht durch hinterlassene Testbestände die Quote | Runner bewahrt vorhandene Bestände und bereinigt ausschließlich nachweislich selbst erzeugte Test-Snapshots. Keine Erhöhung oder Umgehung der Quote. |
+| Aktuelle MCP-Protokollerkennung fehlt | `server/discover` und MCP 2026-07-28 ergänzt; alte Protokollverhandlungen und die Authentifizierung privater Werkzeuge bleiben unterstützt. |
 
 Die Reparaturen stärken Recherche und Vorprüfung. Sie erzeugen keine fehlenden Grundbuch-, Baulasten-, Genehmigungs- oder Transaktionsdaten. Kein vom Modell eingetragenes Urteil wird dadurch zu einer unabhängigen Rechtstatsache.
 
@@ -62,6 +63,7 @@ Die Reparaturen stärken Recherche und Vorprüfung. Sie erzeugen keine fehlenden
 | 4 | 228 Aufrufe; vier erwartete Quotenabweisen verhinderten vollständige Abdeckung | Ursache waren zurückgelassene Test-Snapshots. Fehler im Runner behoben; Schutzgrenze der Anwendung beibehalten. |
 | 5 | 362 Aufrufe; vollständig, fehlerfrei | Testbestände gezielt bereinigt; anschließende Datenprüfung deckte die Mapio-Sammelseiten auf. |
 | 6 | 354 Aufrufe; vollständig, fehlerfrei | Mapio-Karten, Nichtangebot-Weiterleitungen, 269 Tests, vollständige Daten-/Zitat-/Exportprüfung und Wiederaufnahme nach Umgebungsneustart bestanden. |
+| 7 | 357 Aufrufe; vollständig, fehlerfrei | MCP 2026 und ältere Protokolle, 270 Tests, erneute Live-Stichprobe sowie gesamte Daten-/Zitatprüfung bestanden. |
 
 Fehlgeschlagene frühere Läufe wurden weder entfernt noch nachträglich als fehlerfrei dargestellt. Die erste automatisierte Prüfrunde enthielt ebenfalls fehlgeschlagene Tests; die tatsächlichen Ursachen und die notwendigen Änderungen an Vergleichs- und Parserannahmen wurden vor der Wiederholung bearbeitet.
 
@@ -69,9 +71,9 @@ Fehlgeschlagene frühere Läufe wurden weder entfernt noch nachträglich als feh
 
 Der fortgesetzte lokale Recherchebestand enthält **2.916 Datensätze**. Darunter stehen 39 Miet-/Erbbaurechts-, Auslands-, Gesuch-, Informations- oder Sammelseiten in Quarantäne. Die Datenbank zählt 2.792 aktive Verkaufs-Recherchekandidaten und 1.362 mit kohärenter Preisbehauptung. 438 erfüllen das eingeschränkte Kapital-Szenario anhand der bekannten Angebotsangaben; 189 davon besitzen gelesene Detailfelder. Diese Zahlen sind keine geprüften Kaufgelegenheiten.
 
-Im gesamten fortgesetzten Testjob sind **1.700 logische Abrufaufgaben** versucht worden. Sie verteilen sich auf 289 tatsächlich angefragte Hosts; 579 Hosts wurden im Arbeitsvorrat entdeckt. Alle Katalogquellen, Kleinanzeigen, amtliche Auktionen, offene Geodaten und Discovery waren aktiviert. „Logische Abrufaufgabe“ ist keine Zählung sämtlicher physischer HTTP-Anfragen: DNS, robots.txt, Cache und andere Inspektionsaufrufe zählen anders.
+Im gesamten fortgesetzten Testjob sind **1.708 logische Abrufaufgaben** versucht worden. Sie verteilen sich auf 291 tatsächlich angefragte Hosts; 582 Hosts wurden im Arbeitsvorrat entdeckt. Alle Katalogquellen, Kleinanzeigen, amtliche Auktionen, offene Geodaten und Discovery waren aktiviert. „Logische Abrufaufgabe“ ist keine Zählung sämtlicher physischer HTTP-Anfragen: DNS, robots.txt, Cache und andere Inspektionsaufrufe zählen anders.
 
-Zwischen dem erhaltenen Ausgangsbestand und dem Abschluss stiegen die gespeicherten Datensätze von 2.192 auf 2.916. Die 39 abgeschlossenen Live-Schritte der vier Quellenrunden sind begrenzte Adapterprüfungen. Ein zusätzlich angefangener Schritt wurde durch den Umgebungsneustart unterbrochen. Seine bereits gespeicherten Daten blieben erhalten; er wurde nicht als vollständig gezählt.
+Zwischen dem erhaltenen Ausgangsbestand und dem Abschluss stiegen die gespeicherten Datensätze von 2.192 auf 2.916. Die 40 abgeschlossenen Live-Schritte der fünf Quellenrunden sind begrenzte Adapterprüfungen. Ein zusätzlich angefangener Schritt wurde durch den Umgebungsneustart unterbrochen. Seine bereits gespeicherten Daten blieben erhalten; er wurde nicht als vollständig gezählt.
 
 Konkrete Kontrollfälle:
 
@@ -92,8 +94,8 @@ Während des letzten Quellenschritts startete die Arbeitsumgebung neu. Elf volls
 
 Die Quellenprüfung hat trotzdem **keinen vollständigen deutschen Markt abgearbeitet**:
 
-- 20.220 bekannte Aufgaben bleiben in der Warteschlange, zusätzlich 192 LLM-Websuchaufgaben.
-- 68 Aufgaben sind blockiert, 46 haben einen Abruffehler und 101 benötigen Review. Das sind Aufgabenstände, keine 215 nachgewiesenen verlorenen Angebote.
+- 20.282 bekannte Aufgaben bleiben in der Warteschlange, zusätzlich 192 LLM-Websuchaufgaben.
+- 68 Aufgaben sind blockiert, 46 haben einen Abruffehler und 102 benötigen Review. Das sind Aufgabenstände, keine 216 nachgewiesenen verlorenen Angebote.
 - Im letzten Lauf fehlten mehrere Sitemap-Dateien mit HTTP 404; weitere Quellen antworteten mit 500/503 oder 403. Einzelne Verwaltungs-, PV-Informations- und Geokatalogseiten lieferten kein auswertbares Verkaufsobjekt. Für die nachgeprüften fehlenden Sitemaps waren auch keine alternativen Sitemap-Angaben in robots.txt verfügbar.
 - Drei Bestände haben noch offene Preisaktualisierungshinweise, ein Datensatz einen offenen Flächenkonflikt. Diese erhalten keine erfundene Auflösung.
 - JavaScript, Zugangssperren, Scans, fehlende Flurstücksgeometrien und private bzw. nicht veröffentlichte Rechts-/Transaktionsdaten begrenzen die automatisierte Auswertung.
@@ -102,14 +104,20 @@ Daher bleiben `market_complete`, `search_work_complete` und jede Behauptung unab
 
 **Keines der untersuchten Grundstücke ist als rechtlich und wirtschaftlich kaufbereit verifiziert.** Ein sauberer Tool-Lauf ist kein Nachweis für erzielbaren Gewinn. Es wurden keine Verkäufer kontaktiert, Gebote abgegeben oder Käufe ausgelöst.
 
+## Veröffentlichung und tatsächliche Anmeldung
+
+Die erste veröffentlichte Version wurde von Sites als erfolgreich bestätigt, lieferte während der Umschaltung zunächst noch Version 6 aus. Die erneute HTTP-Prüfung las anschließend tatsächlich Version 7 und ihre Markdown-Anleitung. Die native Sites-Testfreigabe erlaubt Dokumentabrufe, stellt aber keine angemeldete Nutzeridentität für private Datenwerkzeuge bereit: Ein privater API-Aufruf wurde korrekt mit 401 abgewiesen, ebenso die unverbundene MCP-Anmeldung. Diese Ablehnung ist eine Zugriffsgrenze, kein leerer Nutzerbestand und kein erfolgreich verifizierter Kontotest.
+
+Die bestehenden GroundScout-Plugin- und Site-IDs werden weiterverwendet. Ein direkter produktiver MCP-Kontoaufruf benötigt die bestätigte Verbindung dieses Plugins. Die lokale vollständige Funktionsprüfung bleibt davon getrennt. Der abschließende HTTPS-Prüfer kontrolliert deshalb veröffentlichte Assets, Werkzeugmetadaten und die Identitätsgrenze; er behauptet keinen nicht erfolgten OAuth-Kontotest. Die abschließende Veröffentlichung und HTTP-Prüfung werden mit ihrem tatsächlichen Status separat protokolliert.
+
 ## Wiederholbare Prüfung und Nutzung
 
-- `npm test`: alle 269 dauerhaften Tests, inklusive konservierter echter Quellenausschnitte und adversarialer Finanz-/Quellenfälle.
+- `npm test`: alle 270 dauerhaften Tests, inklusive konservierter echter Quellenausschnitte und adversarialer Finanz-/Quellenfälle.
 - `scripts/audit-full.mjs`: vollständige Werkzeuge und Facade-Aktionen in einer ausdrücklich isolierten lokalen Testdatenbank; erzeugt einzelne Aufrufprotokolle und Abdeckungsmatrix.
 - `scripts/audit-validate.mjs`: überprüft tatsächliche Abdeckung, Fehlerantworten und vorhandene Ausgabeschemas; Fehler führen zu einem nicht erfolgreichen Prozessstatus.
 - `scripts/audit-replay.mjs`: Idempotenz, Erwerbs-/Lage-/Seitenrollengrenzen, LLM-Pakete und exakte Zitate für jeden exportierten Datensatz.
 - `scripts/audit-live.mjs`: begrenzte tatsächliche öffentliche Quellenprüfung; Fortschritt und Sperren bleiben gespeichert.
-- `scripts/site-smoke.mjs`: getrennte autorisierte HTTPS-Stichprobe der bestehenden privaten Site, ohne erfundenen Nutzerheader und ohne produktive Schreibaktion.
+- `scripts/site-smoke.mjs`: getrennte autorisierte HTTPS-Prüfung der veröffentlichten Assets und Identitätsgrenze, ohne erfundenen Nutzerheader oder produktive Schreibaktion. Ein MCP-Kontotest läuft über das bestätigte bestehende Plugin.
 
 Für vorhandene alte Suchläufe zuerst `repair` mit allen zurückgegebenen Cursorn ausführen, danach `repair_inventory`. Historische Snapshots und Quellenereignisse werden nicht zu neuen Beweisen umgeschrieben. Anschließend gezielt Detailanzeigen lesen, offene Prüfpunkte bearbeiten, belastbare Kosten und Exitannahmen recherchieren und bedingte Szenarien rechnen. Die genaue LLM-Anleitung liegt unter `/workflow.md`; der Prüfbericht unter `/audit-v7.md`.
 

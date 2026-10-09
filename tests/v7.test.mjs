@@ -18,8 +18,15 @@ import {repairSearch} from '../src/search-maintenance.mjs';
 import {recordKey} from '../src/market-identity.mjs';
 import {prepareListing,renderContext} from '../src/llm-context.mjs';
 import {selectTask} from '../src/search-scheduler.mjs';
+import worker from '../src/worker.mjs';
 
 const reviewed=JSON.parse(readFileSync(new URL('./fixtures/v7-reviewed-listings.json',import.meta.url),'utf8'));
+test('MCP 2026 discovery and initialization retain legacy negotiation and private-data authentication',async()=>{
+ const call=async(method,params={})=>worker.fetch(new Request('https://local-protocol.test/mcp',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})}));
+ const discovered=(await (await call('server/discover')).json()).result;assert.ok(discovered.supportedVersions.includes('2026-07-28'));assert.ok(discovered.capabilities.tools);
+ for(const protocolVersion of discovered.supportedVersions)assert.equal((await (await call('initialize',{protocolVersion})).json()).result.protocolVersion,protocolVersion);
+ assert.equal((await call('tools/call',{name:'list_land_search_jobs',arguments:{}})).status,401);
+});
 test('Actual Mapio regional list produces all fifty unique object cards rather than one aggregate plot',()=>{
  const p=parseOfferPage(readFileSync(new URL('./fixtures/v7-mapio-index.html',import.meta.url),'utf8'),'https://mapio.net/gegend-new/164723-1-3-0-a/');assert.equal(p.parser,'mapio_object_cards');assert.equal(p.page_role,'index');assert.equal(p.candidates.length,50);assert.equal(new Set(p.candidates.map(r=>r.source_url)).size,50);assert.equal(p.candidates[0].price_eur,390000);assert.equal(p.candidates[0].area_m2,709);assert.ok(p.candidates.every(r=>new URL(r.source_url).pathname.startsWith('/expose/')));
  const cheap=p.candidates.find(r=>r.price_eur===11500);assert.equal(cheap.area_m2,5300);assert.match(cheap.title,/Landwirtschaftliche/);assert.notEqual(cheap.building_status,'indicated');

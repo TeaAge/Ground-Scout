@@ -114,3 +114,7 @@ Jährliche oder monatliche Zahlungen sind keine Kaufpreise. Erbpacht und Erbbaur
 Suche, Detailabruf und DOM-Import verwenden denselben quellspezifischen Parser. Informationsseiten sind keine Kaufangebote; ähnliche Anzeigen liefern keine Fakten des Hauptobjekts. Ähnliche PLZ-/Flächen-/Preisangaben erlauben nur vermutete Angebotsfamilien, keine bewiesenen Flurstücksidentitäten.
 
 Das inverse Modell (Schema v2) nennt `max_purchase_for_base_target_eur`, `max_purchase_for_stress_eur` und `max_purchase_for_capital_eur`. Diese Beträge sind Kaufpreisgrenzen; tatsächliche Ergebnisse stehen in `base_profit_eur`, `stress_profit_eur`, `actual_base_capital_with_reserve_eur` und `actual_stress_capital_with_reserve_eur`. `price_exceeds_scenario` bedeutet, dass der eingegebene Kaufpreis die Bedingungen verletzt. Ältere V6-Suchläufe und Inventar vollständig reparieren, bevor wirtschaftliche Filter genutzt werden. Rohereignisse und alte Snapshots bleiben historische Daten.
+
+## MCP-Protokoll und Kontoanmeldung
+
+`server/discover` meldet MCP 2026-07-28; die älteren Initialisierungen bleiben unterstützt. Private Werkzeugaufrufe brauchen die bestehende bestätigte GroundScout-Plugin-Verbindung und deren tatsächliche Sites-Nutzeridentität. Eine Sites-Testfreigabe für Dokumente ersetzt diese Anmeldung nicht. Kein Nutzerheader darf dafür erfunden werden.
