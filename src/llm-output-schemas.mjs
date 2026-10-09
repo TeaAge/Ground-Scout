@@ -16,4 +16,8 @@ const schemas={
  get_land_llm_guide:obj({...common,researched_at:str,markdown:str}),
  get_land_llm_schema:obj({...common,schema:generic})
 };
+// MCP transports prose once in content. API callers may still receive text alongside metadata.
+for(const name of ['get_land_llm_source','export_land_llm_context'])schemas[name].required=schemas[name].required.filter(k=>k!=='text');
+schemas.get_land_llm_listing.oneOf[1].required=schemas.get_land_llm_listing.oneOf[1].required.filter(k=>k!=='text');
+schemas.get_land_llm_guide.required=schemas.get_land_llm_guide.required.filter(k=>k!=='markdown');
 export const LLM_OUTPUT_SCHEMAS=schemas;

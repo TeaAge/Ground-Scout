@@ -65,7 +65,7 @@ export function classify(text) {
   const t=clean(text).toLowerCase();const issues=[];
   if(/(?:\b(?:\d+\s*\/\s*\d+)\s*[- ]?anteil|miteigentumsanteil|ideeller anteil|grundstücksanteil)/i.test(t)) issues.push('Nur Grundstücksanteil');
   if(/wegegrundstück|verkehrsfläche|straßenfläche|strassenfläche|arrondierungsfläche/.test(t)) issues.push('Wege-, Verkehrs- oder Arrondierungsfläche');
-  if(/\bwald\b|waldgrundstück|waldfläche|forstwirtschaft|forstfläche/.test(t)) issues.push('Wald / Forst');
+  if(/\bwald\b|waldgrundstück|waldfläche|forstfläche|forstwirtschaft/.test(t.replace(/land(?:wirtschaft)?\s*(?:[-/]\s*[/]?|[-]?\s*und)\s*forstwirtschaft/g,''))) issues.push('Wald / Forst');
   if(/erbbaurecht/.test(t)) issues.push('Erbbaurecht statt Grundstückseigentum');
   if(/altlast|kontaminiert|belasteter boden/.test(t)) issues.push('Hinweis auf Bodenbelastung');
   if(/baupflicht|bauverpflichtung|wiederkaufsrecht|selbstnutzungspflicht/.test(t))issues.push('Baupflicht / Wiederverkaufsbindung prüfen');
@@ -131,7 +131,7 @@ export function parseSales(html,now=new Date()) {
   return out.map(withMediation);
 }
 export function acquisitionEstimate(item,options) {
-  const auction=item.source==='auction',base=auction?(item.valuation_eur?Math.round(item.valuation_eur*options.auction_bid_fraction):null):Number.isFinite(item.price_eur)?item.price_eur:null;
+  const auction=item.source==='auction',unbound=item.object_selection_required||item.price_unit_ambiguous||item.price_review_required||item.price_refresh_required||item.offer_quality?.excluded_from_sale_views,base=unbound?null:auction?(item.valuation_eur?Math.round(item.valuation_eur*options.auction_bid_fraction):null):Number.isFinite(item.price_eur)?item.price_eur:null;
   const rate=TAX[item.state]??.065,other=auction?.01:.02,brokerPercent=Math.max(options.purchase_broker_percent??0,item.intermediation?.commission_percent_claim??0);
   const estimate=p=>p===null?null:Math.ceil(p+(p<=2500?0:p*rate)+Math.max(options.purchase_fee_min_eur??750,p*other)+p*brokerPercent/100+options.reserve_eur);
   const screening=estimate(auction?item.valuation_eur??null:base);

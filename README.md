@@ -1,8 +1,16 @@
-# GrundScout 5.0
+# GrundScout 6.0
 
 Privates Recherchewerkzeug für deutschlandweite Grundstücksangebote. **Markdown ist die Standardausgabe für LLMs und Downloads.** Bauland-Hinweise und mögliche Solarflächen bleiben getrennt; 20.000 € sind Gesamtbudget. Preise, Flurstücke, Baurecht und Rentabilität bleiben prüfbedürftig.
 
-## Was gegenüber 3.0 korrigiert wurde
+## Korrekturen nach dem Ausführungsaudit
+
+- Gemeinsamer Zahlen-/Einheitenparser; keine Budgetfreigabe für ungeklärte m²-/ha-Preise, Flächenspannen, Teilkaufbindungen oder 1-m²-Platzhalter. Pachtangebote und bereits verpachtete Kaufgrundstücke werden getrennt.
+- QName-bezogene kommunale Profile, WFS-Formate je Layer, kompatible Versionen, GML-Fallback, Pagination mit Fortschrittskontrolle. Fehlende Gesamtzahlen bleiben unbekannt.
+- `describe`, genaue Fehlerschemas und ausführbare Folgeaufrufe; `freeze_listing` verbindet Markt- und Snapshot-Schlüssel. `repair_inventory` aktualisiert alte Projektionen ohne neue historische Ereignisse.
+- Offene Agenten-, Fehler-, Review- und gehaltene Aufgaben verhindern einen erledigten Suchstatus. Markdown wird über MCP einmal übertragen; Cursor bleiben erhalten.
+- Geprüfte Grenzen und Testergebnisse: [Version-6-Bericht](docs/ausfuehrung-v6.md).
+
+## Bisheriger Quellenausbau
 
 - Kleinanzeigen wird über die tatsächliche Verkaufskategorie ohne verpflichtendes Stichwort gesucht: nationale Liste, 16 Bundesländer, Preisfilter als erste Suchwelle und zusätzlich die ungefilterte nationale Verkaufsliste. Alle gefundenen Folgeseiten bleiben im Arbeitsvorrat. Die irreführende Überschrift „zur Miete/Pacht“ des Portals ist kein Beweis für den Transaktionstyp; Filterlinks und konkrete Anzeigenfelder sind maßgeblich.
 - Eigene Parser für KIP-Regionen, einzelne KIP-Karten und Detailfelder, laufende DIIA-Auktionen sowie Bahnliegenschaften. KIP-Länder-Einstiege führen über tatsächliche Landkreis-/Gemeindeverzeichnisse zu Angebotslisten. BImA unterscheidet strukturierte Grundstückstypen von Häusern und Mietobjekten. ZVG berücksichtigt auch gewerblich genutzte Grundstücke.
@@ -20,7 +28,7 @@ Privates Recherchewerkzeug für deutschlandweite Grundstücksangebote. **Markdow
 {"name":"groundscout","arguments":{"action":"start","parameters":{"filters":{"state":"all","budget_eur":20000,"reserve_eur":3000}}}}
 ```
 
-Anschließend `continue` mit `job_id`, solange ausführbare Aufgaben offen sind. `index` liefert kurze Markdown-Blöcke mit `next_offset`, `listing` ein Dossier über `listing_key`, `coverage` die tatsächliche Quellenabdeckung. `discovery` liefert Websuchanfragen; Ergebnisse mit `accept_discovery` und dem zugehörigen `task_key` zurückgeben. Für eine Kaufprüfung `freeze`, dann die Verwertungsanleitung und strengen Modelle nutzen. [Genaue Anleitung und Parameter](docs/langsuche.md).
+Anschließend `continue` mit `job_id`, solange ausführbare Aufgaben offen sind. `index` liefert kurze Markdown-Blöcke mit `next_offset`, `listing` ein Dossier über `listing_key`, `coverage` die tatsächliche Quellenabdeckung. `discovery` liefert Websuchanfragen; Ergebnisse mit `accept_discovery` und dem zugehörigen `task_key` zurückgeben. Für eine Einzelprüfung `freeze_listing`, anschließend dem ausführbaren `next_call` zu Plan und Einzelschritten folgen; für Ausschnitte `freeze`, dann die Verwertungsanleitung und strengen Modelle nutzen. [Genaue Anleitung und Parameter](docs/langsuche.md).
 
 Die Startseite `/market` setzt Schritte fort, solange die Seite geöffnet ist und die Fortsetzung aktiviert bleibt. Fortschritt bleibt gespeichert. `/llm` bietet stabile eingefrorene Bestände, einzelne Markdown-Dossiers und `.md`-Downloads. PDF-Berichte werden nicht erzeugt.
 

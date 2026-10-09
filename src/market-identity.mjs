@@ -20,9 +20,10 @@ export function mergeListing(old,incoming){
  const r=withMediation(incoming);if(!old)return {...r,conflicts:r.conflicts||[],observed_source_urls:[r.provenance?.url||r.source_url]};
  const conflicts=[...(old.conflicts||[])];for(const field of ['price_eur','area_m2','valuation_eur','minimum_offer_eur'])if(old[field]!=null&&r[field]!=null&&old[field]!==r[field])conflicts.push({field,old_value:old[field],new_value:r[field],old_source:old.provenance?.url||old.source_url,new_source:r.provenance?.url||r.source_url,observed_at:r.fetched_at,status:'unresolved_source_difference'});
  const detail=old.extraction_stage==='detail'&&r.extraction_stage!=='detail'||old.source_capture_origin!=='user_submitted_browser_html'&&r.source_capture_origin==='user_submitted_browser_html';const merged=detail?{...r,...old,last_observed_at:r.fetched_at}:{...old,...r};
- for(const field of ['price_eur','area_m2','valuation_eur','minimum_offer_eur','reference_value_eur','case_number','auction_date'])if(merged[field]==null&&old[field]!=null)merged[field]=old[field];
- if(!detail&&(r.price_unit_ambiguous||r.price_review_required||r.price_kind&& !/^asking_price/.test(r.price_kind))){merged.previous_price_claim_eur=old.price_eur??null;merged.price_eur=null;}
- if(['minimum','range','conflicting'].includes(r.area_kind))merged.area_m2=null;
+ for(const field of ['price_eur','area_m2','valuation_eur','minimum_offer_eur','reference_value_eur','case_number','auction_date'])if(merged[field]==null&&old[field]!=null&&!(['price_eur','area_m2'].includes(field)&&(r.object_selection_required||r.price_unit_ambiguous||r.price_review_required||['minimum','range','conflicting','selection_required'].includes(r.area_kind))))merged[field]=old[field];
+ if(!detail&&(r.price_unit_ambiguous||r.price_review_required||r.price_kind&& !/^asking_price/.test(r.price_kind))){merged.previous_price_claim_eur=old.price_eur??old.previous_price_claim_eur??r.previous_price_claim_eur??null;merged.price_eur=null;}
+ if(['minimum','range','conflicting','selection_required'].includes(r.area_kind))merged.area_m2=null;
+ if(r.object_selection_required){merged.price_eur=null;merged.area_m2=null;}
  const newer=r.fetched_at&&old.fetched_at&&Date.parse(r.fetched_at)>Date.parse(old.fetched_at);
  if(detail&&newer&&r.source_capture_origin!=='user_submitted_browser_html'&&(r.price_eur!==old.price_eur||r.price_unit_ambiguous||r.price_review_required||r.price_kind&&!/^asking_price/.test(r.price_kind))){
   merged.previous_price_claim_eur=old.price_eur;merged.latest_index_price_claim_eur=r.price_eur??null;merged.price_eur=null;merged.price_kind='ambiguous';merged.price_refresh_required=true;merged.issues=[...new Set([...(merged.issues||[]),'Neuere Preisangabe weicht vom alten Detail ab: aktuellen Gesamtpreis nachladen'])];
@@ -31,6 +32,6 @@ export function mergeListing(old,incoming){
  merged.documents=[...new Map([...(old.documents||[]),...(r.documents||[])].map(d=>[d.url,d])).values()];
  merged.conflicts=[...new Map(conflicts.map(c=>[c.field+'|'+c.old_value+'|'+c.new_value,c])).values()].slice(-30);
  merged.observed_source_urls=[...new Set([...(old.observed_source_urls||[]),r.provenance?.url||r.source_url])].slice(-30);
- merged.price_verified=false;merged.permission_verified=false;merged.confirmed_undervaluation=false;merged.intermediation=r.intermediation.broker_indicated?r.intermediation:old.intermediation?.broker_indicated?old.intermediation:r.intermediation;
+ merged.price_verified=false;merged.permission_verified=false;merged.confirmed_undervaluation=false;merged.intermediation=detail?withMediation(merged).intermediation:r.intermediation;
  return merged;
 }

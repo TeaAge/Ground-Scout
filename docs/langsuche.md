@@ -1,4 +1,22 @@
-# GrundScout 5.0 · genaue LLM-Arbeitsanleitung
+# GrundScout 6.0 · genaue LLM-Arbeitsanleitung
+
+## 0. Parameter gezielt lesen und Folgeschritten folgen
+
+Vor einer unbekannten Aktion deren Schema gezielt lesen:
+
+```json
+{"name":"groundscout","arguments":{"action":"describe","parameters":{"action_name":"underwrite"}}}
+```
+
+`describe` ohne Parameter listet die Aktionen. Für ein Modell zusätzlich `model:"resale"|"development"|"auction"|"use"` angeben. Das explizite Modell-Schema verwendet keine stillen Beispielvorgaben; fehlend und null bleiben unbekannt. Ungültige Aufrufe liefern Schema und korrigierenden `next_call`. Feldnamen und Bundeslandcodes genau verwenden: `sale_eur`, nicht `sale_price_eur`; Deutschland ist `state:"all"`, nicht `DE`. Batchgrößen nicht erraten.
+
+`status` liefert `execution_summary` und einen ausführbaren `next_call`. Diesem Aufruf folgen: aktive Schritte abwarten, alte Daten reparieren, eine Pause fortsetzen, Limits erhöhen oder eine Agentenanfrage recherchieren. `search_work_complete` wird erst wahr, wenn bekannte Abruf-, Speicher-, Agenten-, Fehler-, Review- und gehaltene Aufgaben erledigt sind. Bewusst aufgeschobene Dokumente bleiben separat sichtbar. Ein Verzeichnis ist keine Grundstücksanzeige; `queued_by_role` trennt die Aufgabenrollen. `market_complete` bleibt false.
+
+Alte Suchläufe vor wirtschaftlichen Filtern mit `repair` vollständig normalisieren. Das Marktgedächtnis lässt sich unabhängig davon mit `repair_inventory` per `next_after_key` aktualisieren. Es werden Projektionen berichtigt und keine Quellenereignisse erfunden. Alte Snapshots bleiben historisch und werden für eine neue Bewertung neu erzeugt.
+
+Für eine einzelne Anzeige direkt `freeze_listing` mit `{job_id,listing_key}` aufrufen. Die Antwort ordnet `market_listing_key` eindeutig `snapshot_listing_key` zu und liefert einen ausführbaren `plan`-Aufruf. Anschließend `step`, `guide`, `model` und `cashflows` über dieselbe Fassade verwenden. Ganze `freeze`-Ausschnitte geben einen Snapshot-Index zurück; mehrere Ausschnitte sind separate Snapshots und keine gleichzeitig eingefrorene Gesamtsuche.
+
+MCP liefert Markdown/Text einmal im Textinhalt und Fortsetzungscursor im `structuredContent`. Dokumente: `next_offset_chars` als nächstes `offset_chars` verwenden. Bei einer API-Antwort bleibt Text als normales Feld verfügbar. Beide Wege haben dieselben Eigentümergrenzen und Daten.
 
 ## 1. Suche anlegen und fortsetzen
 
@@ -14,7 +32,7 @@ Die Antwort enthält `job_id`, Arbeitsvorrat, Grenzen, `next_action` und Dokumen
 {"name":"groundscout","arguments":{"action":"continue","parameters":{"job_id":"ID","request_budget":12,"time_budget_ms":25000}}}
 ```
 
-Wiederholen, solange `frontier.queued>0`. Arbeitsvorrat überlebt Sitzungen. Es läuft kein behaupteter Hintergrundcrawler nach dem letzten Aufruf. `status` und `coverage` zeigen Fortschritt und Lücken. Die adaptive Auswahl kombiniert neue Hosts, tatsächlichen Quellertrag und dringende Details. Ein Explorationstakt erhält die Breite; offene Verzeichnisse bleiben gespeichert. scheduler=breadth erlaubt eine Vergleichsstrategie. GovData/WFS/GeoJSON/GML sind standardmäßig beim Quellenkatalog enthalten. Kürzlich gelesene unveränderte Details werden wiederverwendet; explizites refresh liest erneut. Host-Sperren werden nicht automatisch wiederholt.
+Folgeaufrufe nach `next_call` und `execution_summary` steuern. Arbeitsvorrat überlebt Sitzungen. Es läuft kein behaupteter Hintergrundcrawler nach dem letzten Aufruf. `status` und `coverage` zeigen Fortschritt und Lücken. Die adaptive Auswahl kombiniert neue Hosts, tatsächlichen Quellertrag und dringende Details. Ein Explorationstakt erhält die Breite; offene Verzeichnisse bleiben gespeichert. scheduler=breadth erlaubt eine Vergleichsstrategie. GovData/WFS/GeoJSON/GML sind standardmäßig beim Quellenkatalog enthalten. Kürzlich gelesene unveränderte Details werden wiederverwendet; explizites refresh liest erneut. Host-Sperren werden nicht automatisch wiederholt.
 
 ## 2. LLM-Websuche ergänzen
 
@@ -46,7 +64,7 @@ Dann `continue`, `documents` für tatsächlich gelesene Fenster und `document` m
 
 ## 5. Verwertung und Rentabilität
 
-`action=freeze`, Parameter `{job_id,offset:0,limit:1000}`. `next_offset` für weitere stabile Ausschnitte verfolgen. Der resultierende `snapshot.id` und Anzeigen-Schlüssel ermöglichen:
+`action=freeze`, Parameter `{job_id,offset:0,limit:1000}`. `next_offset` für weitere stabile Ausschnitte verfolgen. Die Antwort liefert den `snapshot.id` und einen Index mit den **Snapshot-Schlüsseln**. Live-Schlüssel nicht ungeprüft wiederverwenden. Für eine ausgewählte Anzeige bevorzugt `freeze_listing`; dessen `next_call` leitet direkt zu `plan`. Die Fassade unterstützt `plan`, `step`, `guide`, `model` und `cashflows`; alternativ ermöglichen die Spezialwerkzeuge:
 
 1. `plan_land_exploitation`: zur konkreten Anzeige passende Strategien und Erwerbs-Sonderfälle bestimmen.
 2. `get_land_exploitation_step`: Schritt für Schritt Unterlagen, Zuständigkeiten, Suchanfragen, gewünschte Ergebnisse und Stopbedingungen lesen.
@@ -81,7 +99,7 @@ Neue Suchläufe speichern kanonische Anzeigen und unveränderliche Quellenereign
 
 `opportunities`: `{job_id,use:"building",offset:0,limit:20}`; `next_offset` verfolgen. Bauland/Solar bleiben getrennte Anzeigenhinweise. Status nennt u.a. Preisbasis offen, Details nötig, Quellenstand veraltet, Verfügbarkeit eingeschränkt, Kapitalmodell überschritten, Auktionsbedingungen offen oder Detailbasis für weitere Recherche. Auch der letzte Status ist keine Unterbewertung oder Kaufempfehlung. Zunächst Ausschlüsse und entscheidungsrelevante Preis-/Kostenunsicherheit klären.
 
-`underwrite`: `{parameters:ALLE_CALCULATE_RESALE_FELDER,max_stress_loss_eur:0,sensitivity:[{field:"sale_eur",low:15000,high:25000,source_note:"Ausdrücklich hypothetische Spanne; keine Wertermittlung"}]}`. Das vollständige Eingabeschema steht im Spezialwerkzeug `calculate_resale`, `/api/tools` oder `docs/tool-schemas.json`. **Nicht** einfach Beispieldaten übernehmen. Fehlende/null-Felder führen zu `needs_inputs` ohne Zahlen. Erst Originalgesamtpreis, fallbezogene Kosten und begründete Exitannahme zusammentragen.
+`underwrite`: `{parameters:ALLE_CALCULATE_RESALE_FELDER,max_stress_loss_eur:0,sensitivity:[{field:"sale_eur",low:15000,high:25000,source_note:"Ausdrücklich hypothetische Spanne; keine Wertermittlung"}]}`. Das vollständige Eingabeschema liefert `describe` mit `action_name:"underwrite"`; es steht ebenfalls im Spezialwerkzeug `calculate_resale`, `/api/tools` oder `docs/tool-schemas.json`. **Nicht** einfach Beispieldaten übernehmen. Fehlende/null-Felder führen zu `needs_inputs` ohne Zahlen. Erst Originalgesamtpreis, fallbezogene Kosten und begründete Exitannahme zusammentragen.
 
 Das Modell behandelt gewöhnlichen Erwerb ohne Darlehen und bildet die minimale Grenze aus Zielgewinn, akzeptiertem Stressverlust und Kapital einschließlich Reserve im Basis-/Stressfall. Finanzierung und Auktionen benötigen die vorhandenen besonderen Modelle und datierte Zahlungen. Ein nicht tragfähiges Geschäft kann auch bei Kaufpreis null scheitern; Ergebnis dann null, nicht „kostenloses Schnäppchen“. Sensitivität nutzt nur ausdrücklich angegebene Spannen, keine Wahrscheinlichkeiten. Ein Wechsel der Preisentscheidung priorisiert Recherche, beweist aber keine Verteilung oder Gewinnchance.
 

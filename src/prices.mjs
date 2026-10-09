@@ -1,26 +1,45 @@
-const parseNumber=s=>{const n=Number(s.replace(/\s/g,'').replace(/\./g,'').replace(',','.'));return Number.isFinite(n)&&n>0?n:null;};
+const NUMBER='(?:\\d{1,3}(?:[. \\u00a0]\\d{3})+|\\d+)(?:[,.]\\d{1,2})?';
+const DASH='(?:[,\\.]\\s*[-–—])?';
+const CURRENCY='(?:Euro\\b|EUR\\b|€)';
+const AREA_UNIT='(?:m²|m2|qm|Quadratmeter)';
+export function germanAmount(value){
+ let s=String(value).trim().replace(/\s/g,'').replace(/[,.][-–—]$/,'');
+ if(s.includes(','))s=s.replace(/\./g,'').replace(',','.');else if(/^\d{1,3}(?:\.\d{3})+$/.test(s))s=s.replace(/\./g,'');
+ const n=Number(s);return Number.isFinite(n)&&n>0?n:null;
+}
 export function areaEvidence(text,structuredArea=null){
- const unit='(?:m²|m2|qm)',value='(\\d{1,3}(?:[. ]\\d{3})+|\\d+)(?:,(\\d{1,2}))?';
- const minimum=new RegExp('(?:ab|mindestens|Mindest(?:fläche|größe)\\s*:?)\\s*'+value+'\\s*'+unit,'i').exec(text);
- const min=minimum?parseNumber(minimum[1]+(minimum[2]?','+minimum[2]:'')):null;
- const range=new RegExp(value+'\\s*(?:'+unit+'\\s*)?(?:bis|–|-)\\s*'+value+'\\s*'+unit,'i').exec(text);
+ const minimum=new RegExp('(?:\\bab|mindestens|Mindest(?:fläche|größe)\\s*:?)\\s*(?:(?:ca\\.?|circa|etwa|ungefähr)\\s*)?('+NUMBER+')\\s*'+AREA_UNIT,'i').exec(text);
+ const min=minimum?germanAmount(minimum[1]):null;
+ const range=new RegExp('('+NUMBER+')\\s*(?:'+AREA_UNIT+'\\s*)?(?:bis|–|-)\\s*('+NUMBER+')\\s*'+AREA_UNIT,'i').exec(text);
+ const low=range?Math.min(germanAmount(range[1]),germanAmount(range[2])):null,high=range?Math.max(germanAmount(range[1]),germanAmount(range[2])):null;
  const observations=minimum?[{kind:'minimum',area_m2:min,quote:minimum[0],start:minimum.index}]:[];
+ if(range)observations.push({kind:'range',min_m2:low,max_m2:high,quote:range[0],start:range.index});
  if(structuredArea!=null)observations.push({kind:'structured_area_claim',area_m2:structuredArea});
  const conflict=min!=null&&structuredArea!=null&&structuredArea<min;
- return {area_kind:conflict?'conflicting':minimum?'minimum':range?'range':structuredArea?'specific_claim':'unknown',area_conflict:conflict,area_min_m2:min,area_observations:observations,area_m2:conflict||minimum||range?null:structuredArea};
+ return {area_kind:conflict?'conflicting':minimum?'minimum':range?'range':structuredArea?'specific_claim':'unknown',area_conflict:conflict,area_min_m2:min??low,area_max_m2:high,area_observations:observations,area_m2:conflict||minimum||range?null:structuredArea};
 }
+export function monetaryObservations(text){return [...String(text).matchAll(new RegExp('('+NUMBER+')'+DASH+'\\s*'+CURRENCY+'(\\s*(?:/|pro|je)\\s*(?:'+AREA_UNIT+'|ha|Hektar))?','gi'))].map(m=>({amount:germanAmount(m[1]),currency:'EUR',unit:m[2]?/ha|Hektar/i.test(m[2])?'ha':'m2':'object',quote:m[0],start:m.index,end:m.index+m[0].length})).filter(o=>o.amount!==null);}
 export function unitPriceIndicated(display,amount,description=''){
- const unit='(?:m²|m2|qm|Quadratmeter)',direct=new RegExp('(?:€|EUR)\\s*(?:/|pro|je)\\s*'+unit,'i');
+ const direct=new RegExp(CURRENCY+'\\s*(?:/|pro|je)\\s*'+AREA_UNIT,'i');
  if(direct.test(display))return true;
- if(new RegExp('(?:Preis|Kaufpreis)\\s*(?:je|pro)\\s*'+unit,'i').test(description))return true;
- const quotes=new RegExp('(\\d[\\d. ]*(?:,\\d{1,2})?)\\s*(?:€|EUR)\\s*(?:/|pro|je)\\s*'+unit,'gi');
- // An unrelated unit-price example must not multiply the separately advertised total.
- return [...description.matchAll(quotes)].some(m=>parseNumber(m[1])===amount);
+ const observations=monetaryObservations(description),matching=observations.some(o=>o.unit==='m2'&&o.amount===amount);
+ const statedTotal=new RegExp('(?:Gesamt(?:kauf)?preis|Kaufpreis|Preis)\\s*:?[ \\t]*(?:von\\s*)?(?:VB\\s*|ca\\.?\\s*)?('+NUMBER+')'+DASH+'\\s*'+CURRENCY+'(?!\\s*(?:/|pro|je))','i').exec(description);
+ if(statedTotal&&germanAmount(statedTotal[1])===amount)return false;
+ if(matching)return true;
+ if(observations.some(o=>o.unit==='m2'))return false;
+ return new RegExp('(?:angezeigte[rn]?\\s+Preis|Festpreis)\\s+(?:bezieht\\s+sich|gilt|ist)\\s*(?:auf|pro|je|für)\\s*'+AREA_UNIT+'|(?:Preis|Kaufpreis)\\s+(?:pro|je)\\s*'+AREA_UNIT,'i').test(description);
+}
+export function priceAreaSelection(text,areaM2){
+ const multiple=/(?:\b(?:[2-9]|[1-9]\d+|zwei|drei|vier|mehrere)\s+(?:Flurstück|Grundstück|Bauparzell)|aufgeteilt\s+in)/i.test(text),partial=[...text.matchAll(/Teilkauf|Teilverkauf|einzelne[rsn]?\s+(?:Flurstück|Grundstück|Parzelle)|einzeln\s*(?:verkauf|kauf|möglich)/ig)].some(m=>!/(?:kein(?:e[rns]?)?|nicht|ohne)\s*$/i.test(text.slice(Math.max(0,m.index-20),m.index))&&!/^\s*(?:ist\s+)?(?:ausgeschlossen|nicht\s+möglich|unmöglich)/i.test(text.slice(m.index+m[0].length,m.index+m[0].length+35))),claims=monetaryObservations(text),totals=new Set(claims.filter(o=>o.unit==='object').map(o=>o.amount));
+ const required=multiple&&partial&&(totals.size>1||areaM2!=null);
+ return {object_selection_required:required,...(required?{object_selection_reason:'Mehrere Teilobjekte mit möglichem Einzelkauf: Preis und Fläche müssen einem konkreten Kaufgegenstand zugeordnet werden.',monetary_claims:claims.slice(0,20),area_kind:'selection_required'}:{})};
 }
 export function priceEvidence(text,areaM2){
- const regex=/(?<![\p{L}])(?:Mindest(?:gebot|angebot|kaufpreis)|Verkehrswert|Orientierungs(?:wert|preis)|Kaufpreisvorstellung|Auktionslimit|Startpreis|Kaufpreis|Preis|Kaufangebot)\s*(?:\([^)]*\))?\s*[:\-]?\s*(\d[\d. ]*(?:,\d{1,2})?)\s*(?:€|EUR|Euro)(\s*(?:\/|pro|je)\s*(?:m²|m2|qm|ha|Hektar))?/giu;
- const observations=[...text.matchAll(regex)].filter(m=>!/(?:\bkein(?:e[rns]?)?|\bnicht)\s*$/i.test(text.slice(Math.max(0,m.index-35),m.index))).map(m=>{const kind=/^(?:Mindest|Auktionslimit|Startpreis)/i.test(m[0])?'minimum_offer':/^Verkehrswert/i.test(m[0])?'valuation_reference':/^(?:Orientierungs|Kaufpreisvorstellung)/i.test(m[0])?'guide_value':'asking_price',unit=m[2]?/ha|Hektar/i.test(m[2])?'ha':'m2':'object',amount=parseNumber(m[1]);return {kind,amount,currency:'EUR',unit,quote:m[0],start:m.index,end:m.index+m[0].length};}).filter(o=>o.amount!==null);
+ const regex=new RegExp('(?<![\\p{L}])(?:Mindest(?:gebot|angebot|kaufpreis)|Verkehrswert|Orientierungs(?:wert|preis)|Kaufpreisvorstellung|Auktionslimit|Startpreis|Gesamtkaufpreis|Gesamtpreis|Kaufpreis|Preis|Kaufangebot)\\s*(?:\\([^)]*\\))?\\s*[:\\-]?\\s*(?:von\\s*)?(?:VB\\s*|ca\\.?\\s*)?('+NUMBER+')'+DASH+'\\s*'+CURRENCY+'(\\s*(?:/|pro|je)\\s*(?:'+AREA_UNIT+'|ha|Hektar))?','giu');
+ const observations=[...text.matchAll(regex)].filter(m=>!/(?:\bkein(?:e[rns]?)?|\bnicht)\s*$/i.test(text.slice(Math.max(0,m.index-35),m.index))).map(m=>{const kind=/^(?:Mindest|Auktionslimit|Startpreis)/i.test(m[0])?'minimum_offer':/^Verkehrswert/i.test(m[0])?'valuation_reference':/^(?:Orientierungs|Kaufpreisvorstellung)/i.test(m[0])?'guide_value':'asking_price',unit=m[2]?/ha|Hektar/i.test(m[2])?'ha':'m2':'object',amount=germanAmount(m[1]);return {kind,amount,currency:'EUR',unit,quote:m[0],start:m.index,end:m.index+m[0].length};}).filter(o=>o.amount!==null);
  const base={price_eur:null,price_kind:'unknown',price_excerpt:null,price_observations:observations};
+ const unitFirst=new RegExp('(?:Kaufpreis|Preis)\\s+(?:pro|je)\\s*('+AREA_UNIT+'|ha|Hektar)\\s*(?:beträgt\\s*|:)?\\s*('+NUMBER+')'+DASH+'\\s*'+CURRENCY,'gi');
+ for(const m of text.matchAll(unitFirst))observations.push({kind:'asking_price',amount:germanAmount(m[2]),currency:'EUR',unit:/ha|Hektar/i.test(m[1])?'ha':'m2',quote:m[0],start:m.index,end:m.index+m[0].length});
  if(!observations.length)return {...base,price_kind:/nach gebot|bieterverfahren|gegen gebot/i.test(text)?'offer_required':'unknown'};
  const total=o=>o.unit==='object'?o.amount:areaM2?Math.round(o.amount*areaM2/(o.unit==='ha'?10000:1)*100)/100:null;
  const different=new Set(observations.map(o=>total(o)??o.amount));if(different.size>1)return {...base,price_kind:'ambiguous',price_excerpt:observations.map(o=>o.quote).join(' | ').slice(0,500)};

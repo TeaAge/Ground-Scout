@@ -2,9 +2,9 @@
 export function taskRole(t){
  if(t.kind==='record_batch')return 'storage';
  if(['gov_catalogue','wfs_capabilities'].includes(t.kind))return 'catalogue';
- if(t.kind==='geojson')return 'feed';
+ if(['geojson','gml_offer'].includes(t.kind))return 'feed';
  if(t.kind==='pdf')return 'document';
- if(t.kind==='discovery')return 'discovery';
+ if(['discovery','agent_discovery'].includes(t.kind))return 'discovery';
  if(t.kind==='sitemap')return 'directory';
  if(t.task_role)return t.task_role;
  const u=new URL(t.url);

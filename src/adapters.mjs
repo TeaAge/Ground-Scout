@@ -48,6 +48,8 @@ export function classifiedDetail(html,url,profile,now){
  if(unit&&areaFacts.area_min_m2)r.minimum_total_price_claim_eur=amount*areaFacts.area_min_m2;
  if(areaFacts.area_conflict)r.issues.push('Flächenwiderspruch: Portalfläche unterschreitet textliche Mindestfläche; Gesamtkaufpreis offen');
  if(ambiguous){r.price_eur=null;r.price_kind='unknown';r.issues.push('Preis-/Flächeneinheit eines Baugebietsangebots ungeklärt');}
+ const seller=clean(document.querySelector('#viewad-contact')?.textContent||'');r.seller_role_claim=/Privater (?:Anbieter|Nutzer)|Privatperson/i.test(seller)?'private':/Gewerblicher (?:Anbieter|Nutzer)|Immobilienmakler/i.test(seller)?'commercial':null;
+ r.intermediation=mediation(text,url,r.seller_role_claim);
  return r;
 }
 export function offerBlocks(parsed,html,url,profile,now){
