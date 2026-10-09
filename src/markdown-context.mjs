@@ -9,6 +9,12 @@ export function listingMarkdown(p){
   'Anzeigenhinweise: Bauland '+line(s.building)+'; Solar '+line(s.solar)+' · Budgetmodell: '+line(s.budget_model),
   'Quelle: '+line(s.source_url||src?.listing_url)+(src?.fetched_at?' · gelesen '+line(src.fetched_at):'')];
  if(s.intermediation?.broker_indicated)parts.push('Vermittlung: Maklerhinweis; Provision prüfen. Breitere Vermarktung kann einen unentdeckten Preisvorteil seltener machen; Rentabilität bleibt offen.');
+ const semantics=p.price||s,geography=p.risk_signals?.geography||s.property_geography,quality=p.risk_signals?.offer_quality||s.offer_quality;
+ parts.push('Erwerbsgegenstand: '+line(semantics.acquisition_subject)+' · Grundstückslage unabhängig ungeprüft.');
+ if(quality?.excluded_from_sale_views)parts.push('**Ausschluss aus Kauf-/Budgetansicht:** '+line(quality.reason));
+ if(semantics.periodic_payments?.length)parts.push('Regelmäßige Zahlung: '+semantics.periodic_payments.map(o=>number(o.amount,'EUR')+'/'+line(o.period)).join('; ')+' · kein Gesamtkaufpreis.');
+ if(geography?.scope_status==='outside_germany_claim')parts.push('Objektlage laut Text: '+line(geography.property_location_claim)+' ('+line(geography.property_country_claim)+') · Anbieterort: '+line(geography.publisher_location_claim));
+ if(s.intermediation?.commission_fixed_eur_claim)parts.push('Behauptete feste Provision: '+number(s.intermediation.commission_fixed_eur_claim,'EUR')+' · ungeprüft.');
  if(brief){if(p.summary?.issues?.length)parts.push('Risiken: '+p.summary.issues.map(line).join('; '));return parts.join('\n')+'\n';}
  parts.push('Kostenmodell: '+number(p.budget.screening_total_eur,'EUR')+' inkl. angesetzter Steuer/Gebühren/Reserve. Offene Erschließung, Abriss, Rechte und Projektkosten fehlen.');
  const risks=[...new Set([...(p.risk_signals.items||[]),...(p.risk_signals.source_conflicts||[]).map(c=>'Konflikt '+c.field+': '+c.old_value+' / '+c.new_value)])];

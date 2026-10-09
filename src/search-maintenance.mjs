@@ -1,3 +1,4 @@
+import {NORMALIZATION_VERSION} from './versions.mjs';
 import {acquisitionSQL} from './acquisition-sql.mjs';
 import {validate} from './finance.mjs';
 import {evidenceDB} from './evidence.mjs';
@@ -28,7 +29,7 @@ export async function repairSearch(input,ctx){
   if(key!==row.listing_key){await db.prepare('UPDATE search_listings SET first_seen=min(first_seen,?),last_seen=max(last_seen,?) WHERE job_id=? AND owner_id=? AND listing_key=?').bind(row.first_seen,row.last_seen,o.job_id,ctx.userId,key).run();await db.prepare('DELETE FROM search_listings WHERE job_id=? AND owner_id=? AND listing_key=?').bind(o.job_id,ctx.userId,row.listing_key).run();merged++;}
  }
  const cursor=rows.at(-1)?.rowid??o.after_rowid,more=await db.prepare('SELECT count(*) AS n FROM search_listings WHERE job_id=? AND owner_id=? AND rowid>? AND rowid<=?').bind(o.job_id,ctx.userId,cursor,ceiling).first();
- if(!more.n){const r=await db.prepare('SELECT config FROM search_jobs WHERE id=? AND owner_id=?').bind(o.job_id,ctx.userId).first();const config={...JSON.parse(r.config),normalization_version:6};await db.prepare('UPDATE search_jobs SET config=? WHERE id=? AND owner_id=?').bind(JSON.stringify(config),o.job_id,ctx.userId).run();}
+ if(!more.n){const r=await db.prepare('SELECT config FROM search_jobs WHERE id=? AND owner_id=?').bind(o.job_id,ctx.userId).first();const config={...JSON.parse(r.config),normalization_version:NORMALIZATION_VERSION};await db.prepare('UPDATE search_jobs SET config=? WHERE id=? AND owner_id=?').bind(JSON.stringify(config),o.job_id,ctx.userId).run();}
  return {job_id:o.job_id,processed:rows.length,rekeyed_or_merged:merged,non_sales_quarantined:excluded,symbolic_prices_opened:symbolic,through_rowid:ceiling,next_after_rowid:more.n?cursor:null,history_preserved:true};
  }finally{await db.prepare('UPDATE search_jobs SET lease_token=NULL,lease_until=NULL WHERE id=? AND owner_id=? AND lease_token=?').bind(o.job_id,ctx.userId,lease).run();}
 }

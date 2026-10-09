@@ -1,8 +1,15 @@
-# GrundScout 6.0
+# GrundScout 7.0
 
 Privates Recherchewerkzeug für deutschlandweite Grundstücksangebote. **Markdown ist die Standardausgabe für LLMs und Downloads.** Bauland-Hinweise und mögliche Solarflächen bleiben getrennt; 20.000 € sind Gesamtbudget. Preise, Flurstücke, Baurecht und Rentabilität bleiben prüfbedürftig.
 
 ## Korrekturen nach dem Ausführungsaudit
+
+- Gemeinsame Parser für Suche, Detailinspektion, Dokumentabruf und eingereichte HTML-Seiten. Hauptobjekt, Empfehlungen und Anbieterangaben werden getrennt.
+- Jahres-/Monatszahlungen, Erbbaurecht, Auslandslage, negiertes Bauland, Maklerrolle und feste Provisionen erhalten eigene Felder und konservative Budgetregeln. Die Portalkategorie allein bestätigt keine Bebaubarkeit.
+- Amtliche ZVG-Verweise werden tatsächlich weitergelesen. Die Landgesellschaft Sachsen-Anhalt erhält eine eigene Detailauswertung für Orientierungspreis, Gebotsuntergrenze, Teilflächen und Fristen.
+- Faire Bearbeitung verschiedener Aufgabenrollen, sichere SQLite-Transaktionen und zuverlässige Freigabe eigener Laufsperren. Grenzen und wirkungslose Fortsetzungen bleiben sichtbar.
+- Eindeutige Kaufpreisgrenzen und tatsächliche Szenarioergebnisse; überhöhte eingegebene Kaufpreise erhalten keine positive Szenariofreigabe.
+- Wiederholbare vollständige Funktionsprüfung, Schema- und Zitatprüfung des gesamten Bestands, Grenztests und gezielte Bereinigung selbst erzeugter Testbestände. [Version-7-Prüfbericht](docs/pruefung-v7.md).
 
 - Gemeinsamer Zahlen-/Einheitenparser; keine Budgetfreigabe für ungeklärte m²-/ha-Preise, Flächenspannen, Teilkaufbindungen oder 1-m²-Platzhalter. Pachtangebote und bereits verpachtete Kaufgrundstücke werden getrennt.
 - QName-bezogene kommunale Profile, WFS-Formate je Layer, kompatible Versionen, GML-Fallback, Pagination mit Fortschrittskontrolle. Fehlende Gesamtzahlen bleiben unbekannt.
@@ -45,6 +52,8 @@ NODE_USE_ENV_PROXY=1 node scripts/audit-live.mjs 12 /tmp/grundscout-audit
 ```
 
 Dieses Skript erzeugt einen lokalen privaten Recherchebestand, `.md`-Angebotsindex und prüfbare Roh-/Abdeckungsdaten. Die Schrittzahl ist ein Testumfang, kein Vollmarktnachweis.
+
+`scripts/audit-full.mjs` prüft sämtliche MCP-Werkzeuge und LLM-Aktionen gegen eine ausdrücklich isolierte `functions.sqlite` mit eigenem lokalen Testlauf. `scripts/audit-validate.mjs` kontrolliert Funktionsabdeckung und vorhandene Ausgabeschemas, `scripts/audit-replay.mjs` jeden exportierten Datensatz samt Zitaten. Hypothetische Rechenbeispiele sind markiert. Alle 269 Regressionstests einschließlich Preis-, WFS- und Zugriffsgrenzen laufen über `npm test`; die Fixtures benötigen keine Internetverbindung. Die Liveprüfung benötigt öffentlich erreichbare Quellen. Dieser lokale Prüfweg ersetzt keinen authentifizierten Aufruf der veröffentlichten Site.
 
 Produktive Nutzeridentität und Zugangsschutz kommen von Sites. Private Daten liegen in D1; lokale `.sites-runtime/`-Daten gehören nicht ins Deployment. Version 4 nutzt dieselben Tabellen und bewahrt vorhandene Projekte, Nachweise und Bestände. HTTPS-/DNS-Zielprüfung, Zugriffsschutz, Originprüfung, Eingabegrenzen und vorbereitete SQL-Abfragen bleiben aktiv. Kein Kontakt, Gebot oder Kauf wird automatisch ausgelöst.
 

@@ -1,4 +1,4 @@
-import {unitPriceIndicated} from './prices.mjs';
+import {unitPriceIndicated,germanAmount,areaUnitDivisor} from './prices.mjs';
 import { parseHTML } from 'linkedom';
 import {postalLocation,postalCenter,distanceKm} from './geography.mjs';
 import {withMediation} from './intermediation.mjs';
@@ -59,25 +59,32 @@ export function priceFromText(text) {
   const m=clean(text).match(/(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d{1,2})?\s*(?:€|EUR)/i);return m?deNumber(m[0]):null;
 }
 export function areaFromText(text) {
-  const m=clean(text).match(/(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d{1,2})?\s*(?:m²|m2|qm)/i);return m?deNumber(m[0]):null;
+  const m=clean(text).match(/((?:\d{1,3}(?:[. ]\d{3})+|\d+)(?:,\d{1,6})?)\s*(m²|m2|qm|ha\b|Hektar\b|Ar(?:e|i)?\b)/i);return m?germanAmount(m[1])*areaUnitDivisor(/ha|Hektar/i.test(m[2])?'ha':/^ar/i.test(m[2])?'ar':'m2'):null;
 }
 export function classify(text) {
-  const t=clean(text).toLowerCase();const issues=[];
+  const original=clean(text).toLowerCase(),category=/grundstücksart\s*:?\s*(?:baugrundstück|bauplatz|bauland)\b/.test(original),t=original.replace(/grundstücksart\s*:?\s*(?:baugrundstück|bauplatz|bauland)\b/g,'[portalkategorie]');const issues=[];
   if(/(?:\b(?:\d+\s*\/\s*\d+)\s*[- ]?anteil|miteigentumsanteil|ideeller anteil|grundstücksanteil)/i.test(t)) issues.push('Nur Grundstücksanteil');
   if(/wegegrundstück|verkehrsfläche|straßenfläche|strassenfläche|arrondierungsfläche/.test(t)) issues.push('Wege-, Verkehrs- oder Arrondierungsfläche');
   if(/\bwald\b|waldgrundstück|waldfläche|forstfläche|forstwirtschaft/.test(t.replace(/land(?:wirtschaft)?\s*(?:[-/]\s*[/]?|[-]?\s*und)\s*forstwirtschaft/g,''))) issues.push('Wald / Forst');
-  if(/erbbaurecht/.test(t)) issues.push('Erbbaurecht statt Grundstückseigentum');
-  if(/altlast|kontaminiert|belasteter boden/.test(t)) issues.push('Hinweis auf Bodenbelastung');
+  const positive=re=>[...t.matchAll(re)].some(m=>!/(?:kein(?:e[rns]?)?|nicht|ohne)\s*$/i.test(t.slice(Math.max(0,m.index-25),m.index)));
+  if(positive(/erbbaurecht|erbpacht|erbbauzins|erbbaugrundstück/g)) issues.push('Erbbaurecht / Erbpacht statt Grundstückseigentum');
+  if(positive(/altlast|kontaminiert|belasteter boden/g)) issues.push('Hinweis auf Bodenbelastung');
   if(/baupflicht|bauverpflichtung|wiederkaufsrecht|selbstnutzungspflicht/.test(t))issues.push('Baupflicht / Wiederverkaufsbindung prüfen');
   if(/unerschlossen|nicht (?:vollständig )?erschlossen|erschließung (?:fehlt|offen)/.test(t))issues.push('Erschließung fehlt oder ist offen');
   if(/gemeinsame zufahrt/.test(t))issues.push('Gemeinsame Zufahrt: dingliche Sicherung und Nutzungsumfang prüfen');
   if(/kein(?:e)? (?:zufahrt|wegerecht)|ohne (?:zufahrt|wegerecht)/.test(t))issues.push('Zufahrt / Wegerecht ungeklärt');
-  const negative=/nicht bebaubar|kein bauland|keine bebauung|bebauung (?:ist )?(?:nicht|ausgeschlossen)|kleingarten|schrebergarten|pachtgarten/.test(t);
-  const uncertain=/bauerwartung|rohbauland|baurecht (?:unklar|offen)|genehmigung (?:steht aus|offen)|kein(?:e|en)? bebauungsplan|keine baugenehmigung/.test(t);
+  if(positive(/hanglage|starke[sr]?\s+gefälle|steile[rns]?\s+(?:hang|lage)|steillag|terrassiert/g))issues.push('Hang / Gefälle: Nutzbarkeit und Erdarbeiten prüfen');
+  if(positive(/landschaftsschutzgebiet|naturschutzgebiet|\bffh\b|natura\s*2000|biotop|berg[- ]mähwiese/g))issues.push('Schutzgebiet / Biotop: Nutzungseinschränkungen prüfen');
+  if(positive(/außenbereich|aussenbereich|§\s*35/g))issues.push('Außenbereich: vorhabenbezogenes Baurecht ungeklärt');
+  if(/(?:kein(?:e)?|ohne|fehlend\w*)\s+(?:kanal|abwasseranschluss|kanalanschluss)|abwasser.{0,15}(?:fehlt|nicht\s+vorhanden)/.test(t))issues.push('Abwasser / Kanalanschluss fehlt oder ist offen');
+  if(/weinberg|weinbau|rebfläch|weingart/.test(t))issues.push('Weinbaufläche: Kategorie Baugrundstück belegt kein Baurecht');
+  const negative=/nicht\s+(?:bebaubar|als\s+bauland)|kein(?:e[rns]?)?\s+(?:baugrundst(?:ück|ueck)\w*|baupl(?:atz|ätze)|bauland|bebauung)|bebauung (?:ist )?(?:nicht|ausgeschlossen)|kleingarten|schrebergarten|pachtgarten/.test(t);
+  const uncertain=/bauerwartung|rohbauland|baurecht (?:unklar|offen)|genehmigung (?:steht aus|offen)|kein(?:e|en)? bebauungsplan|keine baugenehmigung/.test(t)||issues.some(i=>/Außenbereich|Schutzgebiet|Weinbau/.test(i));
   const building=!negative&&!uncertain&&!issues.some(x=>/wege|wald|anteil/i.test(x))&&/baugrundstück|baugrundstueck|bauplatz|\bbauland\b|baureifes land|(?:gültige|erteilte) baugenehmigung/.test(t);
-  const solar=/solarpark|photovoltaik|pv[- ]?anlage|sondergebiet.{0,25}solar/.test(t)&&!issues.some(x=>/wege|wald|anteil/i.test(x));
+  if(category&&!building&&!negative)issues.push('Bauland nur als Portalkategorie oder widersprüchliche Beschreibung; Baurecht ungeklärt');
+  const solar=/solarpark|sondergebiet.{0,25}solar|freiflächen.{0,30}(?:pv|photovoltaik)|photovoltaik.{0,30}freifläche/.test(t)||/photovoltaik|pv[- ]?anlage/.test(t)&&!/doppelhaus|einfamilienhaus|hauspaket|hausbau|dachanlage/.test(t);
   const land=/grundstück|grundstueck|bauland|acker|grünland|gruenland|wiese|freifläche/.test(t);
-  return {permission_verified:false,planning_evidence:'listing_text_only',building_status:negative?'unsuitable':building?'indicated':'unknown',solar_status:solar?'indicated':land&&!negative&&!issues.some(x=>/wege|wald|anteil/i.test(x))?'needs_review':'unsuitable',issues,evidence:clean(text).slice(0,200)};
+  return {permission_verified:false,advertised_building_category_claim:category,planning_evidence:category&&!building&&!negative?'portal_category_only_or_conflicting':'listing_text_only',building_status:negative?'unsuitable':building?'indicated':'unknown',solar_status:solar&&!issues.some(x=>/wege|wald|anteil|Schutzgebiet/i.test(x))?'indicated':land&&!negative&&!issues.some(x=>/wege|wald|anteil/i.test(x))?'needs_review':'unsuitable',issues,evidence:clean(text).slice(0,200)};
 }
 export function germanDate(s) {
   const months=['januar','februar','märz','april','mai','juni','juli','august','september','oktober','november','dezember'];
@@ -96,7 +103,7 @@ export function parseAuctions(html,state,now=new Date()) {
     const fields={};for(const tr of document.querySelectorAll('tr')) {const cells=tr.querySelectorAll('td');if(cells.length>=2)fields[clean(cells[0].textContent)]=clean(cells[1].textContent);}
     const location=fields['Objekt/Lage']||'';const title=location.split(':')[0]||'Grundstück';
     const valueText=Object.entries(fields).find(([k])=>k.startsWith('Verkehrswert'))?.[1]||'';
-    const nums=[...valueText.matchAll(/\d[\d. ]*(?:,\d{1,2}|,-)?/g)].map(x=>deNumber(x[0])).filter(Boolean);
+    const nums=[...valueText.matchAll(/(?:\d{1,3}(?:[. ]\d{3})+|\d+)(?:,\d{1,2}|,-)?/g)].map(x=>deNumber(x[0])).filter(Boolean);
     const value=nums.length===1?nums[0]:null;
     const date=fields.Termin||'';const auctionDate=germanDate(date);const canceled=/aufgehoben|eingestellt|abgesetzt/i.test(date+' '+location);
     const links=[...document.querySelectorAll('a')].filter(x=>x.getAttribute('href')?.includes('showAnhang')).map(x=>({title:clean(x.textContent),url:new URL(x.getAttribute('href').trim(),'https://www.zvg-portal.de/').href}));
@@ -131,18 +138,19 @@ export function parseSales(html,now=new Date()) {
   return out.map(withMediation);
 }
 export function acquisitionEstimate(item,options) {
-  const auction=item.source==='auction',unbound=item.object_selection_required||item.price_unit_ambiguous||item.price_review_required||item.price_refresh_required||item.offer_quality?.excluded_from_sale_views,base=unbound?null:auction?(item.valuation_eur?Math.round(item.valuation_eur*options.auction_bid_fraction):null):Number.isFinite(item.price_eur)?item.price_eur:null;
+  const auction=item.source==='auction',unbound=item.object_selection_required||item.price_unit_ambiguous||item.price_review_required||item.price_refresh_required||item.cost_review_required||item.offer_quality?.excluded_from_sale_views||item.germany_scope_status==='outside_germany_claim'||['leasehold','rental'].includes(item.acquisition_subject),base=unbound?null:auction?(item.valuation_eur?Math.round(item.valuation_eur*options.auction_bid_fraction):null):Number.isFinite(item.price_eur)?item.price_eur:null;
   const rate=TAX[item.state]??.065,other=auction?.01:.02,brokerPercent=Math.max(options.purchase_broker_percent??0,item.intermediation?.commission_percent_claim??0);
-  const estimate=p=>p===null?null:Math.ceil(p+(p<=2500?0:p*rate)+Math.max(options.purchase_fee_min_eur??750,p*other)+p*brokerPercent/100+options.reserve_eur);
-  const screening=estimate(auction?item.valuation_eur??null:base);
+  const flatCommission=item.intermediation?.commission_fixed_eur_claim??0;
+  const estimate=p=>p===null?null:Math.ceil(p+(p<=2500?0:p*rate)+Math.max(options.purchase_fee_min_eur??750,p*other)+Math.max(p*brokerPercent/100,flatCommission)+options.reserve_eur);
+  const screening=unbound?null:estimate(auction?item.valuation_eur??null:base);
   const security=auction&&item.valuation_eur?Math.ceil(item.valuation_eur*.1):null;
-  return {basis:auction?'Illustratives Gebot, kein bekannter Kaufpreis':'Unverifizierter Angebotspreis',purchase_eur:base,transfer_tax_rate:rate,other_cost_rate:other,broker_percent_model:brokerPercent,broker_percent_verified:false,reserve_eur:options.reserve_eur,total_eur:estimate(base),screening_total_eur:screening,budget_basis:auction?'full_valuation_screen_only':'asking_price_cost_model',budget_status:auction||screening===null?'unknown':screening<=options.budget_eur?'model_only':'over_budget',security_liquidity_eur:security,security_plus_reserve_within_budget:security!==null?security+options.reserve_eur<=options.budget_eur:null,auction_terms_verified:false,excludes:['Nicht angegebene Maklerprovision','Erschließung','Altlasten / Abriss','Projektkosten außerhalb der Reserve','Bestehenbleibende Rechte und weitere Versteigerungskosten'],assumptions:auction?'Auktionsfilter verwendet 100 % Verkehrswert plus Pauschalkosten, unabhängig vom frei gewählten Gebot. Erreichbarkeit eines Zuschlags und vollständiger Budgetbedarf bleiben unbekannt.':'Steuer, Gebührenmindestbetrag, angegebene Provision und Reserve modelliert. Offene Grundstücks- und Projektkosten fehlen.'};
+  return {basis:auction?'Illustratives Gebot, kein bekannter Kaufpreis':'Unverifizierter Angebotspreis',purchase_eur:base,transfer_tax_rate:rate,other_cost_rate:other,broker_percent_model:brokerPercent,broker_fixed_eur_model:flatCommission,broker_cost_basis:'Maximum aus Prozent- und Festbetragsbehauptung; bei Kombination genaue Gebührenvereinbarung klären',broker_percent_verified:false,reserve_eur:options.reserve_eur,total_eur:estimate(base),screening_total_eur:screening,budget_basis:auction?'full_valuation_screen_only':'asking_price_cost_model',budget_status:auction||screening===null?'unknown':screening<=options.budget_eur?'model_only':'over_budget',security_liquidity_eur:security,security_plus_reserve_within_budget:security!==null?security+options.reserve_eur<=options.budget_eur:null,auction_terms_verified:false,excludes:['Nicht angegebene Maklerprovision','Erschließung','Altlasten / Abriss','Projektkosten außerhalb der Reserve','Bestehenbleibende Rechte und weitere Versteigerungskosten'],assumptions:auction?'Auktionsfilter verwendet 100 % Verkehrswert plus Pauschalkosten, unabhängig vom frei gewählten Gebot. Erreichbarkeit eines Zuschlags und vollständiger Budgetbedarf bleiben unbekannt.':'Steuer, Gebührenmindestbetrag, angegebene Provision und Reserve modelliert. Offene Grundstücks- und Projektkosten fehlen.'};
 }
 function postal(item){return String(item.location??'').match(/\b\d{5}\b/)?.[0]??null;}
 export function attachComparables(items) {
   return items.map(item=>{
     if(item.source!=='sale'||!item.price_eur||!item.area_m2||item.building_status!=='indicated'||!postal(item))return {...item,discount:null};
-    const comps=[...new Map(items.filter(c=>c.id!==item.id&&c.source==='sale'&&c.price_eur&&c.area_m2&&postal(c)===postal(item)&&c.building_status===item.building_status&&c.area_m2>=item.area_m2*.5&&c.area_m2<=item.area_m2*2).map(c=>[clean(c.title)+'|'+clean(c.location)+'|'+c.area_m2+'|'+c.price_eur,c])).values()];
+    const comps=[...new Map(items.filter(c=>c.id!==item.id&&c.source==='sale'&&c.price_eur&&c.area_m2&&postal(c)===postal(item)&&c.building_status===item.building_status&&c.area_m2>=item.area_m2*.5&&c.area_m2<=item.area_m2*2).map(c=>[postal(c)+'|'+c.area_m2+'|'+c.price_eur+'|'+c.building_status,c])).values()];
     if(comps.length<3)return {...item,discount:null};
     const a=comps.map(c=>c.price_eur/c.area_m2).sort((a,b)=>a-b),mid=Math.floor(a.length/2),median=a.length%2?a[mid]:(a[mid-1]+a[mid])/2;
     return {...item,discount:{status:'offer_sample_deviation_only',market_value_verified:false,percent:Math.round((1-item.price_eur/item.area_m2/median)*100),reference_eur:Math.round(median*item.area_m2),basis:'Median von Angebotspreisen gleicher PLZ, ähnlicher Fläche und Kategorie; keine Verkaufspreise oder amtliche Bewertung.',confirmed:false,comparable_count:comps.length,sources:comps.slice(0,8).map(c=>c.source_url)}};

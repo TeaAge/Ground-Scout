@@ -3,6 +3,7 @@ import {build} from 'esbuild';
 await writeFile('src/innovation-guide.mjs','export const INNOVATION_GUIDE='+JSON.stringify(await readFile('docs/verbesserungen-v5.md','utf8'))+';\nexport const DISCOVERY_RESEARCH='+JSON.stringify(await readFile('docs/neue-suchansaetze.md','utf8'))+';\n');
 await writeFile('src/workflow-guide.mjs','export const WORKFLOW_GUIDE='+JSON.stringify(await readFile('docs/langsuche.md','utf8'))+';\n');
 await writeFile('src/audit-v6.mjs','export const AUDIT_V6='+JSON.stringify(await readFile('docs/ausfuehrung-v6.md','utf8'))+';\n');
+await writeFile('src/audit-v7.mjs','export const AUDIT_V7='+JSON.stringify(await readFile('docs/pruefung-v7.md','utf8'))+';\n');
 await writeFile('src/llm-guide.mjs','export const LLM_GUIDE='+JSON.stringify(await readFile('docs/llm-recherche.md','utf8'))+';\n');
 await writeFile('src/crawl-report.mjs','export const CRAWL_REPORT='+JSON.stringify(await readFile('docs/quellenausbau.md','utf8'))+';\n');
 await writeFile('src/review.mjs','export const REVIEW_MARKDOWN='+JSON.stringify(await readFile('docs/kritische-bewertung.md','utf8'))+';\n');

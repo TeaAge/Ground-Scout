@@ -1,6 +1,6 @@
 {
   "name": "grundscout",
-  "version": "6.0.0",
+  "version": "7.0.0",
   "type": "module",
   "private": true,
   "scripts": {
@@ -15,6 +15,7 @@
     "unpdf": "^1.8.1"
   },
   "devDependencies": {
+    "ajv": "^8.17.1",
     "drizzle-kit": "^0.31.6",
     "esbuild": "0.25.12"
   }

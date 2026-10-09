@@ -1,6 +1,6 @@
-import {unitPriceIndicated,areaEvidence} from './prices.mjs';
+import {unitPriceIndicated,areaEvidence,priceEvidence,monetaryObservations,areaUnitDivisor} from './prices.mjs';
 import {parseHTML} from 'linkedom';
-import {clean,classify,parseSales,STATES,isWantedOrRental} from './core.mjs';
+import {clean,classify,parseSales,STATES,isWantedOrRental,germanDate} from './core.mjs';
 import {landCandidate,landArea,parsePublicPage} from './crawler.mjs';
 import {mediation} from './intermediation.mjs';
 import {publicURL} from './network.mjs';
@@ -24,8 +24,9 @@ export function bimaPage(json,url,profile,now){
 export function auctionDetail(html,old,url,now){
  const {document}=parseHTML(html),fields={};for(const tr of document.querySelectorAll('tr')){const cells=tr.querySelectorAll('td');if(cells.length===2){const k=clean(cells[0].textContent),v=clean(cells[1].textContent);if(k.length<70&&v&&/Beschreibung|Objekt|Lage|Grund|Akten|Termin|Verkehrswert|Amtsgericht|Abteilung/i.test(k))fields[k]=v;}}
  if(!Object.keys(fields).length||/ERROR: Ungültiger|ungültige Anfrage/i.test(html))throw new Error('ZVG-Detailseite enthält keine lesbaren Objektfelder.');
- const parsed=parsePublicPage(html,url,{id:'zvg',name:'ZVG-Portal · Justiz',category:'court'},now),text=clean(Object.entries(fields).map(([k,v])=>k+': '+v).join(' ')),areaText=fields.Beschreibung||fields['Objekt/Lage']||'',area=landArea(areaText);
- return {...old,...classify(old.title+' '+text),area_m2:area||old.area_m2,documents:[...(old.documents||[]),...parsed.documents],source_text:text,source_text_complete:text.length<=64000,description:areaText.slice(0,700),fetched_at:now,extraction_stage:'detail',provenance:{url,fetched_at:now,extractor:'official_zvg_detail_fields'},intermediation:mediation(text,url),parcel_mentions:[...text.matchAll(/Flurstück(?:e|snummer)?\s*[:\-]?\s*(\d+(?:\s*\/\s*\d+)?)/gi)].map(m=>m[1]),auction_terms_verified:false};
+ const parsed=parsePublicPage(html,url,{id:'zvg',name:'ZVG-Portal · Justiz',category:'court'},now),text=clean(Object.entries(fields).map(([k,v])=>k+': '+v).join(' ')),areaText=fields.Beschreibung||fields['Objekt/Lage']||'',area=landArea(areaText),valueText=Object.entries(fields).find(([k])=>/^Verkehrswert/i.test(k))?.[1],value=valueText?priceEvidence('Verkehrswert: '+valueText,area).reference_value_eur:null,title=fields['Objekt/Lage']?.split(':')[0]||old.title;
+ const auctionDate=germanDate(fields.Termin||'')||old.auction_date||null;
+ return {...old,title,...classify(title+' '+text),valuation_eur:value??old.valuation_eur??null,valuation_raw:valueText||old.valuation_raw||null,auction_date:auctionDate,auction_label:fields.Termin||old.auction_label||null,canceled:/aufgehoben|eingestellt|abgesetzt/i.test(fields.Termin||'')||!!old.canceled,expired:!!auctionDate&&auctionDate<new Date(now).toISOString().slice(0,10),area_m2:area||old.area_m2,documents:[...new Map([...(old.documents||[]),...parsed.documents].map(d=>[d.url,d])).values()],source_text:text,source_text_complete:text.length<=64000,description:areaText.slice(0,700),fetched_at:now,extraction_stage:'detail',provenance:{url,fetched_at:now,extractor:'official_zvg_detail_fields'},intermediation:mediation(text,url),parcel_mentions:[...text.matchAll(/Flurstück(?:e|snummer)?\s*[:\-]?\s*(\d+(?:\s*\/\s*\d+)?)/gi)].map(m=>m[1]),auction_terms_verified:false};
 }
 export function salesPage(html,url,profile,now){const candidates=parseSales(html,new Date(now)).map(r=>({...r,listing_identity:'object_url',extraction_stage:'index'}));const {document}=parseHTML(html),next=[];
  for(const a of document.querySelectorAll('a[href]'))if(/next/i.test(a.getAttribute('rel')||'')||/Nächste|Weiter|^\d+$/.test(clean(a.textContent))&&/seite:\d+/.test(a.getAttribute('href')||''))try{const u=publicURL(new URL(a.getAttribute('href'),url).href);if(u.hostname==='www.kleinanzeigen.de')next.push({url:u.href,kind:'classifieds',profile,priority:12});}catch{}
@@ -35,20 +36,22 @@ export function classifiedDetail(html,url,profile,now){
  const {document}=parseHTML(html),h=document.querySelector('#viewad-title,h1'),title=clean(h?.textContent);
  const section=document.querySelector('#viewad-description-text,#viewad-description'),info=document.querySelector('#viewad-main-info'),priceNode=document.querySelector('#viewad-price,.ad-price'),address=document.querySelector('#viewad-locality');
  if(!h||!section||/^(?:suche|gesucht|gesuch|wir suchen|ich suche)\b|\bgesucht\b/i.test(title))return null;
- const text=clean([title,info?.textContent,section.textContent,document.querySelector('#viewad-details')?.textContent,document.querySelector('#viewad-contact')?.textContent].filter(Boolean).join(' '));
+ const sellerText=clean([...document.querySelectorAll('#viewad-contact,#viewad-imprint,#viewad-user-info,.userprofile-vip')].map(n=>n.textContent).join(' '));
+ const text=clean([title,info?.textContent,section.textContent,document.querySelector('#viewad-details')?.textContent,sellerText].filter(Boolean).join(' '));
  const priceText=clean(priceNode?.textContent),amount=Number(priceText.match(/[\d.]+(?:,\d{1,2})?/)?.[0]?.replaceAll('.','').replace(',','.'))||null;
- const unit=unitPriceIndicated(priceText,amount,text);
+ const pricedUnit=monetaryObservations(priceText+' '+text).find(o=>o.unit!=='object'&&o.amount===amount)?.unit||(unitPriceIndicated(priceText,amount,text)?'m2':'object'),unit=pricedUnit!=='object';
  const structuredArea=landArea(clean(document.querySelector('#viewad-details')?.textContent||'')),areaFacts=areaEvidence(text,structuredArea),area=areaFacts.area_m2;
  const ambiguous=/Neubaugebiet|(?:neues?|freie)\s+(?:Baugebiet|Bauplätze)|freie Bauplätze/i.test(title)&&!unit;
  const placeholder=amount!==null&&amount<100&&/VB|verhandel|Symbol|Platzhalter/i.test(priceText+' '+text);
- const total=ambiguous||placeholder?null:unit?area&&amount?amount*area:null:amount;
+ const total=ambiguous||placeholder?null:unit?area&&amount?amount*area/areaUnitDivisor(pricedUnit):null:amount;
  const rental=isWantedOrRental(title)||/(?:Art|Angebotsart)\s*:?\s*(?:Mieten|Miete|Pacht)\b/i.test(clean(document.querySelector('#viewad-details')?.textContent));
- const r=landCandidate(text+' Kaufangebot',rental?'Grundstück Angebot':title,url,profile,now,0,{source_text:text,price_eur:total,price_kind:placeholder||amount===null?'unknown':unit?'asking_price_per_m2':'asking_price',area_m2:area,location:clean(address?.textContent)||null,extractor:'classified_detail_fields'});
+ const priceObservation=monetaryObservations(text).find(o=>o.amount===amount&&o.unit===pricedUnit);
+ const r=landCandidate(text+' Kaufangebot',rental?'Grundstück Angebot':title,url,profile,now,0,{source_text:text,price_eur:total,price_kind:placeholder||amount===null?'unknown':unit?'asking_price_per_'+pricedUnit:'asking_price',price_observations:priceObservation?[{...priceObservation,kind:'asking_price'}]:[],price_excerpt:priceText,area_m2:area,location:clean(address?.textContent)||null,extractor:'classified_detail_fields'});
  if(!r)return null;r.title=title;Object.assign(r,areaFacts);if(rental){r.price_eur=null;r.price_kind='not_for_sale';r.transaction_type='rental';}r.listing_identity='object_url';r.extraction_stage='detail';r.price_unit_ambiguous=ambiguous||areaFacts.area_conflict;r.display_price_eur_claim=amount;
- if(unit&&areaFacts.area_min_m2)r.minimum_total_price_claim_eur=amount*areaFacts.area_min_m2;
+ if(unit&&areaFacts.area_min_m2)r.minimum_total_price_claim_eur=amount*areaFacts.area_min_m2/areaUnitDivisor(pricedUnit);
  if(areaFacts.area_conflict)r.issues.push('Flächenwiderspruch: Portalfläche unterschreitet textliche Mindestfläche; Gesamtkaufpreis offen');
  if(ambiguous){r.price_eur=null;r.price_kind='unknown';r.issues.push('Preis-/Flächeneinheit eines Baugebietsangebots ungeklärt');}
- const seller=clean(document.querySelector('#viewad-contact')?.textContent||'');r.seller_role_claim=/Privater (?:Anbieter|Nutzer)|Privatperson/i.test(seller)?'private':/Gewerblicher (?:Anbieter|Nutzer)|Immobilienmakler/i.test(seller)?'commercial':null;
+ const seller=sellerText;r.seller_role_claim=/Privater (?:Anbieter|Nutzer)|Privatperson/i.test(seller)?'private':/Gewerblicher (?:Anbieter|Nutzer)|Immobilienmakler/i.test(seller)?'commercial':null;
  r.intermediation=mediation(text,url,r.seller_role_claim);
  return r;
 }

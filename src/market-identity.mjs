@@ -2,7 +2,7 @@ import {publicURL} from './network.mjs';
 import {textHash} from './evidence.mjs';
 import {withMediation} from './intermediation.mjs';
 export function canonicalURL(raw){
- const u=publicURL(raw);for(const k of [...u.searchParams.keys()])if(/^(?:ref|referrer|tracking|_ga|_gl)$/i.test(k))u.searchParams.delete(k);if(/(?:^|\.)zvg-portal\.de$/.test(u.hostname)&&u.searchParams.get('button')==='showAnhang'&&['/','/index.php'].includes(u.pathname))u.pathname='/index.php';u.searchParams.sort();return u.href;
+ const u=publicURL(raw);for(const k of [...u.searchParams.keys()])if(/^(?:utm_.*|ref|referrer|tracking|_ga|_gl|gclid|fbclid)$/i.test(k))u.searchParams.delete(k);if(/(?:^|\.)zvg-portal\.de$/.test(u.hostname)&&u.searchParams.get('button')==='showAnhang'&&['/','/index.php'].includes(u.pathname))u.pathname='/index.php';u.searchParams.sort();return u.href;
 }
 export async function recordKey(r){
  if(r.listing_identity==='dataset_feature')return textHash('feature|'+(r.source_dataset_namespace||canonicalURL(r.source_url))+'|'+r.property_key);

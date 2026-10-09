@@ -1,4 +1,4 @@
-# GrundScout 6.0 · genaue LLM-Arbeitsanleitung
+# GrundScout 7.0 · genaue LLM-Arbeitsanleitung
 
 ## 0. Parameter gezielt lesen und Folgeschritten folgen
 
@@ -106,3 +106,11 @@ Das Modell behandelt gewöhnlichen Erwerb ohne Darlehen und bildet die minimale 
 Verbindliche notwendige Bedingungen, tax-/permission-/exit-verified bleiben false. Bestehende nachgewiesene Textbelege ersetzen keine unabhängige Rechtstatsachenprüfung. Finanzielle Szenariozahlen nie zu Marktwertbeweisen umetikettieren.
 
 Neue wirtschaftliche Forschungsrouten und tatsächlich umgesetzte Grenzen: `/verbesserungen.md`. Primärrecherche zu alternativen Sucharchitekturen: `/neue-suchansaetze.md`. Speicherverpachtung, Ökokonto und OParl sind dort recherchierte weiterführende Ansätze; automatisierte Standort-/Erlösnachweise dafür sind nicht implementiert.
+
+## V7: Preis, Erwerbsgegenstand und Gebiet zuerst prüfen
+
+Jährliche oder monatliche Zahlungen sind keine Kaufpreise. Erbpacht und Erbbaurecht sind kein Grundstückseigentum. Objektlage und Anbieterort getrennt halten; Textangaben zum Ausland sperren deutsche Budget-/Kaufansichten. Verneinte Bebaubarkeit, Schutzgebiete, Hang, Weinbau und Außenbereich sind eigene Prüfhinweise. Maklerrolle, Provisionsfreiheit, Prozentsatz und feste Provision sind unabhängig. Widersprüchliche Gebühren lassen Budgetstatus unbekannt.
+
+Suche, Detailabruf und DOM-Import verwenden denselben quellspezifischen Parser. Informationsseiten sind keine Kaufangebote; ähnliche Anzeigen liefern keine Fakten des Hauptobjekts. Ähnliche PLZ-/Flächen-/Preisangaben erlauben nur vermutete Angebotsfamilien, keine bewiesenen Flurstücksidentitäten.
+
+Das inverse Modell (Schema v2) nennt `max_purchase_for_base_target_eur`, `max_purchase_for_stress_eur` und `max_purchase_for_capital_eur`. Diese Beträge sind Kaufpreisgrenzen; tatsächliche Ergebnisse stehen in `base_profit_eur`, `stress_profit_eur`, `actual_base_capital_with_reserve_eur` und `actual_stress_capital_with_reserve_eur`. `price_exceeds_scenario` bedeutet, dass der eingegebene Kaufpreis die Bedingungen verletzt. Ältere V6-Suchläufe und Inventar vollständig reparieren, bevor wirtschaftliche Filter genutzt werden. Rohereignisse und alte Snapshots bleiben historische Daten.

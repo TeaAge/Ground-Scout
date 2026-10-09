@@ -3,12 +3,37 @@ import {clean,germanDate} from './core.mjs';
 import {landCandidate,landArea,parsePublicPage} from './crawler.mjs';
 import {publicURL} from './network.mjs';
 import {mediation} from './intermediation.mjs';
+import {monetaryObservations} from './prices.mjs';
 const amount=s=>{const m=String(s||'').match(/\d[\d. ]*(?:,\d{1,2})?\s*(?:EUR|€)/i);return m?Number(m[0].replace(/\s*(?:EUR|€)/i,'').replace(/[. ]/g,'').replace(',','.')):null;};
 const target=(a,url)=>publicURL(new URL(a.getAttribute('href'),url).href).href;
 const profileDefault=(p,name)=>p||{id:name,name,category:'marketplace'};
 const list=(candidates,next,parser,extra={})=>({candidates,next,links:[],documents:[],parser,...extra});
 export function portalPage(html,url,profile,now){
  const u=new URL(url),{document}=parseHTML(html);
+ if(/(?:^|\.)mapio\.net$/.test(u.hostname)&&/\/gegend(?:-new)?\//i.test(u.pathname)){
+  const p=profileDefault(profile,'Mapio'),candidates=[],seen=new Set();
+  for(const a of document.querySelectorAll('a[href*="/expose/"]')){
+   const heading=a.querySelector('p[title],h2,h3');if(!heading)continue;const title=clean(heading.textContent),info=heading.parentElement,priceText=clean(heading.nextElementSibling?.textContent),parts=[...info.children].map(n=>clean(n.textContent)),text=parts.join(' '),href=target(a,url);if(seen.has(href))continue;seen.add(href);
+   const claims=monetaryObservations(priceText),primary=claims.find(o=>o.unit==='object'&&!o.period),area=landArea(parts[2]||priceText),location=parts[3]||null;
+   const observations=primary?monetaryObservations(text).filter(o=>o.unit==='object'&&o.amount===primary.amount).map(o=>({...o,kind:'asking_price'})):[];
+   const r=landCandidate(text,title,href,p,now,0,{source_text:text,object_evidence:true,price_eur:primary?.amount??null,price_kind:'asking_price',price_excerpt:primary?.quote,price_observations:observations,area_m2:area,location,extractor:'mapio_object_card'});if(!r)continue;
+   Object.assign(r,{listing_identity:'object_url',extraction_stage:'index',source_text_complete:false,display_price_eur_claim:primary?.amount??null,provenance:{url,fetched_at:now,extractor:'mapio_object_card'}});candidates.push(r);
+  }
+  const parsed=parsePublicPage(html,url,p,now);if(!candidates.length&&!/keine (?:Angebote|Ergebnisse)|0 (?:Angebote|Ergebnisse)/i.test(parsed.text||''))throw new Error('Mapio: Ergebnisliste ohne lesbare Objektkarten; Parser prüfen.');
+  return list(candidates,[],'mapio_object_cards',{title:clean(document.querySelector('h1,title')?.textContent),links:parsed.links,scanned_records:candidates.length});
+ }
+
+ if(/(?:^|\.)lgsa\.de$/.test(u.hostname)&&/\/grundstueckdetailseite\//i.test(u.pathname)){
+  const h=document.querySelector('h1'),scope=h?.parentElement;if(!h||!scope)return null;
+  const copy=scope.cloneNode(true);for(const n of copy.querySelectorAll('script,style,nav,footer,header'))n.remove();for(const n of copy.querySelectorAll('p,li,h1,h2,h3'))n.appendChild(document.createTextNode(' '));
+  const text=clean(copy.textContent),title=clean(h.textContent),location=text.match(/Das Grundstück liegt[^.!?]+[.!?]?/)?.[0]||null;
+  const totalLabel=text.match(/(?:Grundstücks(?:größe|fläche)|Gesamtfläche)\s*:?[ \t]*\d[\d., ]*\s*(?:m²|m2|qm|ha)/i);
+  const p=profileDefault(profile,'Landgesellschaft Sachsen-Anhalt'),r=landCandidate(text,title,url,p,now,0,{source_text:text,area_m2:totalLabel?landArea(totalLabel[0]):null,location,object_evidence:true,extractor:'lgsa_object_detail'});if(!r)return null;
+  const parsed=parsePublicPage(html,url,p,now);Object.assign(r,{listing_identity:'object_url',extraction_stage:'detail',documents:parsed.documents,area_status:totalLabel?'listing_value':'unknown',area_m2:totalLabel?landArea(totalLabel[0]):null});
+  if(!totalLabel&&/Flächennutzungsplan|Gartenland.*Ackerland/i.test(text))r.issues.push('Genannte Teil- und Planflächen ergeben keine nachgewiesene Gesamtfläche; Exposé und Flurstücke gezielt prüfen.');
+  return list([r],[],'lgsa_object_detail',{title,text,documents:parsed.documents});
+ }
+
  if(u.hostname==='www.kip.net'&&/_G\d+/.test(decodeURI(u.pathname))){
   const p=profileDefault(profile,'KIP'),h=document.querySelector('h1'),boxes=[...document.querySelectorAll('.exposeInfoBox')].filter(b=>!/^Kontaktdaten|Kontakt zum Anbieter|Ihre Anfrage|Anbieter dieses/i.test(clean(b.querySelector('h2,h3')?.textContent)));
   if(!h||!boxes.length)throw new Error('KIP: Objektfelder der Detailseite fehlen.');
@@ -69,7 +94,7 @@ export function portalPage(html,url,profile,now){
  if(u.hostname==='www.diia.de'&&u.searchParams.get('page')==='auctionObjectDetail'){
   const main=document.querySelector('main')||document.body,h=main.querySelector('h1');if(!h)return null;
   const clone=main.cloneNode(true);for(const n of clone.querySelectorAll('script,style,nav,footer,[id*="BidAgent"],.object-list-item'))n.remove();
-  const text=clean(clone.textContent),p=profileDefault(profile,'DIIA'),r=landCandidate(text,clean(h.textContent),url,p,now,0,{source_text:text,extractor:'diia_object_detail'});
+  const text=clean(clone.textContent),p=profileDefault(profile,'DIIA'),r=landCandidate(text,clean(h.textContent),url,p,now,0,{source_text:text,object_evidence:true,extractor:'diia_object_detail'});
   if(!r)return null;r.source='sale';r.auction_type='voluntary';r.price_eur=null;r.valuation_eur=null;r.price_kind='minimum_offer';r.minimum_offer_eur=amount(text.match(/\d[\d., ]*\s*(?:EUR|€)\s*Startpreis/i)?.[0]);r.listing_identity='object_url';r.extraction_stage='detail';r.intermediation=mediation(text+' Immobilienmakler',url);r.documents=parsePublicPage(html,url,p,now).documents;
   return list([r],[],'diia_object_detail');
  }

@@ -1,3 +1,4 @@
+import {NORMALIZATION_VERSION} from './versions.mjs';
 import {validate} from './finance.mjs';
 import {evidenceDB,textHash} from './evidence.mjs';
 import {recordKey,mergeListing} from './market-identity.mjs';
@@ -30,7 +31,7 @@ export async function reprojectInventory(record,ctx){
 }
 export async function inventoryRows(input,ctx){
  const o=validate(INVENTORY_SCHEMA,input),db=evidenceDB(ctx),args=[ctx.userId];let where='owner_id=?';
- const legacy=await db.prepare("SELECT count(*) AS n FROM market_inventory WHERE owner_id=? AND COALESCE(json_extract(payload,'$.normalization_version'),0)<6").bind(ctx.userId).first();if(legacy.n)return {status:'needs_repair',requires_normalization:true,legacy_records:legacy.n,returned:0,items:[],next_after_key:null,market_complete:false,format:'markdown',text:'# Marktgedächtnis aktualisieren\n\n'+legacy.n+' ältere Projektionen müssen vor wirtschaftlichen Filtern repariert werden. Quellenereignisse bleiben unverändert.',next_call:{name:'groundscout',arguments:{action:'repair_inventory',parameters:{limit:40}}}};
+ const legacy=await db.prepare("SELECT count(*) AS n FROM market_inventory WHERE owner_id=? AND COALESCE(json_extract(payload,'$.normalization_version'),0)<?").bind(ctx.userId,NORMALIZATION_VERSION).first();if(legacy.n)return {status:'needs_repair',requires_normalization:true,legacy_records:legacy.n,returned:0,items:[],next_after_key:null,market_complete:false,format:'markdown',text:'# Marktgedächtnis aktualisieren\n\n'+legacy.n+' ältere Projektionen müssen vor wirtschaftlichen Filtern repariert werden. Quellenereignisse bleiben unverändert.',next_call:{name:'groundscout',arguments:{action:'repair_inventory',parameters:{limit:40}}}};
  if(o.after_key){where+=' AND listing_key>?';args.push(o.after_key);}where+=" AND COALESCE(json_extract(payload,'$.offer_quality.excluded_from_sale_views'),0)=0";if(!o.include_expired)where+=" AND COALESCE(json_extract(payload,'$.expired'),0)=0";
  if(o.use==='building')where+=" AND json_extract(payload,'$.building_status')='indicated'";if(o.use==='solar')where+=" AND json_extract(payload,'$.solar_status') IN ('indicated','needs_review')";if(o.changed_only)where+=' AND change_count>0';if(o.max_price_eur!==undefined){where+=" AND json_extract(payload,'$.price_eur')<=?";args.push(o.max_price_eur);}
  const rows=(await db.prepare('SELECT * FROM market_inventory WHERE '+where+' ORDER BY listing_key LIMIT ?').bind(...args,o.limit+1).all()).results,more=rows.length>o.limit,items=rows.slice(0,o.limit).map(r=>({...r,record:JSON.parse(r.payload),payload:undefined}));
