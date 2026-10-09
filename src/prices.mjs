@@ -1,4 +1,14 @@
 const parseNumber=s=>{const n=Number(s.replace(/\s/g,'').replace(/\./g,'').replace(',','.'));return Number.isFinite(n)&&n>0?n:null;};
+export function areaEvidence(text,structuredArea=null){
+ const unit='(?:m²|m2|qm)',value='(\\d{1,3}(?:[. ]\\d{3})+|\\d+)(?:,(\\d{1,2}))?';
+ const minimum=new RegExp('(?:ab|mindestens|Mindest(?:fläche|größe)\\s*:?)\\s*'+value+'\\s*'+unit,'i').exec(text);
+ const min=minimum?parseNumber(minimum[1]+(minimum[2]?','+minimum[2]:'')):null;
+ const range=new RegExp(value+'\\s*(?:'+unit+'\\s*)?(?:bis|–|-)\\s*'+value+'\\s*'+unit,'i').exec(text);
+ const observations=minimum?[{kind:'minimum',area_m2:min,quote:minimum[0],start:minimum.index}]:[];
+ if(structuredArea!=null)observations.push({kind:'structured_area_claim',area_m2:structuredArea});
+ const conflict=min!=null&&structuredArea!=null&&structuredArea<min;
+ return {area_kind:conflict?'conflicting':minimum?'minimum':range?'range':structuredArea?'specific_claim':'unknown',area_conflict:conflict,area_min_m2:min,area_observations:observations,area_m2:conflict||minimum||range?null:structuredArea};
+}
 export function unitPriceIndicated(display,amount,description=''){
  const unit='(?:m²|m2|qm|Quadratmeter)',direct=new RegExp('(?:€|EUR)\\s*(?:/|pro|je)\\s*'+unit,'i');
  if(direct.test(display))return true;

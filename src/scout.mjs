@@ -1,10 +1,18 @@
+import {opportunities,underwrite} from './opportunities.mjs';
+import {inventoryRows,inventoryEvents,backfillInventory,inventoryRefreshTasks} from './market-inventory.mjs';
 import {validate} from './finance.mjs';
-import {createSearchJob,runSearchJob,getSearchJob,listSearchJobs,getSearchTasks,getSearchListing,exportSearchContext,controlSearchJob,retrySearchJob,snapshotSearchJob,importSearchURLs,listSearchDocuments,getSearchDocument,JOB_CREATE_SCHEMA,JOB_RUN_SCHEMA} from './search-jobs.mjs';
+import {enqueueTasks,createSearchJob,runSearchJob,getSearchJob,listSearchJobs,getSearchTasks,getSearchListing,exportSearchContext,controlSearchJob,retrySearchJob,snapshotSearchJob,importSearchURLs,listSearchDocuments,getSearchDocument,JOB_CREATE_SCHEMA,JOB_RUN_SCHEMA} from './search-jobs.mjs';
 import {acceptDiscovery,repairSearch,coverageSearch,requestDocument} from './search-maintenance.mjs';
-export const SCOUT_SCHEMA={type:'object',properties:{action:{type:'string',enum:['start','continue','status','jobs','control','retry','tasks','index','listing','export','coverage','discovery','accept_discovery','import_urls','repair','documents','request_document','document','freeze']},parameters:{type:'object',default:{}}},required:['action'],additionalProperties:false};
+export const SCOUT_SCHEMA={type:'object',properties:{action:{type:'string',enum:['inventory','events','backfill','refresh','opportunities','underwrite','start','continue','status','jobs','control','retry','tasks','index','listing','export','coverage','discovery','accept_discovery','import_urls','repair','documents','request_document','document','freeze']},parameters:{type:'object',default:{}}},required:['action'],additionalProperties:false};
 const instructions='Quellenbehauptungen bleiben unbestätigt; unbekannt ist nicht null Euro. Makler sind enthalten. PDFs nur bei konkretem Bedarf. Für Gewinnprüfung eingefrorenen Bestand und Verwertungs-/Vollkostenmodelle verwenden.';
 export async function scout(input,ctx){
  const o=validate(SCOUT_SCHEMA,input),p=o.parameters;
+ if(o.action==='inventory')return inventoryRows(p,ctx);
+ if(o.action==='events')return inventoryEvents(p,ctx);
+ if(o.action==='backfill')return backfillInventory(p,ctx);
+ if(o.action==='opportunities')return opportunities(p,ctx);
+ if(o.action==='underwrite')return underwrite(p);
+ if(o.action==='refresh'){const r=await inventoryRefreshTasks(p,ctx),added=await enqueueTasks(r.job_id,r.tasks,ctx);return {job_id:r.job_id,...added,notice:r.notice,next_action:'continue'};}
  if(o.action==='start'){const r=await createSearchJob(validate(JOB_CREATE_SCHEMA,p),ctx);return compactStatus(r);}
  if(o.action==='continue'){const r=await runSearchJob(validate(JOB_RUN_SCHEMA,p),ctx);return {...compactStatus(r),step:r.step};}
  if(o.action==='status')return compactStatus(await getSearchJob(p,ctx));

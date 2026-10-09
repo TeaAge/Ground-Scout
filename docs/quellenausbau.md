@@ -1,3 +1,7 @@
+# Version 5 · neue Architektur
+
+Stand 9. Oktober 2026: GovData als tatsächlicher Katalogadapter, WFS-Capabilities mit GeoJSON/GML, verfügbare/reservierte/vermarktete Flächen getrennt, adaptive Quellenwahl, neue kanonische Marktbeobachtungen und Qualitätsfunnel. Die alten Abschnitte darunter dokumentieren frühere Arbeiten und keine aktuelle Vollabdeckung. Aktuell umgesetzte Funktionen und Grenzen: [Verbesserungen](verbesserungen-v5.md), [Primärrecherche](neue-suchansaetze.md).
+
 # GrundScout 4.0 · Quellen, Änderungen und tatsächliche Prüfung
 
 Stand: 8. Oktober 2026. 37 Quellenprofile, 77 recherchierte zusätzliche Einstiege, 192 regionale LLM-Suchanfragen. Diese Zahlen sind Arbeitsvorrat, keine nachgewiesenen Angebotsbestände. Zwölf zentrale MCP-Werkzeuge; 66 Funktionen im erweiterten Katalog. [LLM-Arbeitsanleitung](langsuche.md). Die [Auswertung von Version 3](quellenausbau-v3.md) ist historisch und enthält Dubletten sowie unbrauchbare Miet-/PDF-Beobachtungen.

@@ -1,4 +1,4 @@
-# GrundScout 4.0
+# GrundScout 5.0
 
 Privates Recherchewerkzeug für deutschlandweite Grundstücksangebote. **Markdown ist die Standardausgabe für LLMs und Downloads.** Bauland-Hinweise und mögliche Solarflächen bleiben getrennt; 20.000 € sind Gesamtbudget. Preise, Flurstücke, Baurecht und Rentabilität bleiben prüfbedürftig.
 
@@ -10,7 +10,7 @@ Privates Recherchewerkzeug für deutschlandweite Grundstücksangebote. **Markdow
 - Kanonische Anzeigen-IDs vereinigen wechselnde Titel/Slugs. PDF-URL-Aliase und mehrfach verlinkte Eltern erzeugen nicht mehrere Abrufe desselben Seitenfensters. Verschiedene Flurstücke mit ähnlichen Titeln werden nicht allein deshalb vereinigt.
 - PDFs werden **standardmäßig nicht automatisch geladen**. Objektunterlagen bleiben gezielt nachladbar; allgemeine Merkblätter werden nicht an jedes Dossier angehängt. Gelesene PDF-Texte werden als Markdown mit Originalseitenbezug bereitgestellt. Originaldateien bleiben Quellen, keine künstlich erzeugten MD-Beweise.
 - Kompakte Markdown-Indizes und Dossiers ersetzen Markdown mit eingebettetem Voll-JSON. Regeln einmal pro Kontextblock; Risiken, Preisarten, Quellen und offene Prüfungen bleiben sichtbar. JSON/XML/JSONL und Rohtext bleiben gezielt abrufbar.
-- `/mcp` zeigt 12 zentrale Werkzeuge, einschließlich `groundscout` als kontrolliertem Arbeitsplatz. `/mcp/advanced` zeigt alle 66 Werkzeuge. Bestehende Funktionen bleiben über MCP und API aufrufbar.
+- `/mcp` zeigt 12 zentrale Werkzeuge, einschließlich `groundscout` als kontrolliertem Arbeitsplatz. `/mcp/advanced` zeigt alle 71 Werkzeuge. Bestehende Funktionen bleiben über MCP und API aufrufbar.
 - Die LLM erhält persistente Websuchanfragen und kann ihre verfügbaren Webwerkzeuge nutzen. Links werden übernommen und vom Server anschließend tatsächlich gelesen; eine Modellangabe wird kein Nachweis. Ohne konfigurierten Such-API-Schlüssel werden standardmäßig keine 192 potenziell gesperrten Suchmaschinenabrufe versucht.
 - Alte Suchbestände lassen sich in begrenzten Schritten bereinigen: Dubletten, Miet-/Gesuchquarantäne, symbolische Preise und aufgeschobene PDF-Arbeit. Originalhistorie und eingefrorene Bestände bleiben erhalten.
 
@@ -41,3 +41,7 @@ Dieses Skript erzeugt einen lokalen privaten Recherchebestand, `.md`-Angebotsind
 Produktive Nutzeridentität und Zugangsschutz kommen von Sites. Private Daten liegen in D1; lokale `.sites-runtime/`-Daten gehören nicht ins Deployment. Version 4 nutzt dieselben Tabellen und bewahrt vorhandene Projekte, Nachweise und Bestände. HTTPS-/DNS-Zielprüfung, Zugriffsschutz, Originprüfung, Eingabegrenzen und vorbereitete SQL-Abfragen bleiben aktiv. Kein Kontakt, Gebot oder Kauf wird automatisch ausgelöst.
 
 [Recherche](docs/recherche.md) · [Verwertung](docs/grundstueck-verwertung.md) · [LLM-Formate](docs/llm-recherche.md) · [Quellen und Verifikation](docs/quellenausbau.md) · [Historische kritische Bewertung](docs/kritische-bewertung.md)
+
+## Version 5 · Marktgedächtnis und bedingte Chancen
+
+Laufübergreifende kanonische Anzeigen mit Ereignissen, gezielter Refresh und idempotenter Übernahme bestehender Jobs. Adaptive Quellen-/Rollenwahl statt Verzeichnisdominanz. GovData-Katalog erschließt reale WFS-/GeoJSON-/GML-Verkaufsdaten; Einheiten, Vermarktungsstatus und Objektstand bleiben sichtbar. `groundscout` ergänzt inventory/events/backfill/refresh/opportunities/underwrite. Die inverse Prüfung begrenzt Zielgewinn, Stressverlust und Gesamtkapital gemeinsam; ohne explizite Eingaben keine Zahlen. Recherche: [verbesserungen-v5.md](docs/verbesserungen-v5.md), [neue-suchansaetze.md](docs/neue-suchansaetze.md).

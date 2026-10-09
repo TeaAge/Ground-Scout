@@ -39,3 +39,10 @@ export const searchListings=sqliteTable('search_listings',{
 export const searchDocuments=sqliteTable('search_documents',{
  jobId:text('job_id').notNull(),ownerId:text('owner_id').notNull(),documentKey:text('document_key').notNull(),sourceUrl:text('source_url').notNull(),pageStart:integer('page_start').notNull(),payload:text('payload').notNull(),textContent:text('text_content').notNull(),createdAt:text('created_at').notNull()
 },t=>[primaryKey({columns:[t.jobId,t.documentKey]}),index('idx_search_documents_owner_job').on(t.ownerId,t.jobId)]);
+
+export const marketInventory=sqliteTable('market_inventory',{
+ ownerId:text('owner_id').notNull(),listingKey:text('listing_key').notNull(),payload:text('payload').notNull(),origin:text('origin').notNull(),fingerprint:text('fingerprint').notNull(),firstSeen:text('first_seen').notNull(),lastSeen:text('last_seen').notNull(),lastSourceAt:text('last_source_at'),lastJobId:text('last_job_id').notNull(),sightings:integer('sightings').notNull().default(1),changeCount:integer('change_count').notNull().default(0)
+},t=>[primaryKey({columns:[t.ownerId,t.listingKey]}),index('idx_inventory_owner_seen').on(t.ownerId,t.lastSeen)]);
+export const marketEvents=sqliteTable('market_events',{
+ id:text('id').primaryKey(),ownerId:text('owner_id').notNull(),listingKey:text('listing_key').notNull(),jobId:text('job_id').notNull(),eventType:text('event_type').notNull(),origin:text('origin').notNull(),sourceAt:text('source_at'),receivedAt:text('received_at').notNull(),fingerprint:text('fingerprint').notNull(),payload:text('payload').notNull()
+},t=>[index('idx_market_events_owner_listing').on(t.ownerId,t.listingKey,t.receivedAt)]);

@@ -1,4 +1,4 @@
-import {unitPriceIndicated} from './prices.mjs';
+import {unitPriceIndicated,areaEvidence} from './prices.mjs';
 import {parseHTML} from 'linkedom';
 import {clean,classify,parseSales,STATES,isWantedOrRental} from './core.mjs';
 import {landCandidate,landArea,parsePublicPage} from './crawler.mjs';
@@ -38,13 +38,15 @@ export function classifiedDetail(html,url,profile,now){
  const text=clean([title,info?.textContent,section.textContent,document.querySelector('#viewad-details')?.textContent,document.querySelector('#viewad-contact')?.textContent].filter(Boolean).join(' '));
  const priceText=clean(priceNode?.textContent),amount=Number(priceText.match(/[\d.]+(?:,\d{1,2})?/)?.[0]?.replaceAll('.','').replace(',','.'))||null;
  const unit=unitPriceIndicated(priceText,amount,text);
- const area=landArea(clean(document.querySelector('#viewad-details')?.textContent||''));
+ const structuredArea=landArea(clean(document.querySelector('#viewad-details')?.textContent||'')),areaFacts=areaEvidence(text,structuredArea),area=areaFacts.area_m2;
  const ambiguous=/Neubaugebiet|(?:neues?|freie)\s+(?:Baugebiet|Bauplätze)|freie Bauplätze/i.test(title)&&!unit;
  const placeholder=amount!==null&&amount<100&&/VB|verhandel|Symbol|Platzhalter/i.test(priceText+' '+text);
  const total=ambiguous||placeholder?null:unit?area&&amount?amount*area:null:amount;
  const rental=isWantedOrRental(title)||/(?:Art|Angebotsart)\s*:?\s*(?:Mieten|Miete|Pacht)\b/i.test(clean(document.querySelector('#viewad-details')?.textContent));
  const r=landCandidate(text+' Kaufangebot',rental?'Grundstück Angebot':title,url,profile,now,0,{source_text:text,price_eur:total,price_kind:placeholder||amount===null?'unknown':unit?'asking_price_per_m2':'asking_price',area_m2:area,location:clean(address?.textContent)||null,extractor:'classified_detail_fields'});
- if(!r)return null;r.title=title;if(rental){r.price_eur=null;r.price_kind='not_for_sale';r.transaction_type='rental';}r.listing_identity='object_url';r.extraction_stage='detail';r.price_unit_ambiguous=ambiguous;r.display_price_eur_claim=amount;
+ if(!r)return null;r.title=title;Object.assign(r,areaFacts);if(rental){r.price_eur=null;r.price_kind='not_for_sale';r.transaction_type='rental';}r.listing_identity='object_url';r.extraction_stage='detail';r.price_unit_ambiguous=ambiguous||areaFacts.area_conflict;r.display_price_eur_claim=amount;
+ if(unit&&areaFacts.area_min_m2)r.minimum_total_price_claim_eur=amount*areaFacts.area_min_m2;
+ if(areaFacts.area_conflict)r.issues.push('Flächenwiderspruch: Portalfläche unterschreitet textliche Mindestfläche; Gesamtkaufpreis offen');
  if(ambiguous){r.price_eur=null;r.price_kind='unknown';r.issues.push('Preis-/Flächeneinheit eines Baugebietsangebots ungeklärt');}
  return r;
 }

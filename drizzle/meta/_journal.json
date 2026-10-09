@@ -36,6 +36,13 @@
       "when": 1791488231084,
       "tag": "0004_burly_lionheart",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1791505312551,
+      "tag": "0005_goofy_thena",
+      "breakpoints": true
     }
   ]
 }
