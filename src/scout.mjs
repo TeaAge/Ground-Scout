@@ -41,7 +41,7 @@ async function executeScout(input,ctx){
  if(o.action==='backfill')return backfillInventory(p,ctx);
  if(o.action==='opportunities')return opportunities(p,ctx);
  if(o.action==='underwrite')return underwrite(p);
- if(o.action==='refresh'){const r=await inventoryRefreshTasks(p,ctx),added=await enqueueTasks(r.job_id,r.tasks,ctx);return {job_id:r.job_id,...added,notice:r.notice,next_action:'continue';}
+ if(o.action==='refresh'){const r=await inventoryRefreshTasks(p,ctx),added=await enqueueTasks(r.job_id,r.tasks,ctx);return {job_id:r.job_id,...added,notice:r.notice,next_action:'continue'};}
  if(o.action==='start'){const r=await createSearchJob(validate(JOB_CREATE_SCHEMA,p),ctx);return compactStatus(r);}
  if(o.action==='continue'){const r=await runSearchJob(validate(JOB_RUN_SCHEMA,p),ctx);return {...compactStatus(r),step:r.step};}
  if(o.action==='status')return compactStatus(await getSearchJob(p,ctx));

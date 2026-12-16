@@ -1,0 +1,2223 @@
+{
+  "repair_inventory": {
+    "type": "object",
+    "properties": {
+      "after_key": {
+        "type": "string",
+        "pattern": "^[a-f0-9]{64}$"
+      },
+      "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 100,
+        "default": 40
+      }
+    },
+    "required": [],
+    "additionalProperties": false
+  },
+  "inventory": {
+    "type": "object",
+    "properties": {
+      "after_key": {
+        "type": "string",
+        "pattern": "^[a-f0-9]{64}$"
+      },
+      "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 100,
+        "default": 30
+      },
+      "use": {
+        "type": "string",
+        "enum": [
+          "all",
+          "building",
+          "solar"
+        ],
+        "default": "all"
+      },
+      "changed_only": {
+        "type": "boolean",
+        "default": false
+      },
+      "max_price_eur": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 100000000
+      },
+      "include_expired": {
+        "type": "boolean",
+        "default": false
+      },
+      "format": {
+        "type": "string",
+        "enum": [
+          "markdown",
+          "json"
+        ],
+        "default": "markdown"
+      }
+    },
+    "required": [],
+    "additionalProperties": false
+  },
+  "events": {
+    "type": "object",
+    "properties": {
+      "listing_key": {
+        "type": "string",
+        "pattern": "^[a-f0-9]{64}$"
+      },
+      "after_event": {
+        "type": "integer",
+        "minimum": 0,
+        "default": 0
+      },
+      "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 100,
+        "default": 30
+      }
+    },
+    "required": [
+      "listing_key"
+    ],
+    "additionalProperties": false
+  },
+  "backfill": {
+    "type": "object",
+    "properties": {
+      "job_id": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_-]{1,120}$"
+      },
+      "after_key": {
+        "type": "string",
+        "pattern": "^[a-f0-9]{64}$"
+      },
+      "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 100,
+        "default": 40
+      }
+    },
+    "required": [
+      "job_id"
+    ],
+    "additionalProperties": false
+  },
+  "refresh": {
+    "type": "object",
+    "properties": {
+      "job_id": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_-]{1,120}$"
+      },
+      "listing_keys": {
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 50,
+        "items": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        }
+      }
+    },
+    "required": [
+      "job_id",
+      "listing_keys"
+    ],
+    "additionalProperties": false
+  },
+  "opportunities": {
+    "type": "object",
+    "properties": {
+      "job_id": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_-]{1,120}$"
+      },
+      "offset": {
+        "type": "integer",
+        "minimum": 0,
+        "default": 0
+      },
+      "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 100,
+        "default": 30
+      },
+      "use": {
+        "type": "string",
+        "enum": [
+          "all",
+          "building",
+          "solar"
+        ],
+        "default": "all"
+      },
+      "format": {
+        "type": "string",
+        "enum": [
+          "markdown",
+          "json"
+        ],
+        "default": "markdown"
+      }
+    },
+    "required": [
+      "job_id"
+    ],
+    "additionalProperties": false
+  },
+  "underwrite": {
+    "type": "object",
+    "properties": {
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "purchase_eur": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100000000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Ausdrückliche Fallannahme; null oder fehlend bedeutet unbekannt."
+          },
+          "sale_eur": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100000000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Ausdrückliche Fallannahme; null oder fehlend bedeutet unbekannt."
+          },
+          "state": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "unknown",
+                  "bw",
+                  "by",
+                  "be",
+                  "br",
+                  "hb",
+                  "hh",
+                  "he",
+                  "mv",
+                  "ni",
+                  "nw",
+                  "rp",
+                  "sl",
+                  "sn",
+                  "st",
+                  "sh",
+                  "th"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Ausdrückliche Fallannahme; null oder fehlend bedeutet unbekannt."
+          },
+          "acquisition_type": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "purchase",
+                  "auction"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Ausdrückliche Fallannahme; null oder fehlend bedeutet unbekannt."
+          },
+          "budget_eur": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100000000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Ausdrückliche Fallannahme; null oder fehlend bedeutet unbekannt."
+          },
+          "reserve_eur": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100000000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Ausdrückliche Fallannahme; null oder fehlend bedeutet unbekannt."
+          },
+          "purchase_broker_percent": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Ausdrückliche Fallannahme; null oder fehlend bedeutet unbekannt."
+          },
+          "purchase_fee_percent": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Ausdrückliche Fallannahme; null oder fehlend bedeutet unbekannt."
+          },
+          "purchase_fee_min_eur": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100000000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Ausdrückliche Fallannahme; null oder fehlend bedeutet unbekannt."
+          },
+          "other_purchase_costs_eur": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100000000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Ausdrückliche Fallannahme; null oder fehlend bedeutet unbekannt."
+          },
+          "remaining_rights_cost_eur": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100000000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Ausdrückliche Fallannahme; null oder fehlend bedeutet unbekannt."
+          },
+          "improvement_eur": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100000000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Ausdrückliche Fallannahme; null oder fehlend bedeutet unbekannt."
+          },
+          "holding_months": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 600
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Ausdrückliche Fallannahme; null oder fehlend bedeutet unbekannt."
+          },
+          "monthly_costs_eur": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100000000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Ausdrückliche Fallannahme; null oder fehlend bedeutet unbekannt."
+          },
+          "loan_eur": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100000000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Ausdrückliche Fallannahme; null oder fehlend bedeutet unbekannt."
+          },
+          "annual_interest_percent": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Ausdrückliche Fallannahme; null oder fehlend bedeutet unbekannt."
+          },
+          "loan_setup_eur": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100000000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Ausdrückliche Fallannahme; null oder fehlend bedeutet unbekannt."
+          },
+          "sale_broker_percent": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Ausdrückliche Fallannahme; null oder fehlend bedeutet unbekannt."
+          },
+          "sale_fixed_costs_eur": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100000000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Ausdrückliche Fallannahme; null oder fehlend bedeutet unbekannt."
+          },
+          "income_tax_reserve_percent": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Ausdrückliche Fallannahme; null oder fehlend bedeutet unbekannt."
+          },
+          "target_net_profit_eur": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100000000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Ausdrückliche Fallannahme; null oder fehlend bedeutet unbekannt."
+          },
+          "stress_sale_discount_percent": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Ausdrückliche Fallannahme; null oder fehlend bedeutet unbekannt."
+          },
+          "stress_extra_months": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 120
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Ausdrückliche Fallannahme; null oder fehlend bedeutet unbekannt."
+          },
+          "stress_extra_costs_eur": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100000000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Ausdrückliche Fallannahme; null oder fehlend bedeutet unbekannt."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "max_stress_loss_eur": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 100000000
+      },
+      "sensitivity": {
+        "type": "array",
+        "maxItems": 12,
+        "default": [],
+        "items": {
+          "type": "object",
+          "properties": {
+            "field": {
+              "type": "string",
+              "enum": [
+                "sale_eur",
+                "improvement_eur",
+                "other_purchase_costs_eur",
+                "monthly_costs_eur",
+                "holding_months",
+                "stress_sale_discount_percent",
+                "stress_extra_costs_eur"
+              ]
+            },
+            "low": {
+              "type": "number",
+              "minimum": 0
+            },
+            "high": {
+              "type": "number",
+              "minimum": 0
+            },
+            "source_note": {
+              "type": "string",
+              "minLength": 5,
+              "maxLength": 1000
+            }
+          },
+          "required": [
+            "field",
+            "low",
+            "high",
+            "source_note"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "required": [
+      "parameters",
+      "max_stress_loss_eur"
+    ],
+    "additionalProperties": false
+  },
+  "start": {
+    "type": "object",
+    "properties": {
+      "scheduler": {
+        "type": "string",
+        "enum": [
+          "adaptive",
+          "breadth"
+        ],
+        "default": "adaptive"
+      },
+      "include_open_data": {
+        "type": "boolean",
+        "default": true
+      },
+      "title": {
+        "type": "string",
+        "maxLength": 150,
+        "default": "Deutschlandweite Grundstückssuche"
+      },
+      "filters": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "all",
+              "bw",
+              "by",
+              "be",
+              "br",
+              "hb",
+              "hh",
+              "he",
+              "mv",
+              "ni",
+              "nw",
+              "rp",
+              "sl",
+              "sn",
+              "st",
+              "sh",
+              "th"
+            ],
+            "default": "all"
+          },
+          "use": {
+            "type": "string",
+            "enum": [
+              "all",
+              "building",
+              "solar"
+            ],
+            "default": "all"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "all",
+              "auction",
+              "sale"
+            ],
+            "default": "all"
+          },
+          "budget_eur": {
+            "type": "number",
+            "minimum": 100,
+            "maximum": 100000000,
+            "default": 20000,
+            "description": "Gesamtbudget einschließlich modellierter Erwerbsnebenkosten und Reserve."
+          },
+          "reserve_eur": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100000000,
+            "default": 0
+          },
+          "auction_bid_fraction": {
+            "type": "number",
+            "minimum": 0.1,
+            "maximum": 1,
+            "default": 1,
+            "description": "Nur illustrative Rechnung. Dieser Anteil beeinflusst nicht die Auktions-Budgetvorauswahl; diese verwendet 100 % des Verkehrswerts als Screeningbasis."
+          },
+          "include_unknown": {
+            "type": "boolean",
+            "default": false
+          },
+          "min_area_m2": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100000000,
+            "default": 0
+          },
+          "max_results": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "default": 40
+          },
+          "center_postal_code": {
+            "type": "string",
+            "pattern": "^(?:|\\d{5})$",
+            "default": "",
+            "description": "Vollständige PLZ für ungefähre Umkreissuche."
+          },
+          "radius_km": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000,
+            "default": 0
+          },
+          "locality": {
+            "type": "string",
+            "maxLength": 100,
+            "default": "",
+            "description": "Textfilter für Ort/Lage, keine Radiusberechnung."
+          },
+          "postal_prefix": {
+            "type": "string",
+            "pattern": "^\\d{0,5}$",
+            "default": "",
+            "description": "PLZ oder PLZ-Anfang, nur bei belegter PLZ."
+          },
+          "max_area_m2": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100000000,
+            "default": 0
+          },
+          "auction_before": {
+            "type": "string",
+            "pattern": "^(?:|\\d{4}-\\d{2}-\\d{2})$",
+            "default": ""
+          },
+          "auction_after": {
+            "type": "string",
+            "pattern": "^(?:|\\d{4}-\\d{2}-\\d{2})$",
+            "default": ""
+          },
+          "sort": {
+            "type": "string",
+            "enum": [
+              "research",
+              "total_cost",
+              "unit_price",
+              "auction_date",
+              "discount"
+            ],
+            "default": "research"
+          },
+          "excluded_risks": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "partial",
+                "forest",
+                "access",
+                "leasehold",
+                "contamination",
+                "building_duty"
+              ]
+            },
+            "maxItems": 6,
+            "default": []
+          },
+          "purchase_fee_min_eur": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000000,
+            "default": 750
+          },
+          "purchase_broker_percent": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 30,
+            "default": 0
+          },
+          "sale_pages": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5,
+            "default": 2
+          },
+          "sale_request_budget": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 30,
+            "default": 12
+          },
+          "sale_terms": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "baugrundstueck",
+                "bauplatz",
+                "bauland",
+                "restgrundstueck",
+                "teilflaeche",
+                "abrissgrundstueck",
+                "grundstueck",
+                "acker",
+                "gruenland",
+                "freiflaeche",
+                "solar"
+              ]
+            },
+            "maxItems": 11,
+            "default": []
+          },
+          "record_history": {
+            "type": "boolean",
+            "default": true
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10000,
+            "default": 0
+          },
+          "include_unverified_regions": {
+            "type": "boolean",
+            "default": false
+          },
+          "include_public_sources": {
+            "type": "boolean",
+            "default": true
+          },
+          "public_source_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "court_koeln",
+                "court_muenchen",
+                "court_dresden",
+                "court_loerrach",
+                "court_sigmaringen",
+                "bvvg",
+                "lgmv",
+                "plauen",
+                "halle",
+                "blb_nrw",
+                "sib",
+                "zeitz",
+                "bima",
+                "zoll",
+                "bahn",
+                "lgsa",
+                "lbih",
+                "lbih_aneignung",
+                "nlg",
+                "kip",
+                "dga",
+                "diia",
+                "land_immo",
+                "select_auktionen",
+                "scout",
+                "immowelt",
+                "westliche_boerde",
+                "gemeinde_ebern",
+                "gemeinde_eurasburg",
+                "gemeinde_pommersfelden",
+                "gemeinde_hirzenhain",
+                "gemeinde_seck",
+                "stadt_winnenden",
+                "gemeinde_ammerbuch",
+                "amt_krakow",
+                "stadt_geseke",
+                "stadt_wetzlar"
+              ]
+            },
+            "maxItems": 37,
+            "default": [
+              "court_koeln",
+              "court_muenchen",
+              "court_dresden",
+              "court_sigmaringen",
+              "bvvg",
+              "lgmv",
+              "plauen",
+              "halle",
+              "blb_nrw",
+              "bahn",
+              "lgsa",
+              "lbih",
+              "lbih_aneignung",
+              "nlg",
+              "kip",
+              "dga",
+              "diia",
+              "land_immo",
+              "select_auktionen",
+              "scout",
+              "immowelt",
+              "westliche_boerde",
+              "gemeinde_ebern",
+              "gemeinde_eurasburg",
+              "gemeinde_pommersfelden",
+              "gemeinde_hirzenhain",
+              "gemeinde_seck",
+              "stadt_winnenden",
+              "gemeinde_ammerbuch",
+              "amt_krakow",
+              "stadt_geseke",
+              "stadt_wetzlar"
+            ]
+          },
+          "public_page_budget": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 40,
+            "default": 16
+          },
+          "include_registered_sources": {
+            "type": "boolean",
+            "default": true
+          },
+          "include_classifieds": {
+            "type": "boolean",
+            "default": true,
+            "description": "Kleinanzeigen zusätzlich abfragen; Maklerangebote bleiben mit Hinweis enthalten."
+          },
+          "robots_policy": {
+            "type": "string",
+            "enum": [
+              "observe",
+              "respect"
+            ],
+            "default": "observe",
+            "description": "observe protokolliert robots.txt als Hinweis; respect beachtet die Regeln. Zugangssperren bleiben bestehen."
+          },
+          "refresh": {
+            "type": "boolean",
+            "default": false,
+            "description": "Quellen neu laden; technische Abrufgrenzen bleiben bestehen."
+          }
+        },
+        "additionalProperties": false,
+        "default": {}
+      },
+      "include_catalog": {
+        "type": "boolean",
+        "default": true
+      },
+      "include_discovery": {
+        "type": "boolean",
+        "default": true
+      },
+      "include_auctions": {
+        "type": "boolean",
+        "default": true
+      },
+      "include_classifieds": {
+        "type": "boolean",
+        "default": true
+      },
+      "source_ids": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "maxItems": 200,
+        "default": []
+      },
+      "seed_urls": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "maxItems": 200,
+        "default": []
+      },
+      "search_queries": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "maxLength": 250
+        },
+        "maxItems": 200,
+        "default": []
+      },
+      "max_requests": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 200000,
+        "default": 100000
+      },
+      "max_pages_per_host": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 100000,
+        "default": 50000
+      },
+      "max_depth": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 20,
+        "default": 8
+      },
+      "follow_external": {
+        "type": "boolean",
+        "default": true
+      },
+      "discover_sitemaps": {
+        "type": "boolean",
+        "default": true
+      },
+      "read_details": {
+        "type": "boolean",
+        "default": true
+      },
+      "read_pdfs": {
+        "type": "boolean",
+        "default": false
+      },
+      "discovery_mode": {
+        "type": "string",
+        "enum": [
+          "agent",
+          "server"
+        ],
+        "default": "agent"
+      }
+    },
+    "required": [],
+    "additionalProperties": false
+  },
+  "continue": {
+    "type": "object",
+    "properties": {
+      "job_id": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_-]{1,120}$"
+      },
+      "request_budget": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 30,
+        "default": 12
+      },
+      "time_budget_ms": {
+        "type": "integer",
+        "minimum": 1000,
+        "maximum": 45000,
+        "default": 25000
+      }
+    },
+    "required": [
+      "job_id"
+    ],
+    "additionalProperties": false
+  },
+  "status": {
+    "type": "object",
+    "properties": {
+      "job_id": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_-]{1,120}$"
+      }
+    },
+    "required": [
+      "job_id"
+    ],
+    "additionalProperties": false
+  },
+  "jobs": {
+    "type": "object",
+    "properties": {
+      "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 50,
+        "default": 20
+      }
+    },
+    "required": [],
+    "additionalProperties": false
+  },
+  "control": {
+    "type": "object",
+    "properties": {
+      "job_id": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_-]{1,120}$"
+      },
+      "action": {
+        "type": "string",
+        "enum": [
+          "pause",
+          "resume",
+          "increase_limits"
+        ]
+      },
+      "max_requests": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 200000
+      },
+      "max_pages_per_host": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 100000
+      },
+      "max_depth": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 20
+      }
+    },
+    "required": [
+      "job_id",
+      "action"
+    ],
+    "additionalProperties": false
+  },
+  "retry": {
+    "type": "object",
+    "properties": {
+      "job_id": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_-]{1,120}$"
+      },
+      "include_blocked": {
+        "type": "boolean",
+        "default": false
+      },
+      "host": {
+        "type": "string",
+        "maxLength": 250,
+        "default": ""
+      }
+    },
+    "required": [
+      "job_id"
+    ],
+    "additionalProperties": false
+  },
+  "tasks": {
+    "type": "object",
+    "properties": {
+      "job_id": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_-]{1,120}$"
+      },
+      "status": {
+        "type": "string",
+        "enum": [
+          "all",
+          "queued",
+          "working",
+          "done",
+          "blocked",
+          "error",
+          "held",
+          "review",
+          "waiting_agent",
+          "deferred"
+        ],
+        "default": "all"
+      },
+      "kind": {
+        "type": "string",
+        "maxLength": 30,
+        "default": ""
+      },
+      "offset": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 1000000,
+        "default": 0
+      },
+      "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 100,
+        "default": 40
+      }
+    },
+    "required": [
+      "job_id"
+    ],
+    "additionalProperties": false
+  },
+  "index": {
+    "type": "object",
+    "properties": {
+      "job_id": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_-]{1,120}$"
+      },
+      "offset": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 1000000,
+        "default": 0
+      },
+      "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 100,
+        "default": 40
+      },
+      "use": {
+        "type": "string",
+        "enum": [
+          "all",
+          "building",
+          "solar"
+        ],
+        "default": "all"
+      },
+      "selection": {
+        "type": "string",
+        "enum": [
+          "all",
+          "budget",
+          "unpriced",
+          "review"
+        ],
+        "default": "all"
+      },
+      "query": {
+        "type": "string",
+        "maxLength": 150,
+        "default": ""
+      },
+      "include_expired": {
+        "type": "boolean",
+        "default": false
+      },
+      "include_non_sales": {
+        "type": "boolean",
+        "default": false
+      },
+      "sort": {
+        "type": "string",
+        "enum": [
+          "latest",
+          "price",
+          "area",
+          "issues"
+        ],
+        "default": "latest"
+      },
+      "format": {
+        "type": "string",
+        "enum": [
+          "jsonl",
+          "json",
+          "markdown",
+          "xml"
+        ],
+        "default": "markdown"
+      },
+      "max_chars": {
+        "type": "integer",
+        "minimum": 2000,
+        "maximum": 100000,
+        "default": 24000
+      },
+      "detail": {
+        "type": "string",
+        "enum": [
+          "brief",
+          "dossier"
+        ],
+        "default": "brief"
+      }
+    },
+    "required": [
+      "job_id"
+    ],
+    "additionalProperties": false
+  },
+  "listing": {
+    "type": "object",
+    "properties": {
+      "job_id": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_-]{1,120}$"
+      },
+      "listing_key": {
+        "type": "string",
+        "pattern": "^[a-f0-9]{64}$"
+      },
+      "format": {
+        "type": "string",
+        "enum": [
+          "raw",
+          "dossier",
+          "markdown"
+        ],
+        "default": "markdown"
+      }
+    },
+    "required": [
+      "job_id",
+      "listing_key"
+    ],
+    "additionalProperties": false
+  },
+  "export": {
+    "type": "object",
+    "properties": {
+      "job_id": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_-]{1,120}$"
+      },
+      "offset": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 1000000,
+        "default": 0
+      },
+      "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 100,
+        "default": 40
+      },
+      "use": {
+        "type": "string",
+        "enum": [
+          "all",
+          "building",
+          "solar"
+        ],
+        "default": "all"
+      },
+      "selection": {
+        "type": "string",
+        "enum": [
+          "all",
+          "budget",
+          "unpriced",
+          "review"
+        ],
+        "default": "all"
+      },
+      "query": {
+        "type": "string",
+        "maxLength": 150,
+        "default": ""
+      },
+      "include_expired": {
+        "type": "boolean",
+        "default": false
+      },
+      "include_non_sales": {
+        "type": "boolean",
+        "default": false
+      },
+      "sort": {
+        "type": "string",
+        "enum": [
+          "latest",
+          "price",
+          "area",
+          "issues"
+        ],
+        "default": "latest"
+      },
+      "format": {
+        "type": "string",
+        "enum": [
+          "jsonl",
+          "json",
+          "markdown",
+          "xml"
+        ],
+        "default": "markdown"
+      },
+      "max_chars": {
+        "type": "integer",
+        "minimum": 2000,
+        "maximum": 100000,
+        "default": 24000
+      },
+      "detail": {
+        "type": "string",
+        "enum": [
+          "brief",
+          "dossier"
+        ],
+        "default": "brief"
+      }
+    },
+    "required": [
+      "job_id"
+    ],
+    "additionalProperties": false
+  },
+  "coverage": {
+    "type": "object",
+    "properties": {
+      "job_id": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_-]{1,120}$"
+      }
+    },
+    "required": [
+      "job_id"
+    ],
+    "additionalProperties": false
+  },
+  "discovery": {
+    "type": "object",
+    "properties": {
+      "job_id": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_-]{1,120}$"
+      },
+      "offset": {
+        "type": "integer",
+        "minimum": 0,
+        "default": 0
+      },
+      "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 100,
+        "default": 4
+      }
+    },
+    "required": [
+      "job_id"
+    ],
+    "additionalProperties": false
+  },
+  "accept_discovery": {
+    "type": "object",
+    "properties": {
+      "job_id": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_-]{1,120}$"
+      },
+      "task_key": {
+        "type": "string",
+        "pattern": "^[a-f0-9]{64}$"
+      },
+      "urls": {
+        "type": "array",
+        "minItems": 0,
+        "maxItems": 200,
+        "items": {
+          "type": "object",
+          "properties": {
+            "url": {
+              "type": "string",
+              "maxLength": 2000
+            },
+            "title": {
+              "type": "string",
+              "maxLength": 250,
+              "default": ""
+            },
+            "discovered_via": {
+              "type": "string",
+              "maxLength": 2000,
+              "default": ""
+            },
+            "kind": {
+              "type": "string",
+              "enum": [
+                "page",
+                "sitemap",
+                "pdf"
+              ],
+              "default": "page"
+            }
+          },
+          "required": [
+            "url"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "exhausted_query": {
+        "type": "boolean",
+        "default": false
+      }
+    },
+    "required": [
+      "job_id",
+      "task_key",
+      "urls"
+    ],
+    "additionalProperties": false
+  },
+  "import_urls": {
+    "type": "object",
+    "properties": {
+      "job_id": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_-]{1,120}$"
+      },
+      "urls": {
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 200,
+        "items": {
+          "type": "object",
+          "properties": {
+            "url": {
+              "type": "string",
+              "maxLength": 2000
+            },
+            "title": {
+              "type": "string",
+              "maxLength": 250,
+              "default": ""
+            },
+            "discovered_via": {
+              "type": "string",
+              "maxLength": 2000,
+              "default": ""
+            },
+            "kind": {
+              "type": "string",
+              "enum": [
+                "page",
+                "sitemap",
+                "pdf"
+              ],
+              "default": "page"
+            }
+          },
+          "required": [
+            "url"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "required": [
+      "job_id",
+      "urls"
+    ],
+    "additionalProperties": false
+  },
+  "repair": {
+    "type": "object",
+    "properties": {
+      "job_id": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_-]{1,120}$"
+      },
+      "upgrade_document_policy": {
+        "type": "boolean",
+        "default": true
+      },
+      "after_rowid": {
+        "type": "integer",
+        "minimum": 0,
+        "default": 0
+      },
+      "through_rowid": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 100,
+        "default": 40
+      }
+    },
+    "required": [
+      "job_id"
+    ],
+    "additionalProperties": false
+  },
+  "documents": {
+    "type": "object",
+    "properties": {
+      "job_id": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_-]{1,120}$"
+      },
+      "status": {
+        "type": "string",
+        "enum": [
+          "all",
+          "queued",
+          "working",
+          "done",
+          "blocked",
+          "error",
+          "held",
+          "review",
+          "waiting_agent",
+          "deferred"
+        ],
+        "default": "all"
+      },
+      "kind": {
+        "type": "string",
+        "maxLength": 30,
+        "default": ""
+      },
+      "offset": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 1000000,
+        "default": 0
+      },
+      "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 100,
+        "default": 40
+      }
+    },
+    "required": [
+      "job_id"
+    ],
+    "additionalProperties": false
+  },
+  "request_document": {
+    "type": "object",
+    "properties": {
+      "job_id": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_-]{1,120}$"
+      },
+      "url": {
+        "type": "string",
+        "maxLength": 2000
+      },
+      "title": {
+        "type": "string",
+        "maxLength": 250,
+        "default": ""
+      },
+      "listing_key": {
+        "type": "string",
+        "pattern": "^[a-f0-9]{64}$"
+      },
+      "page_start": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 10000,
+        "default": 1
+      }
+    },
+    "required": [
+      "job_id",
+      "url"
+    ],
+    "additionalProperties": false
+  },
+  "document": {
+    "type": "object",
+    "properties": {
+      "job_id": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_-]{1,120}$"
+      },
+      "document_key": {
+        "type": "string",
+        "pattern": "^[a-f0-9]{64}$"
+      },
+      "offset_chars": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 1000000,
+        "default": 0
+      },
+      "max_chars": {
+        "type": "integer",
+        "minimum": 100,
+        "maximum": 16000,
+        "default": 8000
+      }
+    },
+    "required": [
+      "job_id",
+      "document_key"
+    ],
+    "additionalProperties": false
+  },
+  "freeze": {
+    "type": "object",
+    "properties": {
+      "job_id": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_-]{1,120}$"
+      },
+      "offset": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 1000000,
+        "default": 0
+      },
+      "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 5000,
+        "default": 1000
+      }
+    },
+    "required": [
+      "job_id"
+    ],
+    "additionalProperties": false
+  },
+  "freeze_listing": {
+    "type": "object",
+    "properties": {
+      "job_id": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_-]{1,120}$"
+      },
+      "listing_key": {
+        "type": "string",
+        "pattern": "^[a-f0-9]{64}$"
+      }
+    },
+    "required": [
+      "job_id",
+      "listing_key"
+    ],
+    "additionalProperties": false
+  },
+  "plan": {
+    "type": "object",
+    "properties": {
+      "snapshot_id": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_-]{1,120}$"
+      },
+      "listing_key": {
+        "type": "string",
+        "pattern": "^[a-f0-9]{64}$"
+      },
+      "strategy": {
+        "type": "string",
+        "enum": [
+          "auto",
+          "resale",
+          "neighbor_sale",
+          "subdivision",
+          "development",
+          "agricultural_lease",
+          "forestry",
+          "solar_lease",
+          "solar_operation",
+          "parking_storage",
+          "hold",
+          "special_review"
+        ],
+        "default": "auto"
+      },
+      "evidence": {
+        "type": "array",
+        "maxItems": 30,
+        "default": [],
+        "items": {
+          "type": "object",
+          "properties": {
+            "evidence_id": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,120}$"
+            },
+            "check_id": {
+              "type": "string",
+              "enum": [
+                "ownership",
+                "rights",
+                "permission",
+                "access",
+                "infrastructure",
+                "soil",
+                "restrictions",
+                "costs",
+                "exit",
+                "valuation",
+                "inspection",
+                "tax",
+                "auction",
+                "farmland",
+                "solarplanning",
+                "grid",
+                "solarcontract",
+                "eeg"
+              ]
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "missing",
+                "claimed",
+                "documented",
+                "blocked",
+                "not_applicable"
+              ]
+            },
+            "note": {
+              "type": "string",
+              "maxLength": 2500
+            },
+            "source_url": {
+              "type": "string",
+              "maxLength": 2000
+            },
+            "document_name": {
+              "type": "string",
+              "maxLength": 250
+            },
+            "checked_at": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            }
+          },
+          "required": [
+            "check_id",
+            "status"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "required": [
+      "snapshot_id",
+      "listing_key"
+    ],
+    "additionalProperties": false
+  },
+  "step": {
+    "type": "object",
+    "properties": {
+      "snapshot_id": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_-]{1,120}$"
+      },
+      "listing_key": {
+        "type": "string",
+        "pattern": "^[a-f0-9]{64}$"
+      },
+      "strategy": {
+        "type": "string",
+        "enum": [
+          "auto",
+          "resale",
+          "neighbor_sale",
+          "subdivision",
+          "development",
+          "agricultural_lease",
+          "forestry",
+          "solar_lease",
+          "solar_operation",
+          "parking_storage",
+          "hold",
+          "special_review"
+        ],
+        "default": "auto"
+      },
+      "evidence": {
+        "type": "array",
+        "maxItems": 30,
+        "default": [],
+        "items": {
+          "type": "object",
+          "properties": {
+            "evidence_id": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,120}$"
+            },
+            "check_id": {
+              "type": "string",
+              "enum": [
+                "ownership",
+                "rights",
+                "permission",
+                "access",
+                "infrastructure",
+                "soil",
+                "restrictions",
+                "costs",
+                "exit",
+                "valuation",
+                "inspection",
+                "tax",
+                "auction",
+                "farmland",
+                "solarplanning",
+                "grid",
+                "solarcontract",
+                "eeg"
+              ]
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "missing",
+                "claimed",
+                "documented",
+                "blocked",
+                "not_applicable"
+              ]
+            },
+            "note": {
+              "type": "string",
+              "maxLength": 2500
+            },
+            "source_url": {
+              "type": "string",
+              "maxLength": 2000
+            },
+            "document_name": {
+              "type": "string",
+              "maxLength": 250
+            },
+            "checked_at": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            }
+          },
+          "required": [
+            "check_id",
+            "status"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "step_id": {
+        "type": "string",
+        "pattern": "^[a-z_]{1,60}$"
+      }
+    },
+    "required": [
+      "snapshot_id",
+      "listing_key",
+      "step_id"
+    ],
+    "additionalProperties": false
+  },
+  "guide": {
+    "type": "object",
+    "properties": {
+      "topic": {
+        "type": "string",
+        "enum": [
+          "all",
+          "intro",
+          "mission",
+          "evidence",
+          "identity",
+          "title",
+          "planning",
+          "access",
+          "environment",
+          "value",
+          "auction",
+          "public_sale",
+          "resale",
+          "neighbor",
+          "subdivision",
+          "development",
+          "agriculture",
+          "forestry",
+          "solar_lease",
+          "solar_operation",
+          "parking",
+          "special",
+          "costs",
+          "mathematics",
+          "stress",
+          "tax",
+          "decision",
+          "operations",
+          "sources"
+        ],
+        "default": "all"
+      },
+      "offset": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 1000,
+        "default": 0
+      },
+      "max_chars": {
+        "type": "integer",
+        "minimum": 2000,
+        "maximum": 60000,
+        "default": 14000
+      }
+    },
+    "required": [],
+    "additionalProperties": false
+  },
+  "model": {
+    "type": "object",
+    "properties": {
+      "model": {
+        "type": "string",
+        "enum": [
+          "resale",
+          "development",
+          "auction",
+          "use"
+        ]
+      },
+      "parameters": {
+        "type": "object",
+        "additionalProperties": true,
+        "description": "ALL legacy model fields explicitly supplied. Missing or null returns needs_inputs. Read that model tool schema; defaults are not silently applied."
+      }
+    },
+    "required": [
+      "model",
+      "parameters"
+    ],
+    "additionalProperties": false
+  },
+  "cashflows": {
+    "type": "object",
+    "properties": {
+      "budget_eur": {
+        "type": "number",
+        "minimum": 1,
+        "maximum": 100000000
+      },
+      "reserve_eur": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 100000000
+      },
+      "discount_rate_percent": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 100
+      },
+      "base_date": {
+        "type": "string",
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+      },
+      "flows": {
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 250,
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,80}$"
+            },
+            "date": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "category": {
+              "type": "string",
+              "enum": [
+                "purchase",
+                "transfer_tax",
+                "acquisition_fees",
+                "due_diligence",
+                "development",
+                "holding",
+                "operation",
+                "selling_costs",
+                "disposal_costs",
+                "income_tax",
+                "operating_revenue",
+                "sale_proceeds",
+                "terminal_value",
+                "loan_draw",
+                "loan_repayment",
+                "loan_interest",
+                "loan_fees",
+                "security_deposit",
+                "security_release"
+              ]
+            },
+            "amount_eur": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": -100000000,
+                  "maximum": 100000000
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Signed EUR: costs negative; income positive; null means unknown, never zero."
+            },
+            "note": {
+              "type": "string",
+              "maxLength": 1000
+            },
+            "source_note": {
+              "type": "string",
+              "maxLength": 1000
+            }
+          },
+          "required": [
+            "id",
+            "date",
+            "category",
+            "amount_eur",
+            "note"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "not_applicable": {
+        "type": "array",
+        "maxItems": 9,
+        "default": [],
+        "items": {
+          "type": "object",
+          "properties": {
+            "category": {
+              "type": "string",
+              "enum": [
+                "transfer_tax",
+                "acquisition_fees",
+                "due_diligence",
+                "development",
+                "holding",
+                "operation",
+                "selling_costs",
+                "disposal_costs",
+                "income_tax"
+              ]
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 10,
+              "maxLength": 1000
+            }
+          },
+          "required": [
+            "category",
+            "reason"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "stress": {
+        "type": "object",
+        "properties": {
+          "revenue_drop_percent": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "uncertain_cost_increase_percent": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "exit_delay_months": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 120
+          },
+          "extra_monthly_carry_eur": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100000000
+          },
+          "oneoff_extra_eur": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100000000
+          }
+        },
+        "required": [
+          "revenue_drop_percent",
+          "uncertain_cost_increase_percent",
+          "exit_delay_months",
+          "extra_monthly_carry_eur",
+          "oneoff_extra_eur"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "required": [
+      "budget_eur",
+      "reserve_eur",
+      "discount_rate_percent",
+      "base_date",
+      "flows"
+    ],
+    "additionalProperties": false
+  },
+  "describe": {
+    "type": "object",
+    "properties": {
+      "action_name": {
+        "type": "string",
+        "enum": [
+          "all",
+          "repair_inventory",
+          "inventory",
+          "events",
+          "backfill",
+          "refresh",
+          "opportunities",
+          "underwrite",
+          "start",
+          "continue",
+          "status",
+          "jobs",
+          "control",
+          "retry",
+          "tasks",
+          "index",
+          "listing",
+          "export",
+          "coverage",
+          "discovery",
+          "accept_discovery",
+          "import_urls",
+          "repair",
+          "documents",
+          "request_document",
+          "document",
+          "freeze",
+          "freeze_listing",
+          "plan",
+          "step",
+          "guide",
+          "model",
+          "cashflows",
+          "describe"
+        ],
+        "default": "all"
+      },
+      "model": {
+        "type": "string",
+        "enum": [
+          "resale",
+          "development",
+          "auction",
+          "use"
+        ]
+      }
+    },
+    "required": [],
+    "additionalProperties": false
+  }
+}

@@ -5,7 +5,7 @@ export function mediation(text='',url='',sellerRole=null){
  let host='';try{host=new URL(url).hostname;}catch{}
  const marketplace=MARKETPLACES.some(h=>host===h||host.endsWith('.'+h));
  const free=/(?:provisionsfrei|ohne\s+(?:Makler|Provision|Courtage)|kein(?:e|erlei)\s+(?:zusätzliche\s+)?(?:Käuferprovision|Maklerprovision|Courtage|Provision)|Courtage\s*[:\-]?\s*0)/i.test(text);
- const roleEvidence=[...text.matchAll(/(?:Immobilienmakler|Maklerunternehmen|Maklerbüro|(?:Haus[- ]?\s+und[- ]?\s*)?Grundbesitzvermittlung|Immobilienvermittlung|im Auftrag (?:des Eigentümers|Dritter))/ig)].find(m=>!/(?:kein(?:e[rns]?)?|nicht|ohne)\s*$/i.test(text.slice(Math.max(0,m.index-25),m.index))),feeEvidence=/(?:Maklerprovision|Vermittlungsprovision|Käuferprovision|Courtage)/ig;
+ const roleEvidence=[...text.matchAll(/(?:Immobilienmakler|Maklerunternehmen|Maklerbüro|(?:Haus[- ]?\s*und[- ]?\s*)?Grundbesitzvermittlung|Immobilienvermittlung|im Auftrag (?:des Eigentümers|Dritter))/ig)].find(m=>!/(?:kein(?:e[rns]?)?|nicht|ohne)\s*$/i.test(text.slice(Math.max(0,m.index-25),m.index))),feeEvidence=/(?:Maklerprovision|Vermittlungsprovision|Käuferprovision|Courtage)/ig;
  const positive=roleEvidence||[...text.matchAll(feeEvidence)].find(m=>!/(?:ohne|kein(?:e|erlei)|keine zusätzliche)\s*$/i.test(text.slice(Math.max(0,m.index-35),m.index)));
  const privateClaim=sellerRole==='private'||/\b(?:Privat(?:anbieter|verkäufer)|von privat|Privater Anbieter)\b/i.test(text);
  const knownBroker=brokerDomain(host)&&!marketplace;

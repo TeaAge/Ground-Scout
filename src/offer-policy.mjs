@@ -48,9 +48,9 @@ export function documentPurpose(d){
 }
 export function followOfferLink(l){
  const u=new URL(l.url),s=u.pathname+' '+u.search+' '+(l.title||'');
- if(/(?:^|\.)?(?:wa\.me|whatsapp\.com|facebook\.com|twitter\.com|x\.com|linkedin\.com|xing\.com|pinterest\.(?:com|de))$/i.test(u.hostname))return false;
+ if(/(?:^|\.)(?:wa\.me|whatsapp\.com|facebook\.com|twitter\.com|x\.com|linkedin\.com|xing\.com|pinterest\.(?:com|de))$/i.test(u.hostname))return false;
  if(/\.(?:jpg|png|svg|webp|css|js|zip|mp4|woff2?)(?:$|\?)/i.test(u.pathname))return false;
- if(/(?:^|\.)?(?:landesrecht-bw\.de|gesetze-im-internet\.de)$/i.test(u.hostname)||/\/(?:Verwaltung-A-Z|adressverzeichnis|mitarbeiter)(?:\/|$)/i.test(u.pathname)||/^(?:Ansprechpartner|Kontaktperson|Visitenkarte)(?:\s|$)/i.test(l.title||''))return false;
+ if(/(?:^|\.)(?:landesrecht-bw\.de|gesetze-im-internet\.de)$/i.test(u.hostname)||/\/(?:Verwaltung-A-Z|adressverzeichnis|mitarbeiter)(?:\/|$)/i.test(u.pathname)||/^(?:Ansprechpartner|Kontaktperson|Visitenkarte)(?:\s|$)/i.test(l.title||''))return false;
  if(/(?:ratgeber|lexikon|newsletter|karriere|pressemitteil|aktuelles\/archiv|objectListEnded|mustergrundst|datenschutz|impressum|cookie|login|logout|\/reader(?:\/|\?|$)|\/gesetz(?:e|estext)?(?:\/|\?|$)|(?:anwalt|rechtsberatung).{0,20}(?:grundstück|kauf))/i.test(s))return false;
  return true;
 }

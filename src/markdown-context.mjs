@@ -1,5 +1,5 @@
 // Markdown is a projection of stored evidence, not newly generated analysis.
-const line=v=>String(v??'offen').replace(/[/u0000-/u0008/u000B/u000C/u000E-/u001F]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0')).replace(/[/r/n/t]/g,' ').replace(/[<>]/g,c=>c==='<'?'&lt;':'&gt;').replace(/([\\`*_[\]#|])/g,'\\$1').replace(/\s+/g,' ').trim();
+const line=v=>String(v??'offen').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0')).replace(/[\r\n\t]/g,' ').replace(/[<>]/g,c=>c==='<'?'&lt;':'&gt;').replace(/([\\`*_[\]#|])/g,'\\$1').replace(/\s+/g,' ').trim();
 const number=(v,unit='')=>v==null?'offen':new Intl.NumberFormat('de-DE',{maximumFractionDigits:2}).format(v)+(unit?' '+unit:'');
 const read=p=>p.summary||{title:p.facts.title.value,location:p.facts.location.value,area_m2:p.facts.area.value,asking_price_eur:p.facts.asking_price.value,court_valuation_eur:p.facts.court_valuation.value,minimum_offer_eur:p.facts.minimum_offer.value,guide_value_eur:p.facts.guide_value.value,price_kind:p.price.kind,building:p.use.building.advertised_status,solar:p.use.solar.advertised_status,budget_model:p.budget.screening_status,intermediation:p.risk_signals.intermediation,source_url:p.sources[0].listing_url};
 export function listingMarkdown(p){
