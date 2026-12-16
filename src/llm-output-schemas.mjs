@@ -1,4 +1,4 @@
-import {LLM_PACKET_SCHEMA} from './llm-schema.mjs';
+import {LLM_PACKET_SCHEMA} from './documentation.mjs';
 const { $schema,$id,...packet }=LLM_PACKET_SCHEMA;
 const obj=(properties,required=Object.keys(properties))=>({type:'object',properties,required,additionalProperties:true});
 const str={type:'string'},integer={type:'integer',minimum:0},nullableInteger={type:['integer','null'],minimum:0},boolean={type:'boolean'},array=items=>({type:'array',items}),generic={type:'object'};

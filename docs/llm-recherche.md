@@ -2,9 +2,11 @@
 
 Recherche vom 7. Oktober; Implementierungsrevision · 8. Oktober 2026
 
+Diese Recherche dokumentiert den Stand der Implementierungsrevision von Oktober 2026. Versionsangaben zu früheren Implementierungen sind historisch; die aktuelle Anwendungsversion steht in `package.json`. Schema- und Protokollversionen werden unabhängig davon geführt.
+
 ## Ergebnis
 
-Ein für jede LLM und jede Aufgabe „perfektes“ Anzeigenformat ist nicht belegt. Die richtige Aufbereitung hängt vom Modell, der Aufgabe, den Eingangsdaten und dem verfügbaren Kontext ab. Für GrundScout ist ein kurzer Anzeigenindex mit nachladbaren, belegbaren Einzeldossiers sinnvoller als ein einziges sehr langes Dokument. JSON bildet das verbindliche Speicherschema; kompakte Markdown-Projektionen sind in Version 4 die Standardausgabe für LLMs und Downloads. Rohdaten und JSON bleiben gezielt abrufbar; XML dient als alternatives Exportformat. Ein Format kann fehlende Grundstücksfakten nicht ersetzen.
+Ein für jede LLM und jede Aufgabe „perfektes“ Anzeigenformat ist nicht belegt. Die richtige Aufbereitung hängt vom Modell, der Aufgabe, den Eingangsdaten und dem verfügbaren Kontext ab. Für GrundScout ist ein kurzer Anzeigenindex mit nachladbaren, belegbaren Einzeldossiers sinnvoller als ein einziges sehr langes Dokument. JSON bildet das verbindliche Speicherschema; kompakte Markdown-Projektionen sind seit Version 4 die Standardausgabe für LLMs und Downloads. Rohdaten und JSON bleiben gezielt abrufbar; XML dient als alternatives Exportformat. Ein Format kann fehlende Grundstücksfakten nicht ersetzen.
 
 Die Recherche berücksichtigt Herstellerdokumentation, den MCP-Standard, eine begutachtete Langkontextstudie, einen aktuellen Formatvergleich, W3C-Provenienz und OWASP. Aussagen über generierte Ausgabeformate wurden ausdrücklich von Aussagen über Eingabekontext unterschieden. Es wurden keine eigenen Modellantworten über eine kostenpflichtige Modell-API gemessen. Daher wird keine Verbesserung der tatsächlichen LLM-Treffergenauigkeit in Prozent behauptet.
 

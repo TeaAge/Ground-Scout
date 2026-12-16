@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import Ajv from 'ajv/dist/2020.js';
 import {normalizeOffer} from '../src/offer-policy.mjs';
 import {prepareListing,renderContext} from '../src/llm-context.mjs';
-import {LLM_PACKET_SCHEMA} from '../src/llm-schema.mjs';
+import {LLM_PACKET_SCHEMA} from '../src/documentation.mjs';
 import {validateSearch,acquisitionEstimate} from '../src/core.mjs';
 const input=process.argv[2],output=process.argv[3];if(!input||!output)throw new Error('Usage: audit-replay.mjs RECORDS_JSON OUTPUT_JSON');
 const rows=JSON.parse(readFileSync(input,'utf8')),filters=validateSearch({budget_eur:20000,reserve_eur:3000}),validate=new Ajv({strict:false,allErrors:true}).compile(LLM_PACKET_SCHEMA),failures=[],kinds={};let quotes=0,packets=0,mdChars=0,jsonChars=0;

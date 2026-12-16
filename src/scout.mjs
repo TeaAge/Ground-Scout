@@ -24,48 +24,65 @@ export function describeAction(input={}){
  return {action:o.action_name,input_schema:ACTION_SCHEMAS[o.action_name],...(o.model?{model:o.model,explicit_parameter_schema:explicitModelSchema(modelSchemas[o.model])}:{}),unknown_means:null,automatic_default_model_assumptions:false};
 }
 const instructions='Quellenbehauptungen bleiben unbestätigt; unbekannt ist nicht null Euro. Makler sind enthalten. PDFs nur bei konkretem Bedarf. Für Gewinnprüfung eingefrorenen Bestand und Verwertungs-/Vollkostenmodelle verwenden.';
-export async function scout(input,ctx){try{return await executeScout(input,ctx);}catch(e){const action=input?.action;if(ACTION_SCHEMAS[action]){e.action=action;e.validation_schema=ACTION_SCHEMAS[action];e.next_call={name:'groundscout',arguments:{action:'describe',parameters:{action_name:action}}};}throw e;}}
-async function executeScout(input,ctx){
- const o=validate(SCOUT_SCHEMA,input);let p;
- try{p=validate(ACTION_SCHEMAS[o.action],o.parameters);}catch(e){e.action=o.action;e.validation_schema=ACTION_SCHEMAS[o.action];e.next_call={name:'groundscout',arguments:{action:'describe',parameters:{action_name:o.action}}};throw e;}
- if(o.action==='describe')return describeAction(p);
- if(o.action==='freeze_listing')return freezeSearchListing(p,ctx);
- if(o.action==='plan')return planExploitation(p,ctx);
- if(o.action==='step')return exploitationStep(p,ctx);
- if(o.action==='guide')return exploitationGuide(p);
- if(o.action==='model')return runExploitationModel(p);
- if(o.action==='cashflows')return calculateCashflows(p);
- if(o.action==='repair_inventory')return repairInventory(p,ctx);
- if(o.action==='inventory')return inventoryRows(p,ctx);
- if(o.action==='events')return inventoryEvents(p,ctx);
- if(o.action==='backfill')return backfillInventory(p,ctx);
- if(o.action==='opportunities')return opportunities(p,ctx);
- if(o.action==='underwrite')return underwrite(p);
- if(o.action==='refresh'){const r=await inventoryRefreshTasks(p,ctx),added=await enqueueTasks(r.job_id,r.tasks,ctx);return {job_id:r.job_id,...added,notice:r.notice,next_action:'continue'};}
- if(o.action==='start'){const r=await createSearchJob(validate(JOB_CREATE_SCHEMA,p),ctx);return compactStatus(r);}
- if(o.action==='continue'){const r=await runSearchJob(validate(JOB_RUN_SCHEMA,p),ctx);return {...compactStatus(r),step:r.step};}
- if(o.action==='status')return compactStatus(await getSearchJob(p,ctx));
- if(o.action==='control')return compactStatus(await controlSearchJob(p,ctx));
- if(o.action==='retry')return retrySearchJob(p,ctx);
- if(o.action==='tasks')return getSearchTasks(p,ctx);
- if(o.action==='jobs')return listSearchJobs(p,ctx);
- if(['index','export'].includes(o.action))return exportSearchContext({sort:'price',detail:o.action==='index'?'brief':'dossier',...p,format:'markdown'},ctx);
- if(o.action==='listing')return getSearchListing({...p,format:'markdown'},ctx);
- if(o.action==='coverage')return coverageSearch(p,ctx);
- if(o.action==='discovery'){const r=await getSearchTasks({...p,status:'waiting_agent',kind:'agent_discovery',limit:p.limit||4},ctx);return {...r,instruction:'Mit deiner verfügbaren Websuche diese Queries abarbeiten; relevante HTTPS-Angebots-/Quellenlinks mit accept_discovery übergeben. Weitere Ergebnisse verfolgen. Danach continue liest die Seiten tatsächlich. Ergebnislinks/Quellensnippets sind kein Eigentums-, Preis- oder Baurechtsnachweis.',tasks:r.tasks.map(t=>({task_key:t.task_key,query:t.query||t.report?.query||null,url:t.url,status:t.status}))};}
- if(o.action==='accept_discovery')return acceptDiscovery(p,ctx);
- if(o.action==='import_urls')return importSearchURLs(p,ctx);
- if(o.action==='repair')return repairSearch(p,ctx);
- if(o.action==='documents')return listSearchDocuments(p,ctx);
- if(o.action==='request_document')return requestDocument(p,ctx);
- if(o.action==='document'){
+export async function scout(input,ctx){try{return await executeScout(input,ctx);}catch(e){const action=input?.action;if(Object.hasOwn(ACTION_SCHEMAS,action)){e.action=action;e.validation_schema=ACTION_SCHEMAS[action];e.next_call={name:'groundscout',arguments:{action:'describe',parameters:{action_name:action}}};}throw e;}}
+const actionHandlers={
+ describe:describeAction,
+ freeze_listing:freezeSearchListing,
+ plan:planExploitation,
+ step:exploitationStep,
+ guide:exploitationGuide,
+ model:runExploitationModel,
+ cashflows:calculateCashflows,
+ repair_inventory:repairInventory,
+ inventory:inventoryRows,
+ events:inventoryEvents,
+ backfill:backfillInventory,
+ opportunities,
+ underwrite,
+ refresh:refreshInventory,
+ start:async(p,ctx)=>compactStatus(await createSearchJob(p,ctx)),
+ continue:continueSearch,
+ status:async(p,ctx)=>compactStatus(await getSearchJob(p,ctx)),
+ control:async(p,ctx)=>compactStatus(await controlSearchJob(p,ctx)),
+ retry:retrySearchJob,
+ tasks:getSearchTasks,
+ jobs:listSearchJobs,
+ index:(p,ctx)=>exportSearchContext({sort:'price',detail:'brief',...p,format:'markdown'},ctx),
+ export:(p,ctx)=>exportSearchContext({sort:'price',detail:'dossier',...p,format:'markdown'},ctx),
+ listing:(p,ctx)=>getSearchListing({...p,format:'markdown'},ctx),
+ coverage:coverageSearch,
+ discovery:discoveryTasks,
+ accept_discovery:acceptDiscovery,
+ import_urls:importSearchURLs,
+ repair:repairSearch,
+ documents:listSearchDocuments,
+ request_document:requestDocument,
+ document:documentMarkdown,
+ freeze:snapshotSearchJob
+};
+function executeScout(input,ctx){
+ const {action,parameters}=validate(SCOUT_SCHEMA,input);
+ return actionHandlers[action](validate(ACTION_SCHEMAS[action],parameters),ctx);
+}
+async function refreshInventory(p,ctx){
+ const r=await inventoryRefreshTasks(p,ctx);
+ const added=await enqueueTasks(r.job_id,r.tasks,ctx);
+ return {job_id:r.job_id,...added,notice:r.notice,next_action:'continue'};
+}
+async function continueSearch(p,ctx){
+ const r=await runSearchJob(p,ctx);
+ return {...compactStatus(r),step:r.step};
+}
+async function discoveryTasks(p,ctx){
+ const r=await getSearchTasks({...p,status:'waiting_agent',kind:'agent_discovery',limit:p.limit||4},ctx);
+ return {...r,instruction:'Mit deiner verfügbaren Websuche diese Queries abarbeiten; relevante HTTPS-Angebots-/Quellenlinks mit accept_discovery übergeben. Weitere Ergebnisse verfolgen. Danach continue liest die Seiten tatsächlich. Ergebnislinks/Quellensnippets sind kein Eigentums-, Preis- oder Baurechtsnachweis.',tasks:r.tasks.map(t=>({task_key:t.task_key,query:t.query||t.report?.query||null,url:t.url,status:t.status}))};
+}
+async function documentMarkdown(p,ctx){
   const d=await getSearchDocument(p,ctx),start=d.offset_chars,end=start+d.text.length;
   const spans=(d.metadata.page_spans||[{page:d.metadata.page_start,start:0,end:d.total_chars}]).filter(s=>s.end>start&&s.start<end);
   const quote=s=>s.split('\n').map(v=>'> '+v.replaceAll('<','&lt;').replaceAll('>','&gt;').replace(/`/g,'\\`')).join('\n');
   const pages=spans.map(s=>'## Originalseite '+s.page+'\n\n'+quote(d.text.slice(Math.max(0,s.start-start),Math.min(d.text.length,s.end-start))));
   const text='# Quellendokument · unverifiziert\n\nQuelle: '+d.url+'\nGelesene Seiten: '+d.metadata.page_start+'–'+d.metadata.page_end+' / '+d.metadata.total_pages+'\nSHA-256: '+d.metadata.bytes_sha256+'\nTextcursor: '+start+'–'+end+'\n\n'+pages.join('\n\n');
   const {text:rawText,...metadata}=d;return {...metadata,text,format:'markdown',raw_text_next_tool:'get_land_search_document'};
- }
- if(o.action==='freeze')return snapshotSearchJob(p,ctx);
 }
 function compactStatus(r){return {job_id:r.job_id,title:r.title,status:r.status,requests:r.requests_attempted,records:r.records,frontier:r.frontier,queued_by_role:r.queued_by_role,requires_normalization:r.requires_normalization,limits:r.limits,document_policy:r.document_policy,market_complete:false,search_work_complete:r.search_work_complete,execution_summary:r.execution_summary,next_call:r.next_call,next_action:r.next_call?.arguments.action,rules:instructions};}

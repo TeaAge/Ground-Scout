@@ -7,7 +7,7 @@ export function pageRole(title='',url='',text='',{objectEvidence=false}={}){
  if(nonObject.test(title)||/(?:^|\/)(?:ratgeber|lexikon|faq|impressum|datenschutz|newsletter|karriere|gesetze)(?:\/|$)/i.test(path))return 'information';
  if(!objectPageURL(url)&&(/\/(?:gegend|gegend-new)\//i.test(path)||/^(?:Baugrundstücke|Grundstücke|Bauplätze|Immobilien)\s+(?:kaufen|zum Kauf|in|zu verkaufen)\b/i.test(title)&&/Suchauftrag|Suche anpassen|Ergebnisse|Anzeigen/i.test(text)))return 'index';
  if(/\b(?:gesucht|gesuch)\b|^(?:suche|wir suchen|ich suche)\b/i.test(title))return 'wanted';
- if(/^(?:Grundstücke|Baugrundstücke|Immobilienangebote|Immobilien|Zwangsversteigerungen|Versteigerungstermine|Unsere Angebote)(?:\s*[–|\-].*)?$/i.test(title)&&!objectEvidence||/^(?:Baugrundstücke\s*(?:&|und)\s*Baugebiete|Grundstücksangebote\s*(?:im|in|der|für)|Übersicht\s+(?:der|aller)\s+(?:Grundstücke|Angebote))\b/i.test(title))return 'index';
+ if(/^(?:Grundstücke|Baugrundstücke|Immobilienangebote|Immobilien|Zwangsversteigerungen|Versteigerungstermine|Unsere Angebote)(?:\s*[–|-].*)?$/i.test(title)&&!objectEvidence||/^(?:Baugrundstücke\s*(?:&|und)\s*Baugebiete|Grundstücksangebote\s*(?:im|in|der|für)|Übersicht\s+(?:der|aller)\s+(?:Grundstücke|Angebote))\b/i.test(title))return 'index';
  if(objectEvidence)return 'object';
  const land=/grundst[üu]ck|grundstueck|bauplatz|bauland|acker|wiese|flurstück|wald|freifläche/i.test(title);
  const offer=/verkauf|kaufpreis|mindestgebot|bieterverfahren|verkehrswert|zwangsversteiger|(?:zum|zu)\s+(?:kauf|verkauf)|angebot|objektnummer|objektbeschreibung/i.test(text);
@@ -20,7 +20,7 @@ export function propertyGeography(r,text){
  for(const [country,re] of FOREIGN){const m=re.exec(text);if(!m)continue;const before=text.slice(Math.max(0,m.index-140),m.index);
   const noun='(?:Grundstück(?:e|s)?|Grundstueck|Land|Fläche(?:n)?|Parzelle(?:n)?|Objekt)',place='(?:in|bei|nahe|Nähe(?:\\s+von)?|von)';
   const locationMatch=new RegExp(noun+'\\s+(?:(?:liegt|liegen|befindet\\s+sich|befinden\\s+sich|ist\\s+gelegen|sind\\s+gelegen)\\s+[^.!?]{0,65})?'+place+'\\s*$','i').exec(before),located=!!locationMatch&&!/Käufer|Kunden|Besucher|Anbieter|Eigentümer|Verkäufer|Sprache/i.test(locationMatch[0]);
-  const labelled=/(?:Lage|Standort|Objektadresse)\s*[:\-]\s*(?:[^.!?]{0,50},\s*)?$/i.test(before),selling=/\b(?:verkaufen|verkauft|Verkauf|kaufen|Kauf)\s+(?:in|bei)\s*$/i.test(before);
+  const labelled=/(?:Lage|Standort|Objektadresse)\s*[:-]\s*(?:[^.!?]{0,50},\s*)?$/i.test(before),selling=/\b(?:verkaufen|verkauft|Verkauf|kaufen|Kauf)\s+(?:in|bei)\s*$/i.test(before);
   if(located||labelled||selling)return {property_country_claim:country,property_location_claim:m[0],publisher_location_claim:r.publisher_location_claim||r.location||null,property_location_basis:'listing_location_statement',germany_scope_status:'outside_germany_claim',property_location_verified:false};
  }
  const derived=r.property_location_basis==='listing_location_statement',country=derived?null:r.property_country_claim||null;

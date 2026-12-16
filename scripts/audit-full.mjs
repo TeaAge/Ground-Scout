@@ -1,15 +1,16 @@
 import {mkdirSync,writeFileSync,appendFileSync,copyFileSync,readFileSync} from 'node:fs';
-import worker from '../src/worker.mjs';
+import {createWorker} from '../src/worker.mjs';
 import {TOOLS} from '../src/tools.mjs';
 import {ACTION_SCHEMAS} from '../src/scout.mjs';
 import {localDatabase} from './local-db.mjs';
 import {RESALE_SCHEMA,DEVELOPMENT_SCHEMA,AUCTION_SCHEMA,USE_SCHEMA} from '../src/finance.mjs';
 import {COST_CATEGORIES} from '../src/exploitation-finance.mjs';
+const worker=createWorker(()=>'local-audit');
 const dir=process.argv[2],job=process.argv[3];if(!dir||!job)throw new Error('Usage: audit-full.mjs ARTIFACT_DIRECTORY EXISTING_OWN_JOB_ID; seed functions.sqlite with an isolated database copy first.');const DB=localDatabase(dir+'/functions.sqlite'),env={DB};
 mkdirSync(dir+'/calls',{recursive:true});let counter=0;const calls=[];
 async function call(name,args={},scope='live'){
  const id=++counter,started=new Date().toISOString();let data;
- try{const response=await worker.fetch(new Request('https://local-run.test/mcp',{method:'POST',headers:{'content-type':'application/json','oai-authenticated-user-id':'local-audit'},body:JSON.stringify({jsonrpc:'2.0',id,method:'tools/call',params:{name,arguments:args}})}),env);data=await response.json();const entry={id,name,action:args.action??null,scope,started,ended:new Date().toISOString(),http_status:response.status,is_error:data.result?.isError??true,file:'calls/'+String(id).padStart(4,'0')+'.json'};calls.push(entry);writeFileSync(dir+'/'+entry.file,JSON.stringify({entry,args,response:data},null,2));appendFileSync(dir+'/calls.jsonl',JSON.stringify(entry)+'\n');console.log(JSON.stringify(entry));return data.result?.structuredContent??{};}catch(e){calls.push({id,name,scope,is_error:true,message:e.message});console.log(JSON.stringify({id,name,error:e.message}));return {};}
+ try{const response=await worker.fetch(new Request('https://local-run.test/mcp',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id,method:'tools/call',params:{name,arguments:args}})}),env);data=await response.json();const entry={id,name,action:args.action??null,scope,started,ended:new Date().toISOString(),http_status:response.status,is_error:data.result?.isError??true,file:'calls/'+String(id).padStart(4,'0')+'.json'};calls.push(entry);writeFileSync(dir+'/'+entry.file,JSON.stringify({entry,args,response:data},null,2));appendFileSync(dir+'/calls.jsonl',JSON.stringify(entry)+'\n');console.log(JSON.stringify(entry));return data.result?.structuredContent??{};}catch(e){calls.push({id,name,scope,is_error:true,message:e.message});console.log(JSON.stringify({id,name,error:e.message}));return {};}
 }
 const facade=(action,parameters={},scope='live')=>call('groundscout',{action,parameters},scope);
 const defaults=s=>Object.fromEntries(Object.entries(s.properties).map(([k,v])=>[k,v.default]));

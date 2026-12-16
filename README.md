@@ -1,6 +1,39 @@
-# GrundScout 7.0
+# GrundScout
+
 
 Privates Recherchewerkzeug für deutschlandweite Grundstücksangebote. **Markdown ist die Standardausgabe für LLMs und Downloads.** Bauland-Hinweise und mögliche Solarflächen bleiben getrennt; 20.000 € sind Gesamtbudget. Preise, Flurstücke, Baurecht und Rentabilität bleiben prüfbedürftig.
+
+## Lokal starten
+
+Du brauchst Node.js 24 und npm. Im Projektordner ausführen
+
+```bash
+npm ci
+npm run dev
+```
+
+Öffne http://127.0.0.1:4173/market, lege eine Suche an und kontrolliere zuerst die Abdeckung. Prüfe bei günstigen Treffern, ob der Betrag für das ganze Grundstück gilt. Quadratmeterpreise, laufende Zahlungen, Mindestgebote und Verkehrswerte haben unterschiedliche Bedeutung. Unter `/llm` lassen sich Quellen und Preisbelege als Markdown abrufen.
+
+Der lokale Server bindet nur an die Loopback-Adresse und benutzt eine feste Entwickleridentität. Er legt die Daten in `.sites-runtime/grundscout.sqlite` ab. Verwende ihn nur lokal. Der gebaute Worker akzeptiert standardmäßig keinen Identitätsheader als Anmeldung. Setze die Laufzeitvariable `AUTH_MODE=trusted-sites-proxy` nur hinter einem vertrauenswürdigen Proxy, der eingehende Identitätsheader entfernt und `oai-authenticated-user-id` selbst aus der Anmeldung setzt. Der Worker darf dann ausschließlich über diesen Proxy erreichbar sein. Andere Umgebungen können mit `createWorker(getUser)` eine eigene serverseitige Identitätsprüfung einbinden.
+
+## Architektur und Änderungen
+
+| Aufgabe | Ausgangspunkt |
+| --- | --- |
+| HTTP, MCP und Aktionen | `src/worker.mjs`, `src/tools.mjs`, `src/scout.mjs` |
+| Warteschlange und Abrufe | `src/search-jobs.mjs`, `src/crawler.mjs`, `src/network.mjs` |
+| Angebotsdaten und Preisauswertung | `src/adapters.mjs`, `src/prices.mjs`, `src/offer-policy.mjs` |
+| Wirtschaftlichkeit und offene Nachweise | `src/finance.mjs`, `src/diligence.mjs`, `src/exploitation-finance.mjs` |
+| Bestände und Ausgabe | `src/market-inventory.mjs`, `src/llm-context.mjs`, `src/markdown-context.mjs` |
+| Datenbank und Migrationen | `db/schema.ts`, `drizzle/`, `scripts/local-db.mjs` |
+
+`npm run check` prüft Syntax, ESLint, Formatierung, Tests und Build. Mit `npm run format` formatierst du den JavaScript-Code. GitHub Actions führt die Prüfungen bei jedem Push und Pull Request aus. Die Quelldokumente liegen in `docs/`. Node liest sie direkt. Der Build bündelt sie im Worker unter `dist/server/` und schreibt die aktuellen Werkzeugkataloge nach `dist/docs/`. Verändere dafür die Quellmodule und die Dokumentation. Veröffentliche den Code mit Git, damit Zeichenfolgen und Testdaten unverändert bleiben.
+
+Die App-Version stammt aus `package.json`. Die Normalisierung der Preisangaben hat einen eigenen Zähler. Prüfe bei älteren Beständen `requires_normalization` und verwende die Aktionen `repair` für Suchaufträge und `repair_inventory` für Bestandsdaten. Eingefrorene Auszüge bleiben historisch.
+
+## Quellenzugriff
+
+Prüfe vor automatisierten Abrufen, welche Nutzung der jeweilige Anbieter gestattet. Für Kleinanzeigen, ImmoScout24 und immowelt beachtet der Abruf auch bei älteren Suchaufträgen robots.txt und stoppt bei fehlender Freigabe. Die Datei allein gibt keine vertragliche Erlaubnis. Bei eingeschränkten Portalen bleiben manuelle Quellenprüfung und erlaubte Datenimporte möglich. Eine gesperrte Quelle zählt nicht als durchsuchter Markt.
 
 ## Korrekturen nach dem Ausführungsaudit
 
@@ -53,9 +86,9 @@ NODE_USE_ENV_PROXY=1 node scripts/audit-live.mjs 12 /tmp/grundscout-audit
 
 Dieses Skript erzeugt einen lokalen privaten Recherchebestand, `.md`-Angebotsindex und prüfbare Roh-/Abdeckungsdaten. Die Schrittzahl ist ein Testumfang, kein Vollmarktnachweis.
 
-`scripts/audit-full.mjs` prüft sämtliche MCP-Werkzeuge und LLM-Aktionen gegen eine ausdrücklich isolierte `functions.sqlite` mit eigenem lokalen Testlauf. `scripts/audit-validate.mjs` kontrolliert Funktionsabdeckung und vorhandene Ausgabeschemas, `scripts/audit-replay.mjs` jeden exportierten Datensatz samt Zitaten. Hypothetische Rechenbeispiele sind markiert. Alle 270 Regressionstests einschließlich Preis-, WFS- und Zugriffsgrenzen laufen über `npm test`; die Fixtures benötigen keine Internetverbindung. Die Liveprüfung benötigt öffentlich erreichbare Quellen. Dieser lokale Prüfweg ersetzt keinen authentifizierten Aufruf der veröffentlichten Site.
+`scripts/audit-full.mjs` prüft sämtliche MCP-Werkzeuge und LLM-Aktionen gegen eine ausdrücklich isolierte `functions.sqlite` mit eigenem lokalen Testlauf. `scripts/audit-validate.mjs` kontrolliert Funktionsabdeckung und vorhandene Ausgabeschemas, `scripts/audit-replay.mjs` jeden exportierten Datensatz samt Zitaten. Hypothetische Rechenbeispiele sind markiert. Die Regressionstests einschließlich Preis-, WFS- und Zugriffsgrenzen laufen über `npm test`; die Fixtures benötigen keine Internetverbindung. Die Liveprüfung benötigt öffentlich erreichbare Quellen. Dieser lokale Prüfweg ersetzt keinen authentifizierten Aufruf der veröffentlichten Site.
 
-Produktive Nutzeridentität und Zugangsschutz kommen von Sites. Private Daten liegen in D1; lokale `.sites-runtime/`-Daten gehören nicht ins Deployment. Version 4 nutzt dieselben Tabellen und bewahrt vorhandene Projekte, Nachweise und Bestände. HTTPS-/DNS-Zielprüfung, Zugriffsschutz, Originprüfung, Eingabegrenzen und vorbereitete SQL-Abfragen bleiben aktiv. Kein Kontakt, Gebot oder Kauf wird automatisch ausgelöst.
+Bei einem Betrieb hinter Sites muss der vertrauenswürdige Zugang wie oben beschrieben eingerichtet sein. Private Daten liegen in D1; lokale `.sites-runtime/`-Daten gehören nicht ins Deployment. HTTPS-/DNS-Zielprüfung, Zugriffsschutz, Originprüfung, Eingabegrenzen und vorbereitete SQL-Abfragen bleiben aktiv. Kein Kontakt, Gebot oder Kauf wird automatisch ausgelöst.
 
 [Recherche](docs/recherche.md) · [Verwertung](docs/grundstueck-verwertung.md) · [LLM-Formate](docs/llm-recherche.md) · [Quellen und Verifikation](docs/quellenausbau.md) · [Historische kritische Bewertung](docs/kritische-bewertung.md)
 

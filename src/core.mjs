@@ -90,7 +90,7 @@ export function germanDate(s) {
   const months=['januar','februar','märz','april','mai','juni','juli','august','september','oktober','november','dezember'];
   const m=clean(s).toLowerCase().match(/(\d{1,2})\.\s*(januar|februar|märz|april|mai|juni|juli|august|september|oktober|november|dezember)\s+(\d{4})/);
   if(m)return `${m[3]}-${String(months.indexOf(m[2])+1).padStart(2,'0')}-${m[1].padStart(2,'0')}`;
-  const n=clean(s).match(/(\d{1,2})[.\-](\d{1,2})[.\-](\d{4})/);return n?`${n[3]}-${n[2].padStart(2,'0')}-${n[1].padStart(2,'0')}`:null;
+  const n=clean(s).match(/(\d{1,2})[.-](\d{1,2})[.-](\d{4})/);return n?`${n[3]}-${n[2].padStart(2,'0')}-${n[1].padStart(2,'0')}`:null;
 }
 export function parseAuctions(html,state,now=new Date()) {
   const blocks=html.split(/<!--Aktenzeichen-+>/i).slice(1);const out=[];

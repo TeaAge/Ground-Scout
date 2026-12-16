@@ -7,7 +7,12 @@
     "build": "node scripts/build.mjs",
     "dev": "node scripts/dev.mjs",
     "test": "node --test tests/*.test.mjs",
-    "db:generate": "drizzle-kit generate"
+    "db:generate": "drizzle-kit generate",
+    "syntax": "node scripts/check-syntax.mjs",
+    "lint": "eslint src scripts tests eslint.config.mjs",
+    "format": "prettier --write \"src/**/*.mjs\" \"scripts/**/*.mjs\" \"tests/**/*.mjs\" eslint.config.mjs",
+    "format:check": "prettier --check \"src/**/*.mjs\" \"scripts/**/*.mjs\" \"tests/**/*.mjs\" eslint.config.mjs",
+    "check": "npm run syntax && npm run lint && npm run format:check && npm test && npm run build"
   },
   "dependencies": {
     "drizzle-orm": "^0.44.7",
@@ -17,6 +22,11 @@
   "devDependencies": {
     "ajv": "^8.17.1",
     "drizzle-kit": "^0.31.6",
-    "esbuild": "0.25.12"
+    "esbuild": "0.25.12",
+    "eslint": "10.17.0",
+    "prettier": "3.10.3"
+  },
+  "engines": {
+    "node": ">=24.0.0"
   }
 }

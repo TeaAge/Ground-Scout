@@ -1,7 +1,8 @@
+import {VERSION} from './versions.mjs';
 import {CURATED_HOSTS} from './source-catalog.mjs';
 const robotsCache=new Map(),dnsCache=new Map(),pageCache=new Map(),pending=new Map();
 const queue=[];let active=0;const starts=new Map();let cacheBytes=0;
-const HEADERS={'user-agent':'GrundScout/5.0 (+private property research; resumable requests)','accept':'text/html, application/xhtml+xml, application/json, application/xml, application/pdf;q=0.8'};
+const HEADERS={'user-agent':`GrundScout/${VERSION} (+private property research; resumable requests)`,'accept':'text/html, application/xhtml+xml, application/json, application/xml, application/pdf;q=0.8'};
 export function publicURL(raw){let u;try{u=new URL(raw);}catch{}if(!u||u.protocol!=='https:'||u.username||u.password||u.port&&u.port!=='443')throw new Error('Öffentliche HTTPS-Adresse ohne Zugangsdaten und Sonderport erforderlich.');const h=u.hostname.toLowerCase().replace(/\.+$/,'');u.hostname=h;if(!h.includes('.')||h.includes(':')||/^\d+(?:\.\d+){3}$/.test(h)||/(?:^|\.)(?:localhost|local|internal|lan|onion|test|invalid)$/.test(h)||h==='metadata.google.internal')throw new Error('Lokale, interne und IP-Adressen sind nicht abrufbar.');u.hash='';for(const k of [...u.searchParams.keys()])if(/^utm_|^(?:fbclid|gclid)$/i.test(k))u.searchParams.delete(k);return u;}
 export function publicIP(ip){
  if(ip.includes(':')){const v=ip.toLowerCase();if(v.includes('.'))return false;return /^(?:2[0-9a-f]{3}|3[0-9a-f]{3}):/.test(v)&&!/^2001:(?:db8|0|2|10|20):/.test(v);}
@@ -15,6 +16,10 @@ async function slot(fn,host){if(active>=3)await new Promise(r=>queue.push(r));el
 async function rawRead(raw,options={}){
  let u=publicURL(raw);const initial=u.hostname;
  for(let n=0;n<4;n++){
+  if(n>0 && options.robots_policy==='respect'){
+   const policy=await robotsFor(u);
+   if(policy.status!=='retrieved'||!allowedByRobots(policy.text,u.pathname+u.search))throw new Error('Weiterleitung durch robots.txt nicht freigegeben.');
+  }
   await publicDNS(u.hostname);const r=await slot(async()=>{const response=await fetch(u,{method:options.method||'GET',body:options.body,headers:{...HEADERS,...options.headers},redirect:'manual',signal:AbortSignal.timeout(14000)});
   if(!response.ok){await response.body?.cancel();return response;}
   const reader=response.body.getReader(),chunks=[];let size=0;while(true){const {value,done}=await reader.read();if(done)break;size+=value.length;if(size>(options.max_bytes||6000000)){await reader.cancel();throw new Error('Quelle überschreitet das Größenlimit.');}chunks.push(value);}const bytes=new Uint8Array(size);let offset=0;for(const part of chunks){bytes.set(part,offset);offset+=part.length;}
@@ -27,14 +32,25 @@ async function rawRead(raw,options={}){
  }throw new Error('Zu viele Weiterleitungen.');
 }
 async function robotsFor(u){const old=robotsCache.get(u.origin);if(old&&Date.now()-old.time<86400000)return old.result;let result;try{const r=await rawRead(u.origin+'/robots.txt',{max_bytes:300000});result={text:r.text||'',status:'retrieved'};}catch(e){result={text:'',status:'unavailable',error:e.message};}robotsCache.set(u.origin,{time:Date.now(),result});return result;}
+function isMarketplace(u){return /(^|\.)(kleinanzeigen|immobilienscout24|immowelt)\.de$/.test(u.hostname);}
 export async function fetchPublic(raw,options={}){
- const u=publicURL(raw),policy=options.robots_policy||'observe';
+ const u=publicURL(raw);
+ // A saved search may still specify observe. For these portals, respect exclusions
+ // even on old jobs and manual detail requests, before consulting the page cache.
+ const restrictedPortal=isMarketplace(u);
+ const policy=restrictedPortal?'respect':options.robots_policy||'observe';
  if(u.hostname==='www.zvg-portal.de'&&/showZvg|showAnhang/.test(u.search))options={...options,headers:{referer:'https://www.zvg-portal.de/index.php?button=Suchen&all=1',...options.headers}};if(!['respect','observe'].includes(policy))throw new Error('Unbekannte robots-Strategie.');const robot=await robotsFor(u),allowed=robot.status==='retrieved'?allowedByRobots(robot.text,u.pathname+u.search):null;
  if(policy==='respect'&&(allowed===false||robot.status==='unavailable'))throw new Error(allowed===false?'Die Quelle schließt diesen Abruf über robots.txt aus.':'robots.txt nicht prüfbar; bei Strategie respect wird nicht abgerufen.');
- const key=u.href+'|'+(options.method||'GET')+'|'+(options.body||'')+'|'+Boolean(options.reject_redirect)+'|'+JSON.stringify(Object.entries(options.headers||{}).sort()),old=pageCache.get(key);let r;
- if(!options.refresh&&old&&Date.now()-old.time<900000)r={...old.result,cached:true};else if(pending.has(key))r=await pending.get(key);else{const job=rawRead(u.href,options).then(result=>{if(pageCache.has(key))cacheBytes-=pageCache.get(key).result.byte_length*3;pageCache.set(key,{time:Date.now(),result});cacheBytes+=result.byte_length*3;while(pageCache.size>32||cacheBytes>12000000){const first=pageCache.keys().next().value;cacheBytes-=pageCache.get(first).result.byte_length*3;pageCache.delete(first);}return {...result,cached:false};}).finally(()=>pending.delete(key));pending.set(key,job);r=await job;}
+ const key=policy+'|'+u.href+'|'+(options.method||'GET')+'|'+(options.body||'')+'|'+Boolean(options.reject_redirect)+'|'+JSON.stringify(Object.entries(options.headers||{}).sort()),old=pageCache.get(key);let r;
+ if(!options.refresh&&old&&Date.now()-old.time<900000)r={...old.result,cached:true};else if(pending.has(key))r=await pending.get(key);else{const job=rawRead(u.href,{...options,robots_policy:policy}).then(result=>{if(pageCache.has(key))cacheBytes-=pageCache.get(key).result.byte_length*3;pageCache.set(key,{time:Date.now(),result});cacheBytes+=result.byte_length*3;while(pageCache.size>32||cacheBytes>12000000){const first=pageCache.keys().next().value;cacheBytes-=pageCache.get(first).result.byte_length*3;pageCache.delete(first);}return {...result,cached:false};}).finally(()=>pending.delete(key));pending.set(key,job);r=await job;}
  if(r.byte_length>(options.max_bytes||6000000))throw new Error('Quelle überschreitet das Größenlimit.');
  return {...r,robots:{policy,status:robot.status,allowed,error:robot.error??null,disallowed_observed:allowed===false&&policy==='observe'}};
 }
 
-export async function validatePublicTarget(raw){const u=publicURL(raw);await publicDNS(u.hostname);return u;}
+export async function validatePublicTarget(raw){const u=publicURL(raw);
+ await publicDNS(u.hostname);
+ if(isMarketplace(u)){
+   const robot=await robotsFor(u);
+   if(robot.status!=='retrieved'||!allowedByRobots(robot.text,u.pathname+u.search))throw new Error('Portalzugriff durch robots.txt nicht freigegeben.');
+ }
+ return u;}

@@ -19,8 +19,7 @@ import {SOURCE_SAVE_SCHEMA,SOURCE_ID_SCHEMA,CRAWL_SCHEMA,listCrawlSources,saveCr
 import {INSPECT_SCHEMA,inspectURL} from './crawler.mjs';
 import {SOURCE_CATALOG} from './source-catalog.mjs';
 import {LLM_CREATE_SCHEMA,LLM_LIST_SCHEMA,LLM_GET_SCHEMA,LLM_SOURCE_SCHEMA,LLM_EXPORT_SCHEMA,LLM_SNAPSHOT_SCHEMA,LLM_EMPTY_SCHEMA,createLLMSnapshot,listLLMSnapshots,listLLMListings,getLLMListing,getLLMSource,exportLLMContext,deleteLLMSnapshot} from './llm-store.mjs';
-import {LLM_GUIDE} from './llm-guide.mjs';
-import {LLM_PACKET_SCHEMA} from './llm-schema.mjs';
+import {LLM_GUIDE, LLM_PACKET_SCHEMA} from './documentation.mjs';
 const checkDiligence=async(args,context)=>{const input=validate(DILIGENCE_SCHEMA,args);input.evidence=input.evidence.map(e=>validate(DILIGENCE_SCHEMA.properties.evidence.items,e));return diligence(input,await resolveEvidence(input,context));};
 const candidate={type:'object',properties:{id:{type:'string'},title:{type:'string'},description:{type:'string'},price_eur:{type:'number',minimum:1},price_kind:{type:'string',enum:['asking_price','bid_scenario','court_valuation']},area_m2:{type:'number',minimum:1},reference_value_eur:{type:'number',minimum:1},reference_url:{type:'string'},reference_type:{type:'string',enum:['appraisal','boris','comparables']},reference_date:{type:'string'},additional_costs_eur:{type:'number',minimum:0}},required:['price_kind'],additionalProperties:false};
 const definitions=[
