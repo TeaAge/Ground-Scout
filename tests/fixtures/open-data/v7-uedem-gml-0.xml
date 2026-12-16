@@ -1,0 +1,496 @@
+<?xml version='1.0' encoding='UTF-8'?><wfs:FeatureCollection xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:wfs="http://www.opengis.net/wfs/2.0" xmlns:gml="http://www.opengis.net/gml/3.2" xsi:schemaLocation="http://www.opengis.net/wfs/2.0 http://schemas.opengis.net/wfs/2.0/wfs.xsd http://www.opengis.net/gml/3.2 http://schemas.opengis.net/gml/3.2.1/gml.xsd http://gis-integration.gis.krzn.de/gis https://geoservices.krzn.de/security-proxy/services/wfs_kkle_verkaufsgrund?SERVICE=WFS&amp;VERSION=2.0.0&amp;REQUEST=DescribeFeatureType&amp;OUTPUTFORMAT=text%2Fxml%3B+subtype%3Dgml%2F3.2.1&amp;TYPENAME=gis:uede_verkaufsgrundstuecke&amp;NAMESPACES=xmlns(gis,http%3A%2F%2Fgis-integration.gis.krzn.de%2Fgis)" timeStamp="2026-10-09T10:02:32Z" numberMatched="20" numberReturned="20">
+  <wfs:boundedBy>
+    <gml:Envelope srsName="urn:ogc:def:crs:EPSG::25832">
+      <gml:lowerCorner>311181.365 5726889.432</gml:lowerCorner>
+      <gml:upperCorner>311307.691 5727037.199</gml:upperCorner>
+    </gml:Envelope>
+  </wfs:boundedBy>
+  <wfs:member>
+    <gis:uede_verkaufsgrundstuecke xmlns:gis="http://gis-integration.gis.krzn.de/gis" gml:id="ID_UEDE610BAUENPLANEN_VERKAUFSGRUNDSTUECKE.30">
+      <gis:FLURSTUECKS_ID>05304200301928______</gis:FLURSTUECKS_ID>
+      <gis:STATUS>vermarktet</gis:STATUS>
+      <gis:GRUNDSTUECKSART>Familiengrundstück</gis:GRUNDSTUECKSART>
+      <gis:BEZEICHNUNG>Baugebiet Mörsfeld-Teil 1 GSNR 30</gis:BEZEICHNUNG>
+      <gis:GRUNDSTUECKSGROESSE>450</gis:GRUNDSTUECKSGROESSE>
+      <gis:KAUFPREIS>195€/m²</gis:KAUFPREIS>
+      <gis:ERSTATTUNG_KSCHUTZMASSNAHMEN>nein</gis:ERSTATTUNG_KSCHUTZMASSNAHMEN>
+      <gis:BEMERKUNG>Vorgaben Bebauungsplan beachten</gis:BEMERKUNG>
+      <gis:WEBSITE>https://www.uedem.de/bauen-umwelt-wirtschaft/bauen-und-wohnen/baugrundstuecke</gis:WEBSITE>
+      <gis:GEOMETRY>
+        <!--Inlined geometry 'ID_UEDE610BAUENPLANEN_VERKAUFSGRUNDSTUECKE.30_GIS_GEOMETRY'-->
+        <gml:Polygon gml:id="ID_UEDE610BAUENPLANEN_VERKAUFSGRUNDSTUECKE.30_GIS_GEOMETRY" srsName="urn:ogc:def:crs:EPSG::25832">
+          <gml:exterior>
+            <gml:LinearRing>
+              <gml:posList>311220.974 5727016.354 311219.982 5726997.802 311243.450 5726996.548 311244.500 5727016.205 311220.974 5727016.354</gml:posList>
+            </gml:LinearRing>
+          </gml:exterior>
+        </gml:Polygon>
+      </gis:GEOMETRY>
+    </gis:uede_verkaufsgrundstuecke>
+  </wfs:member>
+  <wfs:member>
+    <gis:uede_verkaufsgrundstuecke xmlns:gis="http://gis-integration.gis.krzn.de/gis" gml:id="ID_UEDE610BAUENPLANEN_VERKAUFSGRUNDSTUECKE.31">
+      <gis:FLURSTUECKS_ID>05304200301929______</gis:FLURSTUECKS_ID>
+      <gis:STATUS>in der Vermarktung / Bewerbungen möglich</gis:STATUS>
+      <gis:GRUNDSTUECKSART>Familiengrundstück</gis:GRUNDSTUECKSART>
+      <gis:BEZEICHNUNG>Baugebiet Mörsfeld-Teil 1 GSNR 31</gis:BEZEICHNUNG>
+      <gis:GRUNDSTUECKSGROESSE>517</gis:GRUNDSTUECKSGROESSE>
+      <gis:KAUFPREIS>195€/m²</gis:KAUFPREIS>
+      <gis:ERSTATTUNG_KSCHUTZMASSNAHMEN>nein</gis:ERSTATTUNG_KSCHUTZMASSNAHMEN>
+      <gis:BEMERKUNG>Vorgaben Bebauungsplan beachten</gis:BEMERKUNG>
+      <gis:WEBSITE>https://www.uedem.de/bauen-umwelt-wirtschaft/bauen-und-wohnen/baugrundstuecke</gis:WEBSITE>
+      <gis:GEOMETRY>
+        <!--Inlined geometry 'ID_UEDE610BAUENPLANEN_VERKAUFSGRUNDSTUECKE.31_GIS_GEOMETRY'-->
+        <gml:Polygon gml:id="ID_UEDE610BAUENPLANEN_VERKAUFSGRUNDSTUECKE.31_GIS_GEOMETRY" srsName="urn:ogc:def:crs:EPSG::25832">
+          <gml:exterior>
+            <gml:LinearRing>
+              <gml:posList>311219.982 5726997.802 311218.808 5726975.832 311242.275 5726974.578 311242.352 5726975.995 311243.419 5726995.967 311243.450 5726996.548 311219.982 5726997.802</gml:posList>
+            </gml:LinearRing>
+          </gml:exterior>
+        </gml:Polygon>
+      </gis:GEOMETRY>
+    </gis:uede_verkaufsgrundstuecke>
+  </wfs:member>
+  <wfs:member>
+    <gis:uede_verkaufsgrundstuecke xmlns:gis="http://gis-integration.gis.krzn.de/gis" gml:id="ID_UEDE610BAUENPLANEN_VERKAUFSGRUNDSTUECKE.32">
+      <gis:FLURSTUECKS_ID>05304200301930______</gis:FLURSTUECKS_ID>
+      <gis:STATUS>vermarktet</gis:STATUS>
+      <gis:GRUNDSTUECKSART>Familiengrundstück</gis:GRUNDSTUECKSART>
+      <gis:BEZEICHNUNG>Baugebiet Mörsfeld-Teil 1 GSNR 32</gis:BEZEICHNUNG>
+      <gis:GRUNDSTUECKSGROESSE>517</gis:GRUNDSTUECKSGROESSE>
+      <gis:KAUFPREIS>195€/m²</gis:KAUFPREIS>
+      <gis:ERSTATTUNG_KSCHUTZMASSNAHMEN>nein</gis:ERSTATTUNG_KSCHUTZMASSNAHMEN>
+      <gis:BEMERKUNG>Vorgaben Bebauungsplan beachten</gis:BEMERKUNG>
+      <gis:WEBSITE>https://www.uedem.de/bauen-umwelt-wirtschaft/bauen-und-wohnen/baugrundstuecke</gis:WEBSITE>
+      <gis:GEOMETRY>
+        <!--Inlined geometry 'ID_UEDE610BAUENPLANEN_VERKAUFSGRUNDSTUECKE.32_GIS_GEOMETRY'-->
+        <gml:Polygon gml:id="ID_UEDE610BAUENPLANEN_VERKAUFSGRUNDSTUECKE.32_GIS_GEOMETRY" srsName="urn:ogc:def:crs:EPSG::25832">
+          <gml:exterior>
+            <gml:LinearRing>
+              <gml:posList>311218.808 5726975.832 311217.634 5726953.863 311241.101 5726952.609 311241.178 5726954.026 311242.275 5726974.578 311218.808 5726975.832</gml:posList>
+            </gml:LinearRing>
+          </gml:exterior>
+        </gml:Polygon>
+      </gis:GEOMETRY>
+    </gis:uede_verkaufsgrundstuecke>
+  </wfs:member>
+  <wfs:member>
+    <gis:uede_verkaufsgrundstuecke xmlns:gis="http://gis-integration.gis.krzn.de/gis" gml:id="ID_UEDE610BAUENPLANEN_VERKAUFSGRUNDSTUECKE.33">
+      <gis:FLURSTUECKS_ID>05304200301931______</gis:FLURSTUECKS_ID>
+      <gis:STATUS>vermarktet</gis:STATUS>
+      <gis:GRUNDSTUECKSART>Familiengrundstück</gis:GRUNDSTUECKSART>
+      <gis:BEZEICHNUNG>Baugebiet Mörsfeld-Teil 1 GSNR 33</gis:BEZEICHNUNG>
+      <gis:GRUNDSTUECKSGROESSE>439</gis:GRUNDSTUECKSGROESSE>
+      <gis:KAUFPREIS>195€/m²</gis:KAUFPREIS>
+      <gis:ERSTATTUNG_KSCHUTZMASSNAHMEN>nein</gis:ERSTATTUNG_KSCHUTZMASSNAHMEN>
+      <gis:BEMERKUNG>Vorgaben Bebauungsplan beachten</gis:BEMERKUNG>
+      <gis:WEBSITE>https://www.uedem.de/bauen-umwelt-wirtschaft/bauen-und-wohnen/baugrundstuecke</gis:WEBSITE>
+      <gis:GEOMETRY>
+        <!--Inlined geometry 'ID_UEDE610BAUENPLANEN_VERKAUFSGRUNDSTUECKE.33_GIS_GEOMETRY'-->
+        <gml:Polygon gml:id="ID_UEDE610BAUENPLANEN_VERKAUFSGRUNDSTUECKE.33_GIS_GEOMETRY" srsName="urn:ogc:def:crs:EPSG::25832">
+          <gml:exterior>
+            <gml:Ring>
+              <gml:curveMember>
+                <gml:Curve gml:id="GEOMETRY_6f0cfcc7-b350-45f6-ae03-288eb429a8f9" srsName="urn:ogc:def:crs:EPSG::25832">
+                  <gml:segments>
+                    <gml:LineStringSegment interpolation="linear">
+                      <gml:posList>311217.634 5726953.863 311216.761 5726937.536</gml:posList>
+                    </gml:LineStringSegment>
+                    <gml:Arc>
+                      <gml:posList>311216.761 5726937.536 311216.760 5726937.251 311216.786 5726936.968</gml:posList>
+                    </gml:Arc>
+                    <gml:LineStringSegment interpolation="linear">
+                      <gml:posList>311216.786 5726936.968 311240.010 5726932.182 311241.101 5726952.609 311217.634 5726953.863</gml:posList>
+                    </gml:LineStringSegment>
+                  </gml:segments>
+                </gml:Curve>
+              </gml:curveMember>
+            </gml:Ring>
+          </gml:exterior>
+        </gml:Polygon>
+      </gis:GEOMETRY>
+    </gis:uede_verkaufsgrundstuecke>
+  </wfs:member>
+  <wfs:member>
+    <gis:uede_verkaufsgrundstuecke xmlns:gis="http://gis-integration.gis.krzn.de/gis" gml:id="ID_UEDE610BAUENPLANEN_VERKAUFSGRUNDSTUECKE.34">
+      <gis:FLURSTUECKS_ID>05304200301936______</gis:FLURSTUECKS_ID>
+      <gis:STATUS>vermarktet</gis:STATUS>
+      <gis:GRUNDSTUECKSART>Familiengrundstück</gis:GRUNDSTUECKSART>
+      <gis:BEZEICHNUNG>Baugebiet Mörsfeld-Teil 1 GSNR 34</gis:BEZEICHNUNG>
+      <gis:GRUNDSTUECKSGROESSE>526</gis:GRUNDSTUECKSGROESSE>
+      <gis:KAUFPREIS>195€/m²</gis:KAUFPREIS>
+      <gis:ERSTATTUNG_KSCHUTZMASSNAHMEN>nein</gis:ERSTATTUNG_KSCHUTZMASSNAHMEN>
+      <gis:BEMERKUNG>Vorgaben Bebauungsplan beachten</gis:BEMERKUNG>
+      <gis:WEBSITE>https://www.uedem.de/bauen-umwelt-wirtschaft/bauen-und-wohnen/baugrundstuecke</gis:WEBSITE>
+      <gis:GEOMETRY>
+        <!--Inlined geometry 'ID_UEDE610BAUENPLANEN_VERKAUFSGRUNDSTUECKE.34_GIS_GEOMETRY'-->
+        <gml:Polygon gml:id="ID_UEDE610BAUENPLANEN_VERKAUFSGRUNDSTUECKE.34_GIS_GEOMETRY" srsName="urn:ogc:def:crs:EPSG::25832">
+          <gml:exterior>
+            <gml:LinearRing>
+              <gml:posList>311245.622 5727037.199 311244.500 5727016.205 311269.528 5727016.047 311270.650 5727037.040 311245.622 5727037.199</gml:posList>
+            </gml:LinearRing>
+          </gml:exterior>
+        </gml:Polygon>
+      </gis:GEOMETRY>
+    </gis:uede_verkaufsgrundstuecke>
+  </wfs:member>
+  <wfs:member>
+    <gis:uede_verkaufsgrundstuecke xmlns:gis="http://gis-integration.gis.krzn.de/gis" gml:id="ID_UEDE610BAUENPLANEN_VERKAUFSGRUNDSTUECKE.35">
+      <gis:FLURSTUECKS_ID>05304200301935______</gis:FLURSTUECKS_ID>
+      <gis:STATUS>vermarktet</gis:STATUS>
+      <gis:GRUNDSTUECKSART>Familiengrundstück</gis:GRUNDSTUECKSART>
+      <gis:BEZEICHNUNG>Baugebiet Mörsfeld-Teil 1 GSNR 35</gis:BEZEICHNUNG>
+      <gis:GRUNDSTUECKSGROESSE>521</gis:GRUNDSTUECKSGROESSE>
+      <gis:KAUFPREIS>195€/m²</gis:KAUFPREIS>
+      <gis:ERSTATTUNG_KSCHUTZMASSNAHMEN>nein</gis:ERSTATTUNG_KSCHUTZMASSNAHMEN>
+      <gis:BEMERKUNG>Vorgaben Bebauungsplan beachten</gis:BEMERKUNG>
+      <gis:WEBSITE>https://www.uedem.de/bauen-umwelt-wirtschaft/bauen-und-wohnen/baugrundstuecke</gis:WEBSITE>
+      <gis:GEOMETRY>
+        <!--Inlined geometry 'ID_UEDE610BAUENPLANEN_VERKAUFSGRUNDSTUECKE.35_GIS_GEOMETRY'-->
+        <gml:Polygon gml:id="ID_UEDE610BAUENPLANEN_VERKAUFSGRUNDSTUECKE.35_GIS_GEOMETRY" srsName="urn:ogc:def:crs:EPSG::25832">
+          <gml:exterior>
+            <gml:LinearRing>
+              <gml:posList>311244.500 5727016.205 311243.450 5726996.548 311243.419 5726995.967 311268.384 5726994.633 311269.528 5727016.047 311244.500 5727016.205</gml:posList>
+            </gml:LinearRing>
+          </gml:exterior>
+        </gml:Polygon>
+      </gis:GEOMETRY>
+    </gis:uede_verkaufsgrundstuecke>
+  </wfs:member>
+  <wfs:member>
+    <gis:uede_verkaufsgrundstuecke xmlns:gis="http://gis-integration.gis.krzn.de/gis" gml:id="ID_UEDE610BAUENPLANEN_VERKAUFSGRUNDSTUECKE.36">
+      <gis:FLURSTUECKS_ID>05304200301934______</gis:FLURSTUECKS_ID>
+      <gis:STATUS>in der Vermarktung / Bewerbungen möglich</gis:STATUS>
+      <gis:GRUNDSTUECKSART>Familiengrundstück</gis:GRUNDSTUECKSART>
+      <gis:BEZEICHNUNG>Baugebiet Mörsfeld-Teil 1 GSNR 36</gis:BEZEICHNUNG>
+      <gis:GRUNDSTUECKSGROESSE>500</gis:GRUNDSTUECKSGROESSE>
+      <gis:KAUFPREIS>195€/m²</gis:KAUFPREIS>
+      <gis:ERSTATTUNG_KSCHUTZMASSNAHMEN>nein</gis:ERSTATTUNG_KSCHUTZMASSNAHMEN>
+      <gis:BEMERKUNG>Vorgaben Bebauungsplan beachten</gis:BEMERKUNG>
+      <gis:WEBSITE>https://www.uedem.de/bauen-umwelt-wirtschaft/bauen-und-wohnen/baugrundstuecke</gis:WEBSITE>
+      <gis:GEOMETRY>
+        <!--Inlined geometry 'ID_UEDE610BAUENPLANEN_VERKAUFSGRUNDSTUECKE.36_GIS_GEOMETRY'-->
+        <gml:Polygon gml:id="ID_UEDE610BAUENPLANEN_VERKAUFSGRUNDSTUECKE.36_GIS_GEOMETRY" srsName="urn:ogc:def:crs:EPSG::25832">
+          <gml:exterior>
+            <gml:LinearRing>
+              <gml:posList>311243.419 5726995.967 311242.352 5726975.995 311267.317 5726974.661 311268.384 5726994.633 311243.419 5726995.967</gml:posList>
+            </gml:LinearRing>
+          </gml:exterior>
+        </gml:Polygon>
+      </gis:GEOMETRY>
+    </gis:uede_verkaufsgrundstuecke>
+  </wfs:member>
+  <wfs:member>
+    <gis:uede_verkaufsgrundstuecke xmlns:gis="http://gis-integration.gis.krzn.de/gis" gml:id="ID_UEDE610BAUENPLANEN_VERKAUFSGRUNDSTUECKE.37">
+      <gis:FLURSTUECKS_ID>05304200301933______</gis:FLURSTUECKS_ID>
+      <gis:STATUS>vermarktet</gis:STATUS>
+      <gis:GRUNDSTUECKSART>Familiengrundstück</gis:GRUNDSTUECKSART>
+      <gis:BEZEICHNUNG>Baugebiet Mörsfeld-Teil 1 GSNR 37</gis:BEZEICHNUNG>
+      <gis:GRUNDSTUECKSGROESSE>550</gis:GRUNDSTUECKSGROESSE>
+      <gis:KAUFPREIS>195€/m²</gis:KAUFPREIS>
+      <gis:ERSTATTUNG_KSCHUTZMASSNAHMEN>nein</gis:ERSTATTUNG_KSCHUTZMASSNAHMEN>
+      <gis:BEMERKUNG>Vorgaben Bebauungsplan beachten</gis:BEMERKUNG>
+      <gis:WEBSITE>https://www.uedem.de/bauen-umwelt-wirtschaft/bauen-und-wohnen/baugrundstuecke</gis:WEBSITE>
+      <gis:GEOMETRY>
+        <!--Inlined geometry 'ID_UEDE610BAUENPLANEN_VERKAUFSGRUNDSTUECKE.37_GIS_GEOMETRY'-->
+        <gml:Polygon gml:id="ID_UEDE610BAUENPLANEN_VERKAUFSGRUNDSTUECKE.37_GIS_GEOMETRY" srsName="urn:ogc:def:crs:EPSG::25832">
+          <gml:exterior>
+            <gml:LinearRing>
+              <gml:posList>311242.352 5726975.995 311242.275 5726974.578 311241.178 5726954.026 311266.143 5726952.692 311267.317 5726974.661 311242.352 5726975.995</gml:posList>
+            </gml:LinearRing>
+          </gml:exterior>
+        </gml:Polygon>
+      </gis:GEOMETRY>
+    </gis:uede_verkaufsgrundstuecke>
+  </wfs:member>
+  <wfs:member>
+    <gis:uede_verkaufsgrundstuecke xmlns:gis="http://gis-integration.gis.krzn.de/gis" gml:id="ID_UEDE610BAUENPLANEN_VERKAUFSGRUNDSTUECKE.38">
+      <gis:FLURSTUECKS_ID>05304200301932______</gis:FLURSTUECKS_ID>
+      <gis:STATUS>in der Vermarktung / Bewerbungen möglich</gis:STATUS>
+      <gis:GRUNDSTUECKSART>Familiengrundstück</gis:GRUNDSTUECKSART>
+      <gis:BEZEICHNUNG>Baugebiet Mörsfeld-Teil 1 GSNR 38</gis:BEZEICHNUNG>
+      <gis:GRUNDSTUECKSGROESSE>594</gis:GRUNDSTUECKSGROESSE>
+      <gis:KAUFPREIS>195€/m²</gis:KAUFPREIS>
+      <gis:ERSTATTUNG_KSCHUTZMASSNAHMEN>nein</gis:ERSTATTUNG_KSCHUTZMASSNAHMEN>
+      <gis:BEMERKUNG>Vorgaben Bebauungsplan beachten</gis:BEMERKUNG>
+      <gis:WEBSITE>https://www.uedem.de/bauen-umwelt-wirtschaft/bauen-und-wohnen/baugrundstuecke</gis:WEBSITE>
+      <gis:GEOMETRY>
+        <!--Inlined geometry 'ID_UEDE610BAUENPLANEN_VERKAUFSGRUNDSTUECKE.38_GIS_GEOMETRY'-->
+        <gml:Polygon gml:id="ID_UEDE610BAUENPLANEN_VERKAUFSGRUNDSTUECKE.38_GIS_GEOMETRY" srsName="urn:ogc:def:crs:EPSG::25832">
+          <gml:exterior>
+            <gml:Ring>
+              <gml:curveMember>
+                <gml:Curve gml:id="GEOMETRY_68345c6f-329c-4ca1-a1e8-4ae2b16be3cb" srsName="urn:ogc:def:crs:EPSG::25832">
+                  <gml:segments>
+                    <gml:LineStringSegment interpolation="linear">
+                      <gml:posList>311241.178 5726954.026 311241.101 5726952.609 311240.010 5726932.182 311264.425 5726927.150</gml:posList>
+                    </gml:LineStringSegment>
+                    <gml:Arc>
+                      <gml:posList>311264.425 5726927.150 311264.724 5726927.819 311264.852 5726928.540</gml:posList>
+                    </gml:Arc>
+                    <gml:LineStringSegment interpolation="linear">
+                      <gml:posList>311264.852 5726928.540 311266.143 5726952.692 311241.178 5726954.026</gml:posList>
+                    </gml:LineStringSegment>
+                  </gml:segments>
+                </gml:Curve>
+              </gml:curveMember>
+            </gml:Ring>
+          </gml:exterior>
+        </gml:Polygon>
+      </gis:GEOMETRY>
+    </gis:uede_verkaufsgrundstuecke>
+  </wfs:member>
+  <wfs:member>
+    <gis:uede_verkaufsgrundstuecke xmlns:gis="http://gis-integration.gis.krzn.de/gis" gml:id="ID_UEDE610BAUENPLANEN_VERKAUFSGRUNDSTUECKE.39">
+      <gis:FLURSTUECKS_ID>05304200301937______</gis:FLURSTUECKS_ID>
+      <gis:STATUS>vermarktet</gis:STATUS>
+      <gis:GRUNDSTUECKSART>Familiengrundstück</gis:GRUNDSTUECKSART>
+      <gis:BEZEICHNUNG>Baugebiet Mörsfeld-Teil 1 GSNR 39</gis:BEZEICHNUNG>
+      <gis:GRUNDSTUECKSGROESSE>639</gis:GRUNDSTUECKSGROESSE>
+      <gis:KAUFPREIS>195€/m²</gis:KAUFPREIS>
+      <gis:ERSTATTUNG_KSCHUTZMASSNAHMEN>nein</gis:ERSTATTUNG_KSCHUTZMASSNAHMEN>
+      <gis:BEMERKUNG>Vorgaben Bebauungsplan beachten</gis:BEMERKUNG>
+      <gis:WEBSITE>https://www.uedem.de/bauen-umwelt-wirtschaft/bauen-und-wohnen/baugrundstuecke</gis:WEBSITE>
+      <gis:GEOMETRY>
+        <!--Inlined geometry 'ID_UEDE610BAUENPLANEN_VERKAUFSGRUNDSTUECKE.39_GIS_GEOMETRY'-->
+        <gml:Polygon gml:id="ID_UEDE610BAUENPLANEN_VERKAUFSGRUNDSTUECKE.39_GIS_GEOMETRY" srsName="urn:ogc:def:crs:EPSG::25832">
+          <gml:exterior>
+            <gml:LinearRing>
+              <gml:posList>311277.658 5727036.996 311276.559 5727016.421 311306.516 5727014.821 311307.691 5727036.806 311277.658 5727036.996</gml:posList>
+            </gml:LinearRing>
+          </gml:exterior>
+        </gml:Polygon>
+      </gis:GEOMETRY>
+    </gis:uede_verkaufsgrundstuecke>
+  </wfs:member>
+  <wfs:member>
+    <gis:uede_verkaufsgrundstuecke xmlns:gis="http://gis-integration.gis.krzn.de/gis" gml:id="ID_UEDE610BAUENPLANEN_VERKAUFSGRUNDSTUECKE.40">
+      <gis:FLURSTUECKS_ID>05304200301938______</gis:FLURSTUECKS_ID>
+      <gis:STATUS>vermarktet</gis:STATUS>
+      <gis:GRUNDSTUECKSART>Familiengrundstück</gis:GRUNDSTUECKSART>
+      <gis:BEZEICHNUNG>Baugebiet Mörsfeld-Teil 1 GSNR 40</gis:BEZEICHNUNG>
+      <gis:GRUNDSTUECKSGROESSE>690</gis:GRUNDSTUECKSGROESSE>
+      <gis:KAUFPREIS>195€/m²</gis:KAUFPREIS>
+      <gis:ERSTATTUNG_KSCHUTZMASSNAHMEN>nein</gis:ERSTATTUNG_KSCHUTZMASSNAHMEN>
+      <gis:BEMERKUNG>Vorgaben Bebauungsplan beachten</gis:BEMERKUNG>
+      <gis:WEBSITE>https://www.uedem.de/bauen-umwelt-wirtschaft/bauen-und-wohnen/baugrundstuecke</gis:WEBSITE>
+      <gis:GEOMETRY>
+        <!--Inlined geometry 'ID_UEDE610BAUENPLANEN_VERKAUFSGRUNDSTUECKE.40_GIS_GEOMETRY'-->
+        <gml:Polygon gml:id="ID_UEDE610BAUENPLANEN_VERKAUFSGRUNDSTUECKE.40_GIS_GEOMETRY" srsName="urn:ogc:def:crs:EPSG::25832">
+          <gml:exterior>
+            <gml:LinearRing>
+              <gml:posList>311276.559 5727016.421 311275.331 5726993.453 311305.289 5726991.853 311305.673 5726999.029 311306.516 5727014.821 311276.559 5727016.421</gml:posList>
+            </gml:LinearRing>
+          </gml:exterior>
+        </gml:Polygon>
+      </gis:GEOMETRY>
+    </gis:uede_verkaufsgrundstuecke>
+  </wfs:member>
+  <wfs:member>
+    <gis:uede_verkaufsgrundstuecke xmlns:gis="http://gis-integration.gis.krzn.de/gis" gml:id="ID_UEDE610BAUENPLANEN_VERKAUFSGRUNDSTUECKE.41">
+      <gis:FLURSTUECKS_ID>05304200301939______</gis:FLURSTUECKS_ID>
+      <gis:STATUS>vermarktet</gis:STATUS>
+      <gis:GRUNDSTUECKSART>Familiengrundstück</gis:GRUNDSTUECKSART>
+      <gis:BEZEICHNUNG>Baugebiet Mörsfeld-Teil 1 GSNR 41</gis:BEZEICHNUNG>
+      <gis:GRUNDSTUECKSGROESSE>690</gis:GRUNDSTUECKSGROESSE>
+      <gis:KAUFPREIS>195€/m²</gis:KAUFPREIS>
+      <gis:ERSTATTUNG_KSCHUTZMASSNAHMEN>nein</gis:ERSTATTUNG_KSCHUTZMASSNAHMEN>
+      <gis:BEMERKUNG>Vorgaben Bebauungsplan beachten</gis:BEMERKUNG>
+      <gis:WEBSITE>https://www.uedem.de/bauen-umwelt-wirtschaft/bauen-und-wohnen/baugrundstuecke</gis:WEBSITE>
+      <gis:GEOMETRY>
+        <!--Inlined geometry 'ID_UEDE610BAUENPLANEN_VERKAUFSGRUNDSTUECKE.41_GIS_GEOMETRY'-->
+        <gml:Polygon gml:id="ID_UEDE610BAUENPLANEN_VERKAUFSGRUNDSTUECKE.41_GIS_GEOMETRY" srsName="urn:ogc:def:crs:EPSG::25832">
+          <gml:exterior>
+            <gml:LinearRing>
+              <gml:posList>311275.331 5726993.453 311274.104 5726970.485 311304.062 5726968.885 311304.091 5726969.432 311305.289 5726991.853 311275.331 5726993.453</gml:posList>
+            </gml:LinearRing>
+          </gml:exterior>
+        </gml:Polygon>
+      </gis:GEOMETRY>
+    </gis:uede_verkaufsgrundstuecke>
+  </wfs:member>
+  <wfs:member>
+    <gis:uede_verkaufsgrundstuecke xmlns:gis="http://gis-integration.gis.krzn.de/gis" gml:id="ID_UEDE610BAUENPLANEN_VERKAUFSGRUNDSTUECKE.42">
+      <gis:FLURSTUECKS_ID>05304200301957______</gis:FLURSTUECKS_ID>
+      <gis:STATUS>vermarktet</gis:STATUS>
+      <gis:GRUNDSTUECKSART>Familiengrundstück</gis:GRUNDSTUECKSART>
+      <gis:BEZEICHNUNG>Baugebiet Mörsfeld-Teil 1 GSNR 42</gis:BEZEICHNUNG>
+      <gis:GRUNDSTUECKSGROESSE>345</gis:GRUNDSTUECKSGROESSE>
+      <gis:KAUFPREIS>195€/m²</gis:KAUFPREIS>
+      <gis:ERSTATTUNG_KSCHUTZMASSNAHMEN>nein</gis:ERSTATTUNG_KSCHUTZMASSNAHMEN>
+      <gis:BEMERKUNG>Vorgaben Bebauungsplan beachten</gis:BEMERKUNG>
+      <gis:WEBSITE>https://www.uedem.de/bauen-umwelt-wirtschaft/bauen-und-wohnen/baugrundstuecke</gis:WEBSITE>
+      <gis:GEOMETRY>
+        <!--Inlined geometry 'ID_UEDE610BAUENPLANEN_VERKAUFSGRUNDSTUECKE.42_GIS_GEOMETRY'-->
+        <gml:Polygon gml:id="ID_UEDE610BAUENPLANEN_VERKAUFSGRUNDSTUECKE.42_GIS_GEOMETRY" srsName="urn:ogc:def:crs:EPSG::25832">
+          <gml:exterior>
+            <gml:LinearRing>
+              <gml:posList>311274.104 5726970.485 311273.490 5726959.001 311303.448 5726957.401 311304.062 5726968.885 311274.104 5726970.485</gml:posList>
+            </gml:LinearRing>
+          </gml:exterior>
+        </gml:Polygon>
+      </gis:GEOMETRY>
+    </gis:uede_verkaufsgrundstuecke>
+  </wfs:member>
+  <wfs:member>
+    <gis:uede_verkaufsgrundstuecke xmlns:gis="http://gis-integration.gis.krzn.de/gis" gml:id="ID_UEDE610BAUENPLANEN_VERKAUFSGRUNDSTUECKE.43">
+      <gis:FLURSTUECKS_ID>05304200301958______</gis:FLURSTUECKS_ID>
+      <gis:STATUS>vermarktet</gis:STATUS>
+      <gis:GRUNDSTUECKSART>Familiengrundstück</gis:GRUNDSTUECKSART>
+      <gis:BEZEICHNUNG>Baugebiet Mörsfeld-Teil 1 GSNR 42</gis:BEZEICHNUNG>
+      <gis:GRUNDSTUECKSGROESSE>345</gis:GRUNDSTUECKSGROESSE>
+      <gis:KAUFPREIS>195€/m²</gis:KAUFPREIS>
+      <gis:ERSTATTUNG_KSCHUTZMASSNAHMEN>nein</gis:ERSTATTUNG_KSCHUTZMASSNAHMEN>
+      <gis:BEMERKUNG>Vorgaben Bebauungsplan beachten</gis:BEMERKUNG>
+      <gis:WEBSITE>https://www.uedem.de/bauen-umwelt-wirtschaft/bauen-und-wohnen/baugrundstuecke</gis:WEBSITE>
+      <gis:GEOMETRY>
+        <!--Inlined geometry 'ID_UEDE610BAUENPLANEN_VERKAUFSGRUNDSTUECKE.43_GIS_GEOMETRY'-->
+        <gml:Polygon gml:id="ID_UEDE610BAUENPLANEN_VERKAUFSGRUNDSTUECKE.43_GIS_GEOMETRY" srsName="urn:ogc:def:crs:EPSG::25832">
+          <gml:exterior>
+            <gml:LinearRing>
+              <gml:posList>311273.490 5726959.001 311272.877 5726947.517 311302.834 5726945.917 311303.448 5726957.401 311273.490 5726959.001</gml:posList>
+            </gml:LinearRing>
+          </gml:exterior>
+        </gml:Polygon>
+      </gis:GEOMETRY>
+    </gis:uede_verkaufsgrundstuecke>
+  </wfs:member>
+  <wfs:member>
+    <gis:uede_verkaufsgrundstuecke xmlns:gis="http://gis-integration.gis.krzn.de/gis" gml:id="ID_UEDE610BAUENPLANEN_VERKAUFSGRUNDSTUECKE.44">
+      <gis:FLURSTUECKS_ID>05304200301941______</gis:FLURSTUECKS_ID>
+      <gis:STATUS>vermarktet</gis:STATUS>
+      <gis:GRUNDSTUECKSART>Familiengrundstück</gis:GRUNDSTUECKSART>
+      <gis:BEZEICHNUNG>Baugebiet Mörsfeld-Teil 1 GSNR 43</gis:BEZEICHNUNG>
+      <gis:GRUNDSTUECKSGROESSE>690</gis:GRUNDSTUECKSGROESSE>
+      <gis:KAUFPREIS>195€/m²</gis:KAUFPREIS>
+      <gis:ERSTATTUNG_KSCHUTZMASSNAHMEN>nein</gis:ERSTATTUNG_KSCHUTZMASSNAHMEN>
+      <gis:BEMERKUNG>Vorgaben Bebauungsplan beachten</gis:BEMERKUNG>
+      <gis:WEBSITE>https://www.uedem.de/bauen-umwelt-wirtschaft/bauen-und-wohnen/baugrundstuecke</gis:WEBSITE>
+      <gis:GEOMETRY>
+        <!--Inlined geometry 'ID_UEDE610BAUENPLANEN_VERKAUFSGRUNDSTUECKE.44_GIS_GEOMETRY'-->
+        <gml:Polygon gml:id="ID_UEDE610BAUENPLANEN_VERKAUFSGRUNDSTUECKE.44_GIS_GEOMETRY" srsName="urn:ogc:def:crs:EPSG::25832">
+          <gml:exterior>
+            <gml:LinearRing>
+              <gml:posList>311272.877 5726947.517 311271.649 5726924.549 311301.607 5726922.949 311302.834 5726945.917 311272.877 5726947.517</gml:posList>
+            </gml:LinearRing>
+          </gml:exterior>
+        </gml:Polygon>
+      </gis:GEOMETRY>
+    </gis:uede_verkaufsgrundstuecke>
+  </wfs:member>
+  <wfs:member>
+    <gis:uede_verkaufsgrundstuecke xmlns:gis="http://gis-integration.gis.krzn.de/gis" gml:id="ID_UEDE610BAUENPLANEN_VERKAUFSGRUNDSTUECKE.45">
+      <gis:FLURSTUECKS_ID>05304200301942______</gis:FLURSTUECKS_ID>
+      <gis:STATUS>vermarktet</gis:STATUS>
+      <gis:GRUNDSTUECKSART>Familiengrundstück</gis:GRUNDSTUECKSART>
+      <gis:BEZEICHNUNG>Baugebiet Mörsfeld-Teil 1 GSNR 44</gis:BEZEICHNUNG>
+      <gis:GRUNDSTUECKSGROESSE>690</gis:GRUNDSTUECKSGROESSE>
+      <gis:KAUFPREIS>195€/m²</gis:KAUFPREIS>
+      <gis:ERSTATTUNG_KSCHUTZMASSNAHMEN>nein</gis:ERSTATTUNG_KSCHUTZMASSNAHMEN>
+      <gis:BEMERKUNG>Vorgaben Bebauungsplan beachten</gis:BEMERKUNG>
+      <gis:WEBSITE>https://www.uedem.de/bauen-umwelt-wirtschaft/bauen-und-wohnen/baugrundstuecke</gis:WEBSITE>
+      <gis:GEOMETRY>
+        <!--Inlined geometry 'ID_UEDE610BAUENPLANEN_VERKAUFSGRUNDSTUECKE.45_GIS_GEOMETRY'-->
+        <gml:Polygon gml:id="ID_UEDE610BAUENPLANEN_VERKAUFSGRUNDSTUECKE.45_GIS_GEOMETRY" srsName="urn:ogc:def:crs:EPSG::25832">
+          <gml:exterior>
+            <gml:LinearRing>
+              <gml:posList>311271.649 5726924.549 311271.222 5726916.560 311270.422 5726901.581 311300.380 5726899.981 311301.008 5726911.728 311301.607 5726922.949 311271.649 5726924.549</gml:posList>
+            </gml:LinearRing>
+          </gml:exterior>
+        </gml:Polygon>
+      </gis:GEOMETRY>
+    </gis:uede_verkaufsgrundstuecke>
+  </wfs:member>
+  <wfs:member>
+    <gis:uede_verkaufsgrundstuecke xmlns:gis="http://gis-integration.gis.krzn.de/gis" gml:id="ID_UEDE610BAUENPLANEN_VERKAUFSGRUNDSTUECKE.46">
+      <gis:FLURSTUECKS_ID>05304200301943______</gis:FLURSTUECKS_ID>
+      <gis:STATUS>vermarktet</gis:STATUS>
+      <gis:GRUNDSTUECKSART>Familiengrundstück</gis:GRUNDSTUECKSART>
+      <gis:BEZEICHNUNG>Baugebiet Mörsfeld-Teil 1 GSNR 45</gis:BEZEICHNUNG>
+      <gis:GRUNDSTUECKSGROESSE>664</gis:GRUNDSTUECKSGROESSE>
+      <gis:KAUFPREIS>195€/m²</gis:KAUFPREIS>
+      <gis:ERSTATTUNG_KSCHUTZMASSNAHMEN>nein</gis:ERSTATTUNG_KSCHUTZMASSNAHMEN>
+      <gis:BEMERKUNG>Vorgaben Bebauungsplan beachten</gis:BEMERKUNG>
+      <gis:WEBSITE>https://www.uedem.de/bauen-umwelt-wirtschaft/bauen-und-wohnen/baugrundstuecke</gis:WEBSITE>
+      <gis:GEOMETRY>
+        <!--Inlined geometry 'ID_UEDE610BAUENPLANEN_VERKAUFSGRUNDSTUECKE.46_GIS_GEOMETRY'-->
+        <gml:Polygon gml:id="ID_UEDE610BAUENPLANEN_VERKAUFSGRUNDSTUECKE.46_GIS_GEOMETRY" srsName="urn:ogc:def:crs:EPSG::25832">
+          <gml:exterior>
+            <gml:LinearRing>
+              <gml:posList>311245.783 5726921.802 311240.132 5726894.377 311264.129 5726889.432 311266.340 5726900.167 311267.260 5726917.376 311245.783 5726921.802</gml:posList>
+            </gml:LinearRing>
+          </gml:exterior>
+        </gml:Polygon>
+      </gis:GEOMETRY>
+    </gis:uede_verkaufsgrundstuecke>
+  </wfs:member>
+  <wfs:member>
+    <gis:uede_verkaufsgrundstuecke xmlns:gis="http://gis-integration.gis.krzn.de/gis" gml:id="ID_UEDE610BAUENPLANEN_VERKAUFSGRUNDSTUECKE.47">
+      <gis:FLURSTUECKS_ID>05304200301944______</gis:FLURSTUECKS_ID>
+      <gis:STATUS>vermarktet</gis:STATUS>
+      <gis:GRUNDSTUECKSART>Familiengrundstück</gis:GRUNDSTUECKSART>
+      <gis:BEZEICHNUNG>Baugebiet Mörsfeld-Teil 1 GSNR 46</gis:BEZEICHNUNG>
+      <gis:GRUNDSTUECKSGROESSE>560</gis:GRUNDSTUECKSGROESSE>
+      <gis:KAUFPREIS>195€/m²</gis:KAUFPREIS>
+      <gis:ERSTATTUNG_KSCHUTZMASSNAHMEN>nein</gis:ERSTATTUNG_KSCHUTZMASSNAHMEN>
+      <gis:BEMERKUNG>Vorgaben Bebauungsplan beachten</gis:BEMERKUNG>
+      <gis:WEBSITE>https://www.uedem.de/bauen-umwelt-wirtschaft/bauen-und-wohnen/baugrundstuecke</gis:WEBSITE>
+      <gis:GEOMETRY>
+        <!--Inlined geometry 'ID_UEDE610BAUENPLANEN_VERKAUFSGRUNDSTUECKE.47_GIS_GEOMETRY'-->
+        <gml:Polygon gml:id="ID_UEDE610BAUENPLANEN_VERKAUFSGRUNDSTUECKE.47_GIS_GEOMETRY" srsName="urn:ogc:def:crs:EPSG::25832">
+          <gml:exterior>
+            <gml:LinearRing>
+              <gml:posList>311226.194 5726925.839 311220.543 5726898.415 311240.132 5726894.377 311245.783 5726921.802 311226.194 5726925.839</gml:posList>
+            </gml:LinearRing>
+          </gml:exterior>
+        </gml:Polygon>
+      </gis:GEOMETRY>
+    </gis:uede_verkaufsgrundstuecke>
+  </wfs:member>
+  <wfs:member>
+    <gis:uede_verkaufsgrundstuecke xmlns:gis="http://gis-integration.gis.krzn.de/gis" gml:id="ID_UEDE610BAUENPLANEN_VERKAUFSGRUNDSTUECKE.48">
+      <gis:FLURSTUECKS_ID>05304200301945______</gis:FLURSTUECKS_ID>
+      <gis:STATUS>in der Vermarktung / Bewerbungen möglich</gis:STATUS>
+      <gis:GRUNDSTUECKSART>Familiengrundstück</gis:GRUNDSTUECKSART>
+      <gis:BEZEICHNUNG>Baugebiet Mörsfeld-Teil 1 GSNR 47</gis:BEZEICHNUNG>
+      <gis:GRUNDSTUECKSGROESSE>560</gis:GRUNDSTUECKSGROESSE>
+      <gis:KAUFPREIS>195€/m²</gis:KAUFPREIS>
+      <gis:ERSTATTUNG_KSCHUTZMASSNAHMEN>nein</gis:ERSTATTUNG_KSCHUTZMASSNAHMEN>
+      <gis:BEMERKUNG>Vorgaben Bebauungsplan beachten</gis:BEMERKUNG>
+      <gis:WEBSITE>https://www.uedem.de/bauen-umwelt-wirtschaft/bauen-und-wohnen/baugrundstuecke</gis:WEBSITE>
+      <gis:GEOMETRY>
+        <!--Inlined geometry 'ID_UEDE610BAUENPLANEN_VERKAUFSGRUNDSTUECKE.48_GIS_GEOMETRY'-->
+        <gml:Polygon gml:id="ID_UEDE610BAUENPLANEN_VERKAUFSGRUNDSTUECKE.48_GIS_GEOMETRY" srsName="urn:ogc:def:crs:EPSG::25832">
+          <gml:exterior>
+            <gml:LinearRing>
+              <gml:posList>311206.606 5726929.877 311200.954 5726902.452 311220.543 5726898.415 311226.194 5726925.839 311206.606 5726929.877</gml:posList>
+            </gml:LinearRing>
+          </gml:exterior>
+        </gml:Polygon>
+      </gis:GEOMETRY>
+    </gis:uede_verkaufsgrundstuecke>
+  </wfs:member>
+  <wfs:member>
+    <gis:uede_verkaufsgrundstuecke xmlns:gis="http://gis-integration.gis.krzn.de/gis" gml:id="ID_UEDE610BAUENPLANEN_VERKAUFSGRUNDSTUECKE.49">
+      <gis:FLURSTUECKS_ID>05304200301946______</gis:FLURSTUECKS_ID>
+      <gis:STATUS>in der Vermarktung / Bewerbungen möglich</gis:STATUS>
+      <gis:GRUNDSTUECKSART>Familiengrundstück</gis:GRUNDSTUECKSART>
+      <gis:BEZEICHNUNG>Baugebiet Mörsfeld-Teil 1 GSNR 48</gis:BEZEICHNUNG>
+      <gis:GRUNDSTUECKSGROESSE>560</gis:GRUNDSTUECKSGROESSE>
+      <gis:KAUFPREIS>195€/m²</gis:KAUFPREIS>
+      <gis:ERSTATTUNG_KSCHUTZMASSNAHMEN>nein</gis:ERSTATTUNG_KSCHUTZMASSNAHMEN>
+      <gis:BEMERKUNG>Vorgaben Bebauungsplan beachten</gis:BEMERKUNG>
+      <gis:WEBSITE>https://www.uedem.de/bauen-umwelt-wirtschaft/bauen-und-wohnen/baugrundstuecke</gis:WEBSITE>
+      <gis:GEOMETRY>
+        <!--Inlined geometry 'ID_UEDE610BAUENPLANEN_VERKAUFSGRUNDSTUECKE.49_GIS_GEOMETRY'-->
+        <gml:Polygon gml:id="ID_UEDE610BAUENPLANEN_VERKAUFSGRUNDSTUECKE.49_GIS_GEOMETRY" srsName="urn:ogc:def:crs:EPSG::25832">
+          <gml:exterior>
+            <gml:LinearRing>
+              <gml:posList>311187.017 5726933.914 311181.365 5726906.489 311200.954 5726902.452 311206.606 5726929.877 311187.017 5726933.914</gml:posList>
+            </gml:LinearRing>
+          </gml:exterior>
+        </gml:Polygon>
+      </gis:GEOMETRY>
+    </gis:uede_verkaufsgrundstuecke>
+  </wfs:member>
+</wfs:FeatureCollection>

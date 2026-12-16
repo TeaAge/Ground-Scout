@@ -1,0 +1,26 @@
+name: GroundScout
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run syntax
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm test
+      - run: npm run build
+      - name: Confirm build leaves sources untouched
+        run: |
+          git diff --exit-code HEAD
+          test -z "$(git ls-files --others --exclude-standard -- src docs)"
