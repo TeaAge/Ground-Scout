@@ -1,4 +1,4 @@
-export const LLM_CLIENT=String.raw`
+export const LLM_CLIENT = String.raw`
 let llmSnapshots=[],llmSnapshot=null,llmIndex=null,llmKey=null,llmDossierText='',llmBatch=null,llmBatchArgs=null,llmSourceOffset=null,llmLoaded=false,llmListRequest=0,llmDossierRequest=0,llmBatchRequest=0;
 function llmStatus(s,bad=false){$('llm-status').textContent=s;$('llm-status').className='status'+(bad?' warning':'');}
 const llmExtension=f=>({json:'json',markdown:'md',xml:'xml',jsonl:'jsonl'}[f]);

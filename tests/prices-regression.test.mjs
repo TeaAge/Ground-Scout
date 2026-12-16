@@ -23,7 +23,10 @@ test('a square-meter servicing fee does not override an explicit total of the sa
   const text = 'Kaufpreis (gesamt): 150 EUR. Erschließungskosten pro m²: 150 EUR.';
   assert.equal(priceEvidence(text, 600).price_eur, 150);
   assert.equal(unitPriceIndicated('150 EUR', 150, text), false);
-  assert.deepEqual(monetaryObservations(text).map(({unit}) => unit), ['object', 'm2']);
+  assert.deepEqual(
+    monetaryObservations(text).map(({ unit }) => unit),
+    ['object', 'm2'],
+  );
 });
 
 test('a negated total cannot suppress affirmative per-area evidence', () => {
@@ -37,7 +40,10 @@ test('a negated total cannot suppress affirmative per-area evidence', () => {
 test('yearly and monthly amounts cannot qualify as total purchase prices', () => {
   for (const suffix of ['pro Jahr', 'je Monat', 'p.a.']) {
     assert.equal(explicitTotalPrice('Preis: 150 EUR ' + suffix, 150), false);
-    assert.equal(priceEvidence('Preis pro ha: 150 EUR ' + suffix, 5000).price_kind, 'periodic_payment');
+    assert.equal(
+      priceEvidence('Preis pro ha: 150 EUR ' + suffix, 5000).price_kind,
+      'periodic_payment',
+    );
   }
   assert.equal(priceEvidence('Kaufpreis: 1.500 EUR pauschal.', 5000).price_eur, 1500);
 });
@@ -50,10 +56,14 @@ test('area unit prefixes inside longer words cannot classify a unit price', () =
 });
 
 test('auction reference values and the minimum offer remain separate', () => {
-  const text = 'Verkehrswert (Gutachten): 57.000,50 €. Gebote, die unter einem Betrag von 28.500,– EUR liegen, sind nicht zuschlagsfähig.';
+  const text =
+    'Verkehrswert (Gutachten): 57.000,50 €. Gebote, die unter einem Betrag von 28.500,– EUR liegen, sind nicht zuschlagsfähig.';
   const result = priceEvidence(text, 600);
   assert.equal(result.price_kind, 'minimum_offer');
   assert.equal(result.minimum_offer_eur, 28500);
   assert.equal(result.price_eur, null);
-  assert.equal(result.price_observations.find(({kind}) => kind === 'valuation_reference').amount, 57000.5);
+  assert.equal(
+    result.price_observations.find(({ kind }) => kind === 'valuation_reference').amount,
+    57000.5,
+  );
 });

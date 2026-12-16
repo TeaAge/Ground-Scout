@@ -1,4 +1,4 @@
-export const MARKET_CLIENT=String.raw`
+export const MARKET_CLIENT = String.raw`
 async function marketDownload(){const chunks=[];let offset=0,total=0;const button=$('market-export');button.disabled=true;try{do{const r=await api('export_land_search_context',{...marketArgs(),offset,limit:100,format:'markdown',detail:'brief',max_chars:100000});if(!r.manifest.included&&r.manifest.next_offset!==null)throw new Error('Ein Datensatz überschreitet das Exportbudget; Einzelanzeige öffnen.');chunks.push(r.text);total+=r.manifest.included;offset=r.manifest.next_offset;marketMessage(total+' Anzeigen für den Markdown-Export vorbereitet.');}while(offset!==null);download('grundscout-angebote-'+marketJob.job_id+'.md',chunks.join('\n'),'text/markdown');}finally{button.disabled=false;}}
 
 let marketDossier='';

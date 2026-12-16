@@ -1,7 +1,7 @@
 export default [
   {
     files: ['**/*.mjs'],
-    languageOptions: {ecmaVersion: 'latest', sourceType: 'module'},
+    languageOptions: { ecmaVersion: 'latest', sourceType: 'module' },
     rules: {
       'no-useless-escape': 'error',
       'no-dupe-keys': 'error',

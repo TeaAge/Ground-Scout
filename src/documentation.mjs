@@ -1,7 +1,7 @@
-import {readFileSync} from 'node:fs';
+import { readFileSync } from 'node:fs';
 
-const readText = path => readFileSync(new URL('../docs/' + path, import.meta.url), 'utf8');
-const readJSON = path => JSON.parse(readText(path));
+const readText = (path) => readFileSync(new URL('../docs/' + path, import.meta.url), 'utf8');
+const readJSON = (path) => JSON.parse(readText(path));
 
 export const INNOVATION_GUIDE = readText('verbesserungen-v5.md');
 export const DISCOVERY_RESEARCH = readText('neue-suchansaetze.md');
