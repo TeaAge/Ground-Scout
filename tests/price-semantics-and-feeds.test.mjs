@@ -1,3 +1,5 @@
+// Price, area and unit semantics (ranges, partial sales, leases, hectares), seller and commission
+// roles, WFS paging and recovery, job completion rules and repair of existing jobs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { localDatabase } from '../scripts/local-db.mjs';

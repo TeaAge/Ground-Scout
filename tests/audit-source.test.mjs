@@ -166,7 +166,7 @@ run('Repeated feature page stops infinite advancing cursor', () => {
 });
 run('Actual Uedem page-local numberMatched does not truncate GML paging', () => {
   const first = gmlPage(
-    fs.readFileSync(new URL('./fixtures/open-data/v7-uedem-gml-0.xml', import.meta.url), 'utf8'),
+    fs.readFileSync(new URL('./fixtures/open-data/uedem-gml-0.xml', import.meta.url), 'utf8'),
     url.replace('count=2', 'count=20'),
     { ...profile, paging_supported: true },
     now,
@@ -174,7 +174,7 @@ run('Actual Uedem page-local numberMatched does not truncate GML paging', () => 
   assert.equal(first.candidates.length, 20);
   assert.equal(first.next.length, 1);
   const second = gmlPage(
-    fs.readFileSync(new URL('./fixtures/open-data/v7-uedem-gml-20.xml', import.meta.url), 'utf8'),
+    fs.readFileSync(new URL('./fixtures/open-data/uedem-gml-20.xml', import.meta.url), 'utf8'),
     first.next[0].url,
     first.next[0].profile,
     now,

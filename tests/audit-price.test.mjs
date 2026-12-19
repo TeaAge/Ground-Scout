@@ -7,7 +7,7 @@ import { mergeListing } from '../src/market-identity.mjs';
 import { acquisitionEstimate, validateSearch } from '../src/core.mjs';
 import { prepareListing } from '../src/llm-context.mjs';
 const rows = JSON.parse(
-  fs.readFileSync(new URL('./fixtures/v7-adversarial-prices.json', import.meta.url), 'utf8'),
+  fs.readFileSync(new URL('./fixtures/adversarial-prices.json', import.meta.url), 'utf8'),
 );
 const by = (id) => rows.find((r) => r.id === id);
 const filters = validateSearch({ budget_eur: 20000, reserve_eur: 3000 });

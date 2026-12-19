@@ -1,3 +1,5 @@
+// Portal and seller parsers (KIP, DIIA, DB, Kleinanzeigen), stable listing identity, PDF handling,
+// default search partitioning, Markdown projection, legacy repair and the MCP catalog.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

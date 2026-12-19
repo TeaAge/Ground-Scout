@@ -1,6 +1,6 @@
 # GrundScout 3.0: deutschlandweiter Quellenausbau
 
-Stand: 8. Oktober 2026. 62 MCP-Werkzeuge. [Vollständige LLM-Anleitung](langsuche.md). [Historische Abrufstichproben aus 2.2](quellenausbau-v22.md) sind keine aktuelle Marktstatistik.
+Stand: 8. Oktober 2026. 62 MCP-Werkzeuge. [Vollständige LLM-Anleitung](../langsuche.md). [Historische Abrufstichproben aus 2.2](quellenausbau-v22.md) sind keine aktuelle Marktstatistik.
 
 ## Was sich geändert hat
 

@@ -1,3 +1,5 @@
+// Regressions from audited real sources: MCP negotiation, Mapio, LGSA, ZVG, foreign objects,
+// periodic payments, commissions, routing, SQLite concurrency and repair of old projections.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, mkdtempSync, rmSync } from 'node:fs';
@@ -26,7 +28,7 @@ import { selectTask } from '../src/search-scheduler.mjs';
 import worker from '../src/worker.mjs';
 
 const reviewed = JSON.parse(
-  readFileSync(new URL('./fixtures/v7-reviewed-listings.json', import.meta.url), 'utf8'),
+  readFileSync(new URL('./fixtures/reviewed-listings.json', import.meta.url), 'utf8'),
 );
 test('MCP 2026 discovery and initialization retain legacy negotiation and private-data authentication', async () => {
   const call = async (method, params = {}) =>
@@ -52,7 +54,7 @@ test('MCP 2026 discovery and initialization retain legacy negotiation and privat
 });
 test('Actual Mapio regional list produces all fifty unique object cards rather than one aggregate plot', () => {
   const p = parseOfferPage(
-    readFileSync(new URL('./fixtures/v7-mapio-index.html', import.meta.url), 'utf8'),
+    readFileSync(new URL('./fixtures/mapio-index.html', import.meta.url), 'utf8'),
     'https://mapio.net/gegend-new/164723-1-3-0-a/',
   );
   assert.equal(p.parser, 'mapio_object_cards');
@@ -94,7 +96,7 @@ test('A saved regional aggregate is quarantined without excluding its individual
 });
 test('Every Mapio card dossier has exact local quotations without adjoining object facts', async () => {
   const p = parseOfferPage(
-    readFileSync(new URL('./fixtures/v7-mapio-index.html', import.meta.url), 'utf8'),
+    readFileSync(new URL('./fixtures/mapio-index.html', import.meta.url), 'utf8'),
     'https://mapio.net/gegend-new/164723-1-3-0-a/',
   );
   for (const r of p.candidates) {
@@ -133,7 +135,7 @@ test('A former listing redirect to a staff directory is completed as non-offer r
   }
 });
 test('Actual LGSA tender is one object with separate guide value and minimum permissible offer', async () => {
-  const html = readFileSync(new URL('./fixtures/v7-lgsa-detail.html', import.meta.url), 'utf8'),
+  const html = readFileSync(new URL('./fixtures/lgsa-detail.html', import.meta.url), 'utf8'),
     url =
       'https://www.lgsa.de/de/grundstuecke/grundstueckdetailseite/landwirtschafts-garten-wohnbauflaeche/517-055-5-268/';
   const p = parseOfferPage(html, url),
@@ -419,7 +421,7 @@ test('Official ZVG URL inspection parses court valuation without parent record',
 });
 test('Actual aggregator page with empty skip anchor yields its principal object, not seven recommendations', () => {
   const html = readFileSync(
-      new URL('./fixtures/v7-zvg-aggregator-detail.html', import.meta.url),
+      new URL('./fixtures/zvg-aggregator-detail.html', import.meta.url),
       'utf8',
     ),
     url = 'https://zvg-finder.de/objekt/einfamilienhaus-berlin-450';

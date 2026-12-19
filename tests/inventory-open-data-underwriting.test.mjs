@@ -1,3 +1,5 @@
+// Canonical market inventory across jobs, official open-data feeds (CKAN, WFS, GeoJSON, GML),
+// the adaptive scheduler, triage and conditional underwriting.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
