@@ -1667,6 +1667,9 @@ export async function listSearchResults(input, ctx) {
         valuation_eur: r.valuation_eur ?? null,
         minimum_offer_eur: r.minimum_offer_eur ?? null,
         guide_value_eur: r.reference_value_eur ?? null,
+        // Unlabeled amounts: shown as hints only, never as a purchase price.
+        price_hint_eur: r.price_hint_eur ?? null,
+        price_hints: (r.price_hints || []).map((h) => h.amount),
         area_m2: r.area_m2,
         building: r.building_status,
         solar: r.solar_status,

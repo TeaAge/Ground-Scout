@@ -1,4 +1,5 @@
 import {
+  unlabeledPriceHints,
   unitPriceIndicated,
   areaEvidence,
   priceAreaSelection,
@@ -318,6 +319,17 @@ export function normalizeOffer(r) {
             'Gleiche Signatur kann dasselbe Portalangebot oder verschiedene Grundstücke bezeichnen. Vor Vergleichspreisen Quellenüberschneidung prüfen; keine automatische Grundstücksvereinigung.',
         }
       : null;
+  // Unlabeled euro amounts stay visible as hints while no price of any kind is known.
+  // They are never a purchase price and never enter budget screening.
+  const hints =
+    out.price_eur == null &&
+    (out.price_kind || 'unknown') === 'unknown' &&
+    !quality.excluded_from_sale_views &&
+    !out.object_selection_required
+      ? unlabeledPriceHints(r.source_text || r.description || '')
+      : {};
+  out.price_hints = hints.price_hints || [];
+  out.price_hint_eur = hints.price_hint_eur ?? null;
   out.issues.sort();
   out.normalization_version = NORMALIZATION_VERSION;
   return out;

@@ -204,6 +204,12 @@ export async function prepareListing(
         r.periodic_payment_claims.map((o) => o.amount + ' EUR/' + o.period).join(', ') +
         '; kein Gesamtkaufpreis.',
     );
+  if (r.price_hints?.length)
+    warnings.push(
+      'Betrag ohne Preisbeschriftung: ' +
+        [...new Set(r.price_hints.map((h) => h.amount + ' EUR'))].join(', ') +
+        '; nur Hinweis, kein bestätigter Kaufpreis und nicht im Budgetmodell',
+    );
   if (r.cost_review_required)
     warnings.push('Provisionsvereinbarung ungeklärt: kein belastbarer Budgetstatus.');
   if (r.source_updated_at_claim)
@@ -325,6 +331,14 @@ export async function prepareListing(
       kind,
       observations,
       periodic_payments: r.periodic_payment_claims || [],
+      unlabeled_amount_hints: (asking === null ? r.price_hints || [] : []).map((h) => ({
+        kind: 'unlabeled_amount',
+        amount: h.amount,
+        currency: 'EUR',
+        quote: h.quote,
+        evidence_refs: cite(h.quote),
+        purchase_price_verified: false,
+      })),
       acquisition_subject: r.acquisition_subject,
       purchase_price_verified: false,
       reachable_auction_bid: null,
@@ -460,6 +474,7 @@ export function briefListing(p) {
     intermediation: p.risk_signals.intermediation || null,
     acquisition_subject: p.price.acquisition_subject,
     periodic_payments: p.price.periodic_payments,
+    price_hints: (p.price.unlabeled_amount_hints || []).map((h) => h.amount),
     property_geography: p.risk_signals.geography,
     offer_quality: p.risk_signals.offer_quality,
     issues: p.risk_signals.items,

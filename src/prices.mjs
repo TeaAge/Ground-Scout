@@ -9,6 +9,20 @@ const PRICE_CONNECTOR =
   '\\s*(?:\\([^)]*\\))?\\s*[:\\-]?\\s*(?:(?:in\\s+Höhe\\s+)?von\\s*)?(?:VB\\s*|ca\\.?\\s*)?';
 const negated = (text, start) =>
   /(?:\bkein(?:e[rns]?)?|\bnicht)\s*$/i.test(text.slice(Math.max(0, start - 35), start));
+// Optional filler between a period word and the amount: "(netto)", ":", "in Höhe von", "ca.".
+const AMOUNT_LEAD =
+  '\\s*(?:\\([^)]*\\))?\\s*[:=]?\\s*(?:(?:in\\s+Höhe\\s+)?von\\s*)?(?:(?:ca\\.?|rund|etwa)\\s*)?$';
+// A period stated before the amount, e.g. "Erbbauzins jährlich 1.200 €" or "jährlicher Erbbauzins: 1.200 €".
+const YEAR_PREFIX = new RegExp(
+  '(?:(?<![\\p{L}])jährlich(?:e[rns]?)?(?:\\s+(?:Erbbauzins|Erbpacht(?:zins)?|Pacht(?:zins)?|Zahlung))?|(?:pro|je|im)\\s+Jahr|p\\.\\s*a\\.|Jahres(?:pacht|miete|zins)|Erbbauzins|Erbpachtzins)' +
+    AMOUNT_LEAD,
+  'iu',
+);
+const MONTH_PREFIX = new RegExp(
+  '(?:(?<![\\p{L}])monatlich(?:e[rns]?)?(?:\\s+(?:Miete|Pacht|Zahlung|Rate))?|(?:pro|je|im)\\s+Monat|Monats(?:miete|pacht|rate))' +
+    AMOUNT_LEAD,
+  'iu',
+);
 export const areaUnitDivisor = (unit) => (unit === 'ha' ? 10000 : unit === 'ar' ? 100 : 1);
 const unitOf = (s) => (/ha|Hektar/i.test(s) ? 'ha' : /\bAr(?:e|i)?\b/i.test(s) ? 'ar' : 'm2');
 export function germanAmount(value) {
@@ -79,12 +93,10 @@ export function monetaryObservations(text) {
         period =
           /^\s*(?:p\.?\s*a(?:\.|\b)|(?:\/\s*|pro\s+|je\s+|im\s+)Jahr\b|\/\s*a\b|jährlich\b)/i.test(
             suffix,
-          ) ||
-          /(?:jährlicher?\s+(?:Erbbauzins|Erbpacht|Pacht)|Erbbauzins\s*(?:pro\s+Jahr)?\s*:)\s*$/i.test(
-            prefix,
-          )
+          ) || YEAR_PREFIX.test(prefix)
             ? 'year'
-            : /^\s*(?:\/\s*Monat|pro\s+Monat|je\s+Monat|monatlich)\b/i.test(suffix)
+            : /^\s*(?:\/\s*Monat|pro\s+Monat|je\s+Monat|monatlich)\b/i.test(suffix) ||
+                MONTH_PREFIX.test(prefix)
               ? 'month'
               : null;
       const before = new RegExp(
@@ -174,6 +186,52 @@ export function priceAreaSelection(text, areaM2) {
           area_kind: 'selection_required',
         }
       : {}),
+  };
+}
+// Words that make an amount something other than the price of the plot.
+const OTHER_AMOUNT_BEFORE =
+  /(?:Provision|Courtage|Makler\p{L}*|Erschließung\p{L}*|Nebenkosten|Notar\p{L}*|Grunderwerb\p{L}*|Grundsteuer|Gebühr\p{L}*|Kaution|Aufgeld|Sicherheit\p{L}*|Miete|Pacht\p{L}*|Erbbauzins|Hausgeld|Kosten|Abschlag|Anzahlung|Raten?(?![\p{L}])|Zuschuss|Förder\p{L}*|Verkehrswert|Gutachten\p{L}*|Wert(?![\p{L}])|Gebot\p{L}*|Mindest\p{L}*|Startpreis|Rabatt|Ersparnis|Rendite|Gewinn|Ertrag|Einnahme\p{L}*|Vergütung|Strafe|Bußgeld|Abstand\p{L}*|zuzüglich|inklusive|Budget\p{L}*|(?<![\p{L}])(?:zzgl|inkl|plus|bis\s+zu|max(?:imal)?|unter|ab)(?![\p{L}])|(?<![\p{L}])kein(?:e[rns]?)?\s+(?:Kauf|Fest)?preis)(?:[^.,;!?\n]|(?<=(?:ca|zzgl|inkl|max|bzw|evtl|rd))\.){0,30}$/iu;
+const OTHER_AMOUNT_AFTER =
+  /^\s*(?:\)?\s*)(?:Provision|Courtage|Makler\p{L}*|Kaution|Miete|Pacht|Erschließung\p{L}*|Nebenkosten|Gebühr\p{L}*|Aufgeld|Sicherheit\p{L}*|Abschlag|Anzahlung|Zuschuss|Förder\p{L}*|Rabatt|Ersparnis|Rendite|Gewinn|Umsatz|Ertrag|Einnahme\p{L}*|Grundsteuer|Wert\b|Verkehrswert|zzgl\.?\s+(?:Mw|USt))/iu;
+const HINT_LIMIT = 5;
+// Up to 40 characters of context before the amount, starting at a word boundary.
+const hintQuote = (text, o) => {
+  const from = Math.max(0, o.start - 40),
+    skip = from > 0 ? text.slice(from, o.start).search(/\s/) + 1 : 0;
+  return text.slice(from + skip, o.end).trim();
+};
+
+// Amounts in euros without a price label ("1.200 qm für 18.500,- €"). They are not purchase
+// prices and never enter budget screening, but they remain visible so cheap offers are not lost.
+export function unlabeledPriceHints(text) {
+  text = String(text);
+  const hints = monetaryObservations(text)
+    .filter(
+      (o) =>
+        o.unit === 'object' &&
+        !o.period &&
+        o.amount >= 100 &&
+        !negated(text, o.start) &&
+        !OTHER_AMOUNT_BEFORE.test(text.slice(Math.max(0, o.start - 45), o.start)) &&
+        !OTHER_AMOUNT_AFTER.test(text.slice(o.end, o.end + 40)),
+    )
+    .slice(0, HINT_LIMIT)
+    .map((o) => ({
+      kind: 'unlabeled_amount',
+      amount: o.amount,
+      currency: 'EUR',
+      unit: 'object',
+      quote: hintQuote(text, o),
+      start: o.start,
+      end: o.end,
+      purchase_price_verified: false,
+    }));
+  if (!hints.length) return {};
+  const distinct = new Set(hints.map((h) => h.amount));
+  return {
+    price_hints: hints,
+    // A single distinct amount is shown as the hint; several amounts stay a list to be checked.
+    price_hint_eur: distinct.size === 1 ? hints[0].amount : null,
   };
 }
 export function priceEvidence(text, areaM2) {
@@ -290,13 +348,14 @@ export function priceEvidence(text, areaM2) {
         end: m.index + m[0].length,
       });
     }
-  if (!observations.length)
+  if (!observations.length) {
+    const required = /nach gebot|bieterverfahren|gegen gebot/i.test(text);
     return {
       ...base,
-      price_kind: /nach gebot|bieterverfahren|gegen gebot/i.test(text)
-        ? 'offer_required'
-        : 'unknown',
+      price_kind: required ? 'offer_required' : 'unknown',
+      ...(required ? {} : unlabeledPriceHints(text)),
     };
+  }
   if (observations.every((o) => o.period)) return { ...base, price_kind: 'periodic_payment' };
   const purchaseObservations = observations.filter((o) => !o.period);
   const total = (o) =>

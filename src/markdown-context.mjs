@@ -85,6 +85,13 @@ export function listingMarkdown(p) {
           .join('; ') +
         ' · kein Gesamtkaufpreis.',
     );
+  const hints = semantics.unlabeled_amount_hints?.map((h) => h.amount) || s.price_hints || [];
+  if (hints.length)
+    parts.push(
+      'Preis-Hinweis ohne Beschriftung: ' +
+        [...new Set(hints)].map((a) => number(a, 'EUR')).join('; ') +
+        ' · kein bestätigter Kaufpreis, nicht im Budgetmodell; in der Quelle prüfen.',
+    );
   if (geography?.scope_status === 'outside_germany_claim')
     parts.push(
       'Objektlage laut Text: ' +
