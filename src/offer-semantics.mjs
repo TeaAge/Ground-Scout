@@ -20,7 +20,9 @@ export function pageRole(title = '', url = '', text = '', { objectEvidence = fal
   let path = '';
   try {
     path = decodeURIComponent(new URL(url).pathname);
-  } catch {}
+  } catch {
+    // Undecodable path: fall back to the empty path.
+  }
   if (
     nonObject.test(title) ||
     /(?:^|\/)(?:ratgeber|lexikon|faq|impressum|datenschutz|newsletter|karriere|gesetze)(?:\/|$)/i.test(

@@ -15,7 +15,6 @@ import { listLLMListings } from './llm-store.mjs';
 import { rankTasks, taskRole } from './search-scheduler.mjs';
 import { observeInventory } from './market-inventory.mjs';
 import REGIONS from './classified-regions.json' with { type: 'json' };
-import { portalPage } from './portal-adapters.mjs';
 import { normalizeOffer, documentPurpose, followOfferLink } from './offer-policy.mjs';
 import { projectPacket } from './llm-context.mjs';
 import { pdfOfferCandidates } from './pdf-offers.mjs';
@@ -28,26 +27,13 @@ import {
 } from './discovery-provider.mjs';
 import { validate } from './finance.mjs';
 import { evidenceDB, textHash } from './evidence.mjs';
-import {
-  STATES,
-  SEARCH_SCHEMA,
-  validateSearch,
-  rankAndFilter,
-  acquisitionEstimate,
-} from './core.mjs';
+import { STATES, SEARCH_SCHEMA, validateSearch, acquisitionEstimate } from './core.mjs';
 import { SOURCE_CATALOG } from './source-catalog.mjs';
 import { ownSources } from './source-registry.mjs';
 import { fetchPublic, publicURL } from './network.mjs';
-import { parsePublicPage, readDocument, landCandidate } from './crawler.mjs';
-import { discoveryQueries, discoveryURL, parseDiscovery, sitemapEntries } from './discovery.mjs';
-import {
-  BIMA_API,
-  bimaPage,
-  auctionDetail,
-  salesPage,
-  classifiedDetail,
-  offerBlocks,
-} from './adapters.mjs';
+import { readDocument } from './crawler.mjs';
+import { discoveryQueries, sitemapEntries } from './discovery.mjs';
+import { BIMA_API, bimaPage, auctionDetail } from './adapters.mjs';
 import { auctions } from './sources.mjs';
 import { recordKey, canonicalURL, mergeListing } from './market-identity.mjs';
 import { recordObservations } from './history.mjs';
@@ -1448,6 +1434,8 @@ export async function runSearchJob(input, ctx) {
     } catch (e) {
       finalizationError ??= e;
     }
+    // Surfacing a finalization failure is deliberate; a step error that is already propagating takes precedence.
+    // eslint-disable-next-line no-unsafe-finally
     if (finalizationError && !stepError) throw finalizationError;
   }
 

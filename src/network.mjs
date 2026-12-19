@@ -17,7 +17,9 @@ export function publicURL(raw) {
   let u;
   try {
     u = new URL(raw);
-  } catch {}
+  } catch {
+    // Unparsable URL stays undefined and is rejected by the check below.
+  }
   if (!u || u.protocol !== 'https:' || u.username || u.password || (u.port && u.port !== '443'))
     throw new Error('Öffentliche HTTPS-Adresse ohne Zugangsdaten und Sonderport erforderlich.');
   const h = u.hostname.toLowerCase().replace(/\.+$/, '');

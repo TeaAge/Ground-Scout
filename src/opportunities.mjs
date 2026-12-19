@@ -9,8 +9,7 @@ const object = (properties, required = []) => ({
   required,
   additionalProperties: false,
 });
-const id = { type: 'string', pattern: '^[A-Za-z0-9_-]{1,120}$' },
-  key = { type: 'string', pattern: '^[a-f0-9]{64}$' };
+const id = { type: 'string', pattern: '^[A-Za-z0-9_-]{1,120}$' };
 export const OPPORTUNITY_SCHEMA = object(
   {
     job_id: id,

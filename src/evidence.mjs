@@ -55,7 +55,9 @@ function https(value) {
   let u;
   try {
     u = new URL(value);
-  } catch {}
+  } catch {
+    // Unparsable URL stays undefined and is rejected by the check below.
+  }
   if (!u || u.protocol !== 'https:' || u.username || u.password)
     throw new Error('Eine HTTPS-Quelle ohne Zugangsdaten angeben.');
   return u.href;

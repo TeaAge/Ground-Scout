@@ -407,9 +407,7 @@
     "planning_evidence": "listing_text_only",
     "building_status": "unknown",
     "solar_status": "unsuitable",
-    "issues": [
-      "Wald / Forst"
-    ],
+    "issues": ["Wald / Forst"],
     "evidence": "Verkaufe 0,34 ha Ackerland um 76829 Dammheim (LD) Verkaufe 0,34 ha Ackerland um 76829 Dammheim (LD) Verkaufe 0,34 ha Ackerland um 76829 Dammheim (LD) 11.238 € K13, 76829 Rheinland-Pfalz - Landau in de",
     "intermediation": {
       "status": "unknown",
@@ -582,9 +580,7 @@
       "symbolic_price": false
     },
     "conflicts": [],
-    "observed_source_urls": [
-      "https://www.diia.de/?page=objectListRunning&thema=auctions"
-    ],
+    "observed_source_urls": ["https://www.diia.de/?page=objectListRunning&thema=auctions"],
     "market_listing_key": "2794b6985f9d09bc06a4ff4b7964ed9357e527b096df5090e9a0971ebc835f26",
     "distance_km_approx": null,
     "first_seen": "2026-10-09T07:55:33.544Z",

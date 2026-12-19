@@ -73,7 +73,9 @@ export function cataloguePage(json, url, profile) {
           bindings[endpoint(u)] ??= {};
           bindings[endpoint(u)][layer] = datasetProfile(d);
         }
-      } catch {}
+      } catch {
+        // Skip catalogue resources without a valid public URL.
+      }
   for (const d of json.result.results) {
     if (
       !/verkaufsgrund|immobilienangebot|grundst.*(?:verkauf|angebot)/i.test(d.title + ' ' + d.name)
@@ -108,7 +110,9 @@ export function cataloguePage(json, url, profile) {
           priority: 12,
           depth: 0,
         });
-      } catch {}
+      } catch {
+        // Skip catalogue resources without a valid public URL.
+      }
   }
   const u = new URL(url),
     start = Number(u.searchParams.get('start') || 0) + json.result.results.length;

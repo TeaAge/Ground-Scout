@@ -2,6 +2,8 @@
 const line = (v) =>
   String(v ?? 'offen')
     .replace(
+      // Control characters are matched on purpose so they appear escaped in Markdown.
+      // eslint-disable-next-line no-control-regex
       /[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,
       (c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'),
     )

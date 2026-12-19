@@ -13,10 +13,6 @@ const OFFER =
   /kauf|verkauf|angebot|ausschreib|biet|objekt|zwangsversteiger|verkehrswert|auktion|auktionslimit/i;
 const INTEREST =
   /grundst|bauplatz|bauland|immobil|objekt|verkauf|angebot|ausschreib|versteiger|zvg|gutacht|expos|bekanntmach|amtsblatt|page|seite|suche|sitemap|rss|atom/i;
-function number(s) {
-  const n = Number(String(s).replace(/\s/g, '').replace(/\./g, '').replace(',', '.'));
-  return Number.isFinite(n) && n > 0 ? n : null;
-}
 export function landArea(text) {
   const value = '((?:\\d{1,3}(?:[.\\u00a0 ]\\d{3})+|\\d+)(?:,\\d{1,6})?)';
   const unit = '\\s*(ha|Hektar|m²|m2|qm|Ar|Are|Ari)(?![\\p{L}\\p{N}])';
@@ -81,7 +77,7 @@ function absolute(href, base) {
     return null;
   }
 }
-export function landCandidate(text, title, url, profile, now, index = 0, explicit = {}) {
+export function landCandidate(text, title, url, profile, now, _index = 0, explicit = {}) {
   if (
     !LAND.test(title + ' ' + text) ||
     !OFFER.test(text) ||
@@ -249,7 +245,7 @@ export function parsePublicPage(
             : 'discovered_link',
       });
   }
-  let blocks = [];
+  let blocks;
   if (profile.listing_selector) {
     try {
       blocks = [...document.querySelectorAll(profile.listing_selector)];
@@ -362,7 +358,9 @@ export function parsePublicPage(
   for (const script of document.querySelectorAll('script[type="application/ld+json"]'))
     try {
       jsonNode(JSON.parse(script.textContent));
-    } catch {}
+    } catch {
+      // Malformed embedded JSON is ignored; the visible page fields remain the source.
+    }
   const main = profile.content_selector
     ? document.querySelector(profile.content_selector)
     : [...document.querySelectorAll('main,#inhalt,.immomakler-single')].find(
@@ -509,7 +507,7 @@ export const INSPECT_SCHEMA = {
   required: ['url'],
   additionalProperties: false,
 };
-export async function inspectURL(input, context) {
+export async function inspectURL(input, _context) {
   const { validate } = await import('./finance.mjs');
   const o = validate(INSPECT_SCHEMA, input),
     d = await readDocument(o.url, o);

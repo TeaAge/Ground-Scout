@@ -57,7 +57,9 @@ export function parseDiscovery(html, url) {
         discovery_kind: 'retrieved_search_result',
         authority_verified: false,
       });
-    } catch {}
+    } catch {
+      // Skip search results without a valid public URL.
+    }
   }
   const next = [];
   for (const form of document.querySelectorAll('form'))
@@ -105,7 +107,9 @@ export function sitemapEntries(xml, base) {
           url,
           kind: index ? 'sitemap' : /\.pdf(?:$|\?)/i.test(url) ? 'pdf' : 'page',
         });
-    } catch {}
+    } catch {
+      // Skip sitemap entries without a valid public URL.
+    }
   return {
     entries,
     index,

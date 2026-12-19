@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { priceEvidence, unitPriceIndicated, areaEvidence } from '../src/prices.mjs';
+import { priceEvidence, areaEvidence } from '../src/prices.mjs';
 import { normalizeOffer, offerQuality } from '../src/offer-policy.mjs';
 import { mergeListing } from '../src/market-identity.mjs';
-import { acquisitionEstimate, validateSearch, classify } from '../src/core.mjs';
+import { acquisitionEstimate, validateSearch } from '../src/core.mjs';
 import { prepareListing } from '../src/llm-context.mjs';
 const rows = JSON.parse(
   fs.readFileSync(new URL('./fixtures/v7-adversarial-prices.json', import.meta.url), 'utf8'),

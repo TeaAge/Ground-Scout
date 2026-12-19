@@ -5,7 +5,9 @@ export function mediation(text = '', url = '', sellerRole = null) {
   let host = '';
   try {
     host = new URL(url).hostname;
-  } catch {}
+  } catch {
+    // Unparsable URL: no host, so no marketplace or broker match.
+  }
   const marketplace = MARKETPLACES.some((h) => host === h || host.endsWith('.' + h));
   const free =
     /(?:provisionsfrei|ohne\s+(?:Makler|Provision|Courtage)|kein(?:e|erlei)\s+(?:zusätzliche\s+)?(?:Käuferprovision|Maklerprovision|Courtage|Provision)|Courtage\s*[:-]?\s*0)/i.test(

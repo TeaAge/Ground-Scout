@@ -184,8 +184,7 @@ export function portalPage(html, url, profile, now) {
     !/\/bauen\/grundstuecke(?:\/\d+)?\/?$/.test(u.pathname) &&
     !/_G\d+/.test(u.pathname)
   ) {
-    const p = profileDefault(profile, 'KIP'),
-      links = [],
+    const links = [],
       prefix = u.pathname.replace(/\/$/, '');
     for (const a of document.querySelectorAll('a[href]'))
       try {
@@ -210,7 +209,9 @@ export function portalPage(html, url, profile, now) {
             same_origin: true,
             kind: category ? 'pagination' : 'regional_directory',
           });
-      } catch {}
+      } catch {
+        // Skip entries without a valid public URL; other entries continue.
+      }
     if (links.length)
       return {
         ...list([], [], 'kip_region_directory'),
@@ -272,7 +273,9 @@ export function portalPage(html, url, profile, now) {
           href !== url
         )
           next.push({ kind: 'page', url: href, profile: p, priority: 12 });
-      } catch {}
+      } catch {
+        // Skip entries without a valid public URL; other entries continue.
+      }
     if (
       !candidates.length &&
       !/keine|0 Grundstück|keinen Treffer/i.test(

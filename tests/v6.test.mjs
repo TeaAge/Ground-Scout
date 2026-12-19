@@ -315,7 +315,7 @@ test('Completion and next call respect every pending task category and pause/lim
   );
 });
 test('Repair existing job and inventory without new source events; reserved omitted from active funnel', async () =>
-  dbCase(async (a, b, DB) => {
+  dbCase(async (a) => {
     const j = await createSearchJob(empty, a);
     await saveRecords(j.job_id, [raw()], a);
     const key = await recordKey(raw()),
@@ -575,7 +575,7 @@ test('Economic legacy endpoints stop before old false budget claims can escape',
     assert.equal((await listSearchResults({ job_id: j.job_id, selection: 'budget' }, a)).total, 0);
   }));
 test('HTTP500 advertised JSON recovers through GML once while original error remains documented', async () =>
-  dbCase(async (a, b) => {
+  dbCase(async (a) => {
     const saved = globalThis.fetch;
     globalThis.fetch = async (raw) => {
       const u = String(raw);
@@ -614,7 +614,7 @@ test('HTTP500 advertised JSON recovers through GML once while original error rem
     }
   }));
 test('Malformed advertised JSON is independently retried as GML and remains auditable', async () =>
-  dbCase(async (a, b) => {
+  dbCase(async (a) => {
     const saved = globalThis.fetch;
     globalThis.fetch = async (raw) => {
       const u = String(raw);

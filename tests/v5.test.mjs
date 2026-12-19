@@ -19,7 +19,6 @@ import {
   runSearchJob,
   saveRecords,
   getSearchTasks,
-  getSearchJob,
 } from '../src/search-jobs.mjs';
 import { RESALE_SCHEMA, calculateResale, calculateAuction } from '../src/finance.mjs';
 import { underwrite, triage } from '../src/opportunities.mjs';
@@ -137,7 +136,7 @@ test('Canonical inventory spans jobs/card aliases, is idempotent and isolates ow
     assert.equal(events.sale_confirmed, false);
   }));
 test('Submitted and older sources cannot erase retrieved time or overwrite current claims', async () =>
-  dbFixture(async (a, b, DB) => {
+  dbFixture(async (a) => {
     await observeInventory('job1', record(), a);
     await observeInventory(
       'fake',
@@ -403,7 +402,7 @@ test('Backfill is bounded/idempotent; canonical refresh keeps exact owner feed c
     );
   }));
 test('Actual index→detail quality gain is counted and minority hosts are explored behind large directory', async () =>
-  dbFixture(async (a, b, DB) => {
+  dbFixture(async (a) => {
     const original = globalThis.fetch;
     globalThis.fetch = async (u) =>
       String(u).includes('cloudflare-dns')
@@ -469,7 +468,7 @@ test('Affordable unknown-price building details get research priority without be
   );
 });
 test('Index to valid detail updates the quality funnel and avoids inventing verification', async () =>
-  dbFixture(async (a, b) => {
+  dbFixture(async (a) => {
     const j = await createSearchJob({ ...empty, filters: { reserve_eur: 3000 } }, a);
     const first = await saveRecords(
       j.job_id,
@@ -488,9 +487,8 @@ test('Index to valid detail updates the quality funnel and avoids inventing veri
     assert.equal(r.investment_verified, false);
   }));
 test('Incremental second job reuses a recently fetched unchanged detail', async () =>
-  dbFixture(async (a, b) => {
-    const DB = a.env.DB,
-      original = globalThis.fetch,
+  dbFixture(async (a) => {
+    const original = globalThis.fetch,
       stamp = new Date().toISOString(),
       detailURL = 'https://www.kleinanzeigen.de/s-anzeige/unchanged/2345678910-207-1';
     await observeInventory(

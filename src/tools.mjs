@@ -8,11 +8,9 @@ import {
   INVENTORY_SCHEMA,
   EVENTS_SCHEMA,
   BACKFILL_SCHEMA,
-  REFRESH_SCHEMA,
   inventoryRows,
   inventoryEvents,
   backfillInventory,
-  inventoryRefreshTasks,
 } from './market-inventory.mjs';
 import { SCOUT_SCHEMA, scout } from './scout.mjs';
 import {

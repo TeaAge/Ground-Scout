@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync, appendFileSync, copyFileSync, readFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync, appendFileSync, readFileSync } from 'node:fs';
 import { createWorker } from '../src/worker.mjs';
 import { TOOLS } from '../src/tools.mjs';
 import { ACTION_SCHEMAS } from '../src/scout.mjs';
@@ -308,7 +308,7 @@ try {
     note: 'Hypothetischer Verkauf ohne Wertnachweis.',
   });
   await call('calculate_land_cashflows', cf, 'hypothetical_explicit_schema_example');
-  const inspected = await call('inspect_land_url', { url, text_chars: 8000 });
+  await call('inspect_land_url', { url, text_chars: 8000 });
   const captured = await call('capture_land_document', { url, max_pdf_pages: 3 });
   await call(
     'inspect_land_url',

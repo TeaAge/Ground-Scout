@@ -450,7 +450,9 @@ export function parseSales(html, now = new Date()) {
       try {
         const x = JSON.parse(s.textContent);
         if (x.title || x.name) data = x;
-      } catch {}
+      } catch {
+        // Malformed embedded JSON is ignored; the visible page fields remain the source.
+      }
     const heading = el.querySelector('h2,h3');
     const title = clean(heading?.textContent || data.title || data.name);
     for (const n of el.querySelectorAll('script,style,svg')) n.remove();
@@ -838,7 +840,9 @@ export function assessLand(input) {
     try {
       const u = new URL(c.reference_url);
       if (u.protocol === 'https:') refUrl = u.href;
-    } catch {}
+    } catch {
+      // Invalid reference URL: the reference is kept without a link.
+    }
     const date = c.reference_date;
     const parsed =
       typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date)

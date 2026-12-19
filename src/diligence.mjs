@@ -200,7 +200,9 @@ export function diligence(input = {}, resolved = new Map()) {
       let u;
       try {
         u = new URL(e.source_url);
-      } catch {}
+      } catch {
+        // Unparsable URL stays undefined and is rejected by the check below.
+      }
       if (!u || u.protocol !== 'https:') throw new Error('Nachweislinks müssen HTTPS verwenden.');
     }
     if (e.checked_at && !validDate(e.checked_at)) throw new Error('Ungültiges Nachweisdatum.');
@@ -366,7 +368,9 @@ export function compareLand(input) {
     let u;
     try {
       u = new URL(r.source_url);
-    } catch {}
+    } catch {
+      // Unparsable URL stays undefined and is rejected by the check below.
+    }
     if (!u || u.protocol !== 'https:') reasons.push('HTTPS-Quelle fehlt');
     if (!validDate(r.date)) reasons.push('Stichtag ungültig oder zukünftig');
     const age = (Date.now() - Date.parse(r.date + 'T00:00:00Z')) / ((365.25 / 12) * 86400000);

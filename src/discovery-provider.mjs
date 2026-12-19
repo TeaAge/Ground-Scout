@@ -46,7 +46,9 @@ export async function retrieveDiscovery(task, options, env = {}) {
           discovery_kind: 'retrieved_search_api',
           authority_verified: false,
         });
-      } catch {}
+      } catch {
+        // Skip search results without a valid public URL.
+      }
     const offset = Number(new URL(task.url).searchParams.get('offset')) || 0,
       next =
         d.query?.more_results_available && offset < 9

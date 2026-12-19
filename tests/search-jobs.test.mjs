@@ -511,7 +511,7 @@ test('Unreadable public index is review instead of a falsely complete empty sour
   ));
 test('Optional search API sends the secret only as a header and reports result ceilings honestly', async () =>
   fixture(
-    async (ctx) => {
+    async () => {
       const env = {
           LAND_SEARCH_PROVIDER: 'brave',
           LAND_SEARCH_BRAVE_KEY: 'fixture-secret-not-real',

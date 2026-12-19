@@ -16,8 +16,6 @@ import { localDatabase } from '../scripts/local-db.mjs';
 import {
   createSearchJob,
   runSearchJob,
-  enqueueTasks,
-  getSearchJob,
   saveRecords,
   listSearchResults,
 } from '../src/search-jobs.mjs';
@@ -549,7 +547,7 @@ test('Underwriting names purchase ceilings and rejects the entered excessive pri
 });
 test('Explicit documents outrank exploration; each task role receives a scheduling turn', () => {
   const kinds = ['detail', 'index', 'catalogue', 'feed', 'discovery', 'directory', 'document'],
-    rows = kinds.map((role, i) => ({
+    rows = kinds.map((role) => ({
       task_key: role,
       kind: role === 'document' ? 'pdf' : 'page',
       host: role + '.de',

@@ -67,7 +67,9 @@ export function bimaPage(json, url, profile, now) {
       try {
         const u = publicURL(d.url || d.download_url || d.file_url);
         documents.push({ url: u.href, title: d.title || d.name || 'BImA-Dokument' });
-      } catch {}
+      } catch {
+        // Skip document links without a valid public URL.
+      }
     }
     candidates.push({
       id: 'bima:' + item.id,
@@ -248,7 +250,9 @@ export function salesPage(html, url, profile, now) {
         const u = publicURL(new URL(a.getAttribute('href'), url).href);
         if (u.hostname === 'www.kleinanzeigen.de')
           next.push({ url: u.href, kind: 'classifieds', profile, priority: 12 });
-      } catch {}
+      } catch {
+        // Skip entries without a valid public URL; other entries continue.
+      }
   if (
     !candidates.length &&
     !/keine (?:Anzeigen|Ergebnisse)|0 Ergebnisse|Noch keine Anzeigen/i.test(html)
@@ -416,7 +420,9 @@ export function offerBlocks(parsed, html, url, profile, now) {
         r.provenance.url = url;
         extra.push(r);
       }
-    } catch {}
+    } catch {
+      // A malformed embedded offer block is skipped; the remaining blocks are still read.
+    }
   }
   return { ...parsed, candidates: [...parsed.candidates, ...extra] };
 }

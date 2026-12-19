@@ -1,17 +1,30 @@
+import js from '@eslint/js';
+import globals from 'globals';
+
 export default [
+  js.configs.recommended,
   {
     files: ['**/*.mjs'],
-    languageOptions: { ecmaVersion: 'latest', sourceType: 'module' },
+    languageOptions: {
+      ecmaVersion: 'latest',
+      sourceType: 'module',
+      // The worker runs on a Web-standard runtime; scripts and tests run on Node.
+      globals: { ...globals.node, ...globals.browser },
+    },
+    linterOptions: { reportUnusedDisableDirectives: 'error' },
     rules: {
-      'no-useless-escape': 'error',
-      'no-dupe-keys': 'error',
-      'no-dupe-args': 'error',
-      'no-duplicate-case': 'error',
-      'no-unreachable': 'error',
-      'no-invalid-regexp': 'error',
+      'no-unused-vars': [
+        'error',
+        {
+          args: 'after-used',
+          argsIgnorePattern: '^_',
+          ignoreRestSiblings: true,
+          caughtErrors: 'none',
+        },
+      ],
+      'no-empty': ['error', { allowEmptyCatch: false }],
       'no-constant-binary-expression': 'error',
-      'no-unexpected-multiline': 'error',
-      'valid-typeof': 'error',
+      eqeqeq: ['error', 'always', { null: 'ignore' }],
     },
   },
 ];

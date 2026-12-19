@@ -482,10 +482,6 @@ export function projectPacket(p, detail = 'dossier') {
       }
     : p;
 }
-function fence(text) {
-  const max = Math.max(2, ...[...text.matchAll(/`+/g)].map((m) => m[0].length));
-  return '`'.repeat(max + 1);
-}
 function xml(v) {
   if (v === null) return '<null/>';
   if (Array.isArray(v))
@@ -502,6 +498,8 @@ function xml(v) {
 }
 const xmlSafe = (s) =>
   String(s).replace(
+    // Control characters are matched on purpose: XML 1.0 forbids them, so they are escaped.
+    // eslint-disable-next-line no-control-regex
     /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g,
     (c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'),
   );

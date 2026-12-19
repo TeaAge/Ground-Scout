@@ -3,13 +3,7 @@ import assert from 'node:assert/strict';
 import { localDatabase } from '../scripts/local-db.mjs';
 import { runTool, TOOLS } from '../src/tools.mjs';
 import { saveLLMSnapshot } from '../src/llm-store.mjs';
-import {
-  prepareListing,
-  listingKey,
-  renderContext,
-  contextStats,
-  projectPacket,
-} from '../src/llm-context.mjs';
+import { prepareListing, listingKey, renderContext, contextStats } from '../src/llm-context.mjs';
 import { priceEvidence, parsePublicPage } from '../src/crawler.mjs';
 import { textHash } from '../src/evidence.mjs';
 import { validateSearch } from '../src/core.mjs';
