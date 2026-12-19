@@ -36,6 +36,8 @@ await writeFile(
       name: 'grundscout',
       main: 'index.js',
       compatibility_date: '2026-09-01',
+      // Continues search jobs with background continuation switched on (src/background.mjs).
+      triggers: { crons: ['*/10 * * * *'] },
       d1_databases: [
         {
           binding: 'DB',

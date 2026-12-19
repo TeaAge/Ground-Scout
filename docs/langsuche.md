@@ -79,7 +79,7 @@ Dann `continue`, `documents` für tatsächlich gelesene Fenster und `document` m
 
 `action=tasks`: `{job_id,status:"error"|"blocked"|"held"|"review"|"waiting_agent"|"deferred",offset,limit}`. Fehler-/Reviewseiten nicht als erfolgreich leere Listen melden. `deferred` ist absichtlich aufgeschobene Dokumentarbeit, `held` eine Grenze, `waiting_agent` eine externe Rechercheaufgabe.
 
-`action=control`: `{job_id,action:"pause"|"resume"|"increase_limits",max_requests,max_pages_per_host,max_depth}`. Nur größere Limits werden akzeptiert. `action=retry` wiederholt Fehler; gesperrte Quellen nur ausdrücklich und ohne Zugangsschutz zu umgehen. Weitere URLs mit `import_urls` einplanen. `jobs` listet eigene Läufe.
+`action=control`: `{job_id,action:"pause"|"resume"|"increase_limits"|"background_on"|"background_off",max_requests,max_pages_per_host,max_depth}`. Nur größere Limits werden akzeptiert. `background_on` lässt den Lauf im Serverplan ohne weitere Aufrufe weiterlaufen; `start` akzeptiert dafür auch `background: true`. Status und letzter Hintergrundschritt stehen unter `background`. `action=retry` wiederholt Fehler; gesperrte Quellen nur ausdrücklich und ohne Zugangsschutz zu umgehen. Weitere URLs mit `import_urls` einplanen. `jobs` listet eigene Läufe.
 
 ## Erkenntnisgrenzen
 

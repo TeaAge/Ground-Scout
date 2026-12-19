@@ -1,3 +1,4 @@
+import { runBackgroundJobs } from './background.mjs';
 import { VERSION } from './versions.mjs';
 import {
   INNOVATION_GUIDE,
@@ -281,6 +282,12 @@ export function createWorker(getUser = trustedSitesUser) {
       if (handler) return handler(req, env, getUser);
       if (pathname.startsWith('/api/')) return toolApi(req, env, getUser, pathname);
       return new Response('Nicht gefunden', { status: 404 });
+    },
+    // Cron trigger: continue jobs whose owners switched on background continuation.
+    async scheduled(_controller, env = {}, execution) {
+      const run = runBackgroundJobs(env);
+      if (execution?.waitUntil) execution.waitUntil(run);
+      return run;
     },
   };
 }

@@ -40,6 +40,12 @@ export const JOB_CREATE_SCHEMA = obj({
   read_details: { type: 'boolean', default: true },
   read_pdfs: { type: 'boolean', default: false },
   discovery_mode: { type: 'string', enum: ['agent', 'server'], default: 'agent' },
+  background: {
+    type: 'boolean',
+    default: false,
+    description:
+      'Continue this job on the server schedule without an open page or tool calls. Limits and pauses still apply.',
+  },
 });
 export const JOB_RUN_SCHEMA = obj(
   {
@@ -127,7 +133,10 @@ export const JOB_IMPORT_SCHEMA = obj(
 export const JOB_CONTROL_SCHEMA = obj(
   {
     job_id: id,
-    action: { type: 'string', enum: ['pause', 'resume', 'increase_limits'] },
+    action: {
+      type: 'string',
+      enum: ['pause', 'resume', 'increase_limits', 'background_on', 'background_off'],
+    },
     max_requests: { type: 'integer', minimum: 1, maximum: 200000 },
     max_pages_per_host: { type: 'integer', minimum: 1, maximum: 100000 },
     max_depth: { type: 'integer', minimum: 1, maximum: 20 },

@@ -43,7 +43,13 @@ Prüfe vor automatisierten Abrufen, welche Nutzung der jeweilige Anbieter gestat
 
 Anschließend `continue` mit `job_id`, solange ausführbare Aufgaben offen sind. `index` liefert kurze Markdown-Blöcke mit `next_offset`, `listing` ein Dossier über `listing_key`, `coverage` die tatsächliche Quellenabdeckung. `discovery` liefert Websuchanfragen; Ergebnisse mit `accept_discovery` und dem zugehörigen `task_key` zurückgeben. Für eine Einzelprüfung `freeze_listing`, anschließend dem ausführbaren `next_call` zu Plan und Einzelschritten folgen; für Ausschnitte `freeze`, dann die Verwertungsanleitung und strengen Modelle nutzen. [Genaue Anleitung und Parameter](docs/langsuche.md).
 
-Die Startseite `/market` setzt Schritte fort, solange die Seite geöffnet ist und die Fortsetzung aktiviert bleibt. Fortschritt bleibt gespeichert. `/llm` bietet stabile eingefrorene Bestände, einzelne Markdown-Dossiers und `.md`-Downloads. PDF-Berichte werden nicht erzeugt.
+Die Startseite `/market` setzt Schritte fort, solange die Seite geöffnet ist und die Fortsetzung aktiviert bleibt. Fortschritt bleibt gespeichert.
+
+### Hintergrundfortsetzung
+
+Ein Suchlauf kann auch ohne geöffnete Seite weiterlaufen. Schalte dafür beim Anlegen „Im Hintergrund weitersuchen“ ein oder später den gleichnamigen Schalter beim Lauf. Für LLMs: `start` mit `background: true` oder `control` mit `action: "background_on"` bzw. `"background_off"`. Der Server setzt solche Läufe alle 10 Minuten fort (`triggers.crons` in `dist/server/wrangler.json`, Code in `src/background.mjs`). Grenzen, Pausen und Laufsperren gelten weiter; es läuft nie mehr als ein Schritt pro Lauf gleichzeitig. Läufe mit älterer Normalisierung werden erst nach `repair` fortgesetzt. Der Stand steht unter `background.last_run`.
+
+Die Hintergrundfortsetzung braucht eine Laufzeit mit Cron-Triggern, wie Cloudflare Workers. Bietet das Hosting keine Cron-Trigger, bleibt der Schalter wirkungslos und die Suche läuft wie bisher nur bei geöffneter Seite oder durch Werkzeugaufrufe. Laufzeitvariablen: `BACKGROUND_SEARCH=off` schaltet sie ganz ab; `BACKGROUND_MAX_JOBS` (Standard 3), `BACKGROUND_REQUESTS_PER_JOB` (12) und `BACKGROUND_TIME_BUDGET_MS` (25000) begrenzen die Arbeit pro Durchgang. Der lokale Entwicklungsserver ersetzt den Cron-Trigger durch einen Durchgang pro Minute; `DEV_BACKGROUND_INTERVAL_MS=0` schaltet das ab. `/llm` bietet stabile eingefrorene Bestände, einzelne Markdown-Dossiers und `.md`-Downloads. PDF-Berichte werden nicht erzeugt.
 
 ## Grenzen und Betrieb
 

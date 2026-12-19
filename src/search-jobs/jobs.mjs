@@ -270,12 +270,20 @@ export async function getSearchJob(input, ctx) {
     requires_normalization: (r.config.normalization_version || 0) < NORMALIZATION_VERSION,
     agent_queries_pending: counts.waiting_agent,
     document_policy: r.config.read_pdfs ? 'automatic_explicit_opt_in' : 'on_demand',
+    background: {
+      enabled: !!r.config.background,
+      last_run: r.config.background_last_run ?? null,
+      notice: r.config.background
+        ? 'Läuft im Serverplan weiter, solange ausführbare Aufgaben offen sind und keine Grenze oder Pause greift.'
+        : 'Nur bei geöffneter Seite oder durch Werkzeugaufrufe fortgesetzt.',
+    },
     market_complete: false,
     coverage_notice:
       'Die Zählung beschreibt diesen gespeicherten Arbeitsvorrat. Auch eine abgearbeitete Warteschlange beweist keine vollständige Internet- oder Marktabdeckung.',
     broker_filter_active: false,
-    execution:
-      'Ein Schritt läuft während des Werkzeugaufrufs. Für lange Läufe run_land_search_job wiederholen oder die automatische Fortsetzung in der offenen Website nutzen; Schließen verliert den Fortschritt nicht.',
+    execution: r.config.background
+      ? 'Hintergrundfortsetzung aktiv: Der Server setzt den Lauf in Abständen fort. Werkzeugaufrufe und die offene Website können zusätzlich Schritte ausführen; es läuft immer nur ein Schritt gleichzeitig.'
+      : 'Ein Schritt läuft während des Werkzeugaufrufs. Für lange Läufe run_land_search_job wiederholen, die automatische Fortsetzung in der offenen Website nutzen oder mit control_land_search_job action=background_on im Hintergrund fortsetzen; Schließen verliert den Fortschritt nicht.',
     next_tools: counts.queued
       ? ['run_land_search_job', 'get_land_search_tasks', 'list_land_search_results']
       : [
@@ -314,6 +322,16 @@ export async function controlSearchJob(input, ctx) {
     job = await jobRow(o.job_id, ctx),
     db = evidenceDB(ctx);
   const config = { ...job.config };
+  if (o.action === 'background_on' || o.action === 'background_off') {
+    // Only the flag changes: the job's status and any running step stay untouched.
+    await db
+      .prepare(
+        "UPDATE search_jobs SET config=json_set(config,'$.background',json(?)),revision=revision+1,updated_at=? WHERE id=? AND owner_id=?",
+      )
+      .bind(o.action === 'background_on' ? 'true' : 'false', now(), job.id, ctx.userId)
+      .run();
+    return getSearchJob({ job_id: job.id }, ctx);
+  }
   if (o.action === 'increase_limits') {
     for (const k of ['max_requests', 'max_pages_per_host', 'max_depth'])
       if (o[k] !== undefined) {

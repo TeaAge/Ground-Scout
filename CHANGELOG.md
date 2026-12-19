@@ -4,6 +4,7 @@ Neueste Änderungen zuerst. Ältere Prüfberichte liegen in [docs/archiv](docs/a
 
 ## Unveröffentlicht
 
+- **Hintergrundfortsetzung:** Suchläufe können ohne geöffnete Seite weiterlaufen. Schalter beim Anlegen und am Lauf unter `/market`, für LLMs `background: true` bei `start` sowie `control` mit `background_on`/`background_off`. Der Worker hat dafür einen Cron-Trigger (alle 10 Minuten) und einen `scheduled`-Handler; Grenzen, Pausen und Laufsperren gelten weiter. Abschaltbar mit `BACKGROUND_SEARCH=off`.
 - Beträge ohne Preisbeschriftung, etwa „1.200 qm für 18.500,- €“, erscheinen als **Preis-Hinweis**, solange keine andere Preisangabe bekannt ist: in Ergebnislisten, Karten unter `/market`, LLM-Dossiers (`price.unlabeled_amount_hints` mit Zitat) und Markdown. Ein Hinweis ist nie ein Kaufpreis und geht nicht in das Budgetmodell ein. Kosten, Gebühren, Miete/Pacht, verneinte und symbolische Beträge sowie Bieterverfahren werden nicht als Hinweis übernommen.
 - Zahlungszeiträume vor dem Betrag werden erkannt: „Erbbauzins jährlich 1.200 €“, „Jahrespacht 250 €“, „monatliche Miete 80 €“.
 - Normalisierungsversion 9: Bestehende Bestände mit `repair` bzw. `repair_inventory` aktualisieren; Ergebnislisten zeigen Hinweise bereits beim Lesen.
