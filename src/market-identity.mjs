@@ -28,8 +28,14 @@ export async function recordKey(r) {
   const ka = path.match(/\/s-anzeige\/[^/]+\/(\d+)(?:-|\/|$)/);
   if (/(?:^|\.)kleinanzeigen\.de$/.test(host) && (ka || /^ka:\d+$/.test(r.id || '')))
     return textHash('ka:' + (ka?.[1] || r.id.slice(3)));
-  if (host === 'www.kip.net' && /_G\d+/.test(decodeURI(path)))
-    return textHash('kip:' + decodeURI(path).match(/_G(\d+)/)[1]);
+  let decodedPath = path;
+  try {
+    decodedPath = decodeURI(path);
+  } catch {
+    // Malformed percent-encoding stays undecoded.
+  }
+  if (host === 'www.kip.net' && /_G\d+/.test(decodedPath))
+    return textHash('kip:' + decodedPath.match(/_G(\d+)/)[1]);
   if (host === 'www.diia.de' && new URL(r.source_url).searchParams.has('loadObjectId'))
     return textHash('diia:' + new URL(r.source_url).searchParams.get('loadObjectId'));
   if (host === 'www.bahnliegenschaften.de' && /\/detailseite\/\d+-/.test(path))
@@ -113,16 +119,24 @@ export function mergeListing(old, incoming) {
   }
   const newer =
     r.fetched_at && old.fetched_at && Date.parse(r.fetched_at) > Date.parse(old.fetched_at);
+  const oldHadAsking = old.price_eur != null || /^asking_price/.test(old.price_kind || '');
+  const indexPriceChanged =
+    (r.price_eur ?? null) !== (old.price_eur ?? null) ||
+    r.price_unit_ambiguous ||
+    r.price_review_required ||
+    (oldHadAsking && r.price_kind && !/^asking_price/.test(r.price_kind)) ||
+    (!oldHadAsking &&
+      r.price_kind &&
+      old.price_kind &&
+      r.price_kind !== old.price_kind &&
+      r.price_kind !== 'unknown');
   if (
     detail &&
     newer &&
     r.source_capture_origin !== 'user_submitted_browser_html' &&
-    (r.price_eur !== old.price_eur ||
-      r.price_unit_ambiguous ||
-      r.price_review_required ||
-      (r.price_kind && !/^asking_price/.test(r.price_kind)))
+    indexPriceChanged
   ) {
-    merged.previous_price_claim_eur = old.price_eur;
+    merged.previous_price_claim_eur = old.price_eur ?? null;
     merged.latest_index_price_claim_eur = r.price_eur ?? null;
     merged.price_eur = null;
     merged.price_kind = 'ambiguous';

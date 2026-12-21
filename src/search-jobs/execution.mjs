@@ -45,7 +45,7 @@ function detailTask(r, p) {
   };
 }
 async function planDetails(records, profile, job, ctx) {
-  if (!job.config.read_details) return { tasks: [], skipped: 0 };
+  if (!job.config.read_details) return { tasks: [], skipped: 0, hydrated: new Map() };
   const keyed = await Promise.all(
       records.map(async (r) => ({ key: await recordKey(r), record: r })),
     ),
@@ -67,7 +67,8 @@ async function planDetails(records, profile, job, ctx) {
     for (const row of rows) known.set(row.listing_key, row);
   }
   let skipped = 0;
-  const tasks = [];
+  const tasks = [],
+    hydrated = new Map();
   for (const { key, record: r } of keyed) {
     const entry = known.get(key),
       old = entry ? JSON.parse(entry.payload) : null,
@@ -84,6 +85,7 @@ async function planDetails(records, profile, job, ctx) {
         );
     if (fresh && !changed && !old.price_refresh_required && !r.price_review_required) {
       skipped++;
+      hydrated.set(key, { ...old, hydrated_from_inventory: true });
       continue;
     }
     tasks.push({
@@ -96,7 +98,11 @@ async function planDetails(records, profile, job, ctx) {
           : 'detail_stale_or_incomplete',
     });
   }
-  return { tasks, skipped };
+  return { tasks, skipped, hydrated };
+}
+async function applyHydrated(records, hydrated) {
+  if (!hydrated?.size) return records;
+  return Promise.all(records.map(async (r) => hydrated.get(await recordKey(r)) || r));
 }
 async function executeTask(task, job, ctx) {
   const t = JSON.parse(task.payload),
@@ -116,18 +122,20 @@ async function executeTask(task, job, ctx) {
     };
   if (task.kind === 'zvg') {
     const result = await auctions(t.state, baseOptions),
-      details = await planDetails(result.items, null, job, ctx);
+      details = await planDetails(result.items, null, job, ctx),
+      items = await applyHydrated(result.items, details.hydrated);
     return {
-      records: result.items,
+      records: items,
       next: details.tasks,
       report: {
         status: 'ok',
         provider: result.provider,
         state: t.state,
-        records: result.items.length,
+        records: items.length,
         fetched_at: result.fetched_at,
         robots: result.robots,
         detail_refresh_skipped_fresh: details.skipped,
+        detail_hydrated_from_inventory: details.skipped,
       },
     };
   }
@@ -269,7 +277,7 @@ async function executeTask(task, job, ctx) {
   else if (task.kind === 'geojson') {
     let parseError = null;
     try {
-      if (/^\\s*</.test(r.text || '')) throw new Error('GeoJSON-Dienst lieferte XML');
+      if (/^\s*</.test(r.text || '')) throw new Error('GeoJSON-Dienst lieferte XML');
       parsed = geojsonPage(JSON.parse(r.text || ''), r.url, t.profile, r.fetched_at);
     } catch (e) {
       parseError = e;
@@ -360,6 +368,7 @@ async function executeTask(task, job, ctx) {
     job,
     ctx,
   );
+  const hydratedCandidates = await applyHydrated(candidates, planned.hydrated);
   if (task.kind !== 'bima') {
     const links = parsed.links || [];
     for (const l of links) {
@@ -401,7 +410,7 @@ async function executeTask(task, job, ctx) {
     if (o.read_pdfs)
       for (const d of [
         ...(parsed.documents || []),
-        ...candidates.flatMap((c) => c.documents || []),
+        ...hydratedCandidates.flatMap((c) => c.documents || []),
       ].filter((d) => documentPurpose(d).purpose !== 'general_information'))
         next.push({
           kind: 'pdf',
@@ -409,7 +418,8 @@ async function executeTask(task, job, ctx) {
           profile: t.profile,
           depth: t.depth + 1,
           priority: 70,
-          parent_key: candidates.length === 1 ? await recordKey(candidates[0]) : null,
+          parent_key:
+            hydratedCandidates.length === 1 ? await recordKey(hydratedCandidates[0]) : null,
         });
     if (t.seed && o.discover_sitemaps && task.kind === 'page') {
       next.push({
@@ -422,7 +432,7 @@ async function executeTask(task, job, ctx) {
     }
   }
   if (o.read_pdfs && task.kind === 'bima')
-    for (const c of candidates)
+    for (const c of hydratedCandidates)
       for (const d of (c.documents || []).filter(
         (d) => documentPurpose(d).purpose !== 'general_information',
       ))
@@ -451,20 +461,21 @@ async function executeTask(task, job, ctx) {
               ? 'no_offer_or_followup_extracted'
               : null);
   return {
-    records: candidates,
+    records: hydratedCandidates,
     next,
     report: {
       status: warning ? 'review' : 'ok',
       reason: warning,
       original_error: parsed.original_error ?? null,
       url: r.url,
-      records: candidates.length,
+      records: hydratedCandidates.length,
       fetched_at: r.fetched_at,
       robots: r.robots,
       parser: parsed.parser || 'generic_html',
       cached: !!r.cached,
       task_role: taskRole({ ...t, kind: task.kind }),
       detail_refresh_skipped_fresh: planned.skipped,
+      detail_hydrated_from_inventory: planned.skipped,
       datasets: parsed.datasets || null,
       scanned_datasets: parsed.scanned_datasets ?? null,
       total_available_datasets: parsed.total_available_datasets ?? null,
@@ -719,7 +730,9 @@ export async function runSearchJob(input, ctx) {
           scheduling: next.scheduling,
         });
       } catch (e) {
-        const blocked = /HTTP (?:401|403|429)|Bot-|CAPTCHA|Zugriffssperre/i.test(e.message),
+        const blocked = /HTTP (?:401|403|429)|Bot-|CAPTCHA|Zugriffssperre|robots\.txt/i.test(
+            e.message,
+          ),
           report = {
             status: blocked ? 'blocked' : 'error',
             error: e.message,
@@ -752,9 +765,9 @@ export async function runSearchJob(input, ctx) {
           .first();
       const unresolved = await db
         .prepare(
-          'SELECT count(*) AS n FROM search_tasks WHERE job_id=? AND owner_id=? AND status IN (?,?,?,?)',
+          'SELECT count(*) AS n FROM search_tasks WHERE job_id=? AND owner_id=? AND status IN (?,?,?,?,?)',
         )
-        .bind(job.id, ctx.userId, 'error', 'blocked', 'held', 'review')
+        .bind(job.id, ctx.userId, 'error', 'blocked', 'held', 'review', 'waiting_agent')
         .first();
       status = ['paused', 'budget_paused'].includes(current.status)
         ? current.status

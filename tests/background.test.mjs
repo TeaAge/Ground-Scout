@@ -111,12 +111,17 @@ test('a job with an active lease is left to the step that holds it', () =>
 test('operators can switch the schedule off and bound its work', async () => {
   assert.equal(backgroundSettings({ BACKGROUND_SEARCH: 'off' }).enabled, false);
   assert.deepEqual(
-    backgroundSettings({ BACKGROUND_MAX_JOBS: '500', BACKGROUND_TIME_BUDGET_MS: '1' }),
+    backgroundSettings({
+      BACKGROUND_MAX_JOBS: '500',
+      BACKGROUND_TIME_BUDGET_MS: '1',
+      BACKGROUND_TOTAL_TIME_BUDGET_MS: '500',
+    }),
     {
       enabled: true,
       max_jobs: 20,
       requests_per_job: 12,
       time_budget_ms: 1000,
+      total_time_budget_ms: 2000,
     },
   );
   await fixture(async ({ DB, alice }) => {

@@ -352,15 +352,24 @@ export function germanDate(s) {
     'november',
     'dezember',
   ];
+  const validDate = (y, mo, d) => {
+    const yy = Number(y),
+      mm = Number(mo),
+      dd = Number(d);
+    if (mm < 1 || mm > 12 || dd < 1 || dd > 31) return null;
+    const dt = new Date(Date.UTC(yy, mm - 1, dd));
+    if (dt.getUTCFullYear() !== yy || dt.getUTCMonth() !== mm - 1 || dt.getUTCDate() !== dd)
+      return null;
+    return `${y}-${String(mm).padStart(2, '0')}-${String(dd).padStart(2, '0')}`;
+  };
   const m = clean(s)
     .toLowerCase()
     .match(
       /(\d{1,2})\.\s*(januar|februar|märz|april|mai|juni|juli|august|september|oktober|november|dezember)\s+(\d{4})/,
     );
-  if (m)
-    return `${m[3]}-${String(months.indexOf(m[2]) + 1).padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+  if (m) return validDate(m[3], months.indexOf(m[2]) + 1, m[1]);
   const n = clean(s).match(/(\d{1,2})[.-](\d{1,2})[.-](\d{4})/);
-  return n ? `${n[3]}-${n[2].padStart(2, '0')}-${n[1].padStart(2, '0')}` : null;
+  return n ? validDate(n[3], n[2], n[1]) : null;
 }
 export function parseAuctions(html, state, now = new Date()) {
   const blocks = html.split(/<!--Aktenzeichen-+>/i).slice(1);
@@ -512,13 +521,14 @@ export function parseSales(html, now = new Date()) {
             : perSq
               ? 'asking_price_per_m2'
               : 'asking_price',
-      price_per_m2: auctionAd
-        ? null
-        : perSq
-          ? price
-          : area
-            ? Math.round((price / area) * 100) / 100
-            : null,
+      price_per_m2:
+        auctionAd || !price || placeholder || ambiguousUnit
+          ? null
+          : perSq
+            ? price
+            : area
+              ? Math.round((price / area) * 100) / 100
+              : null,
       area_m2: area,
       auction_date: auctionAd ? germanDate(description) : null,
       auction_label: auctionAd ? 'Termin in der Originalquelle prüfen' : null,
@@ -613,7 +623,11 @@ export function acquisitionEstimate(item, options) {
   };
 }
 function postal(item) {
-  return String(item.location ?? '').match(/\b\d{5}\b/)?.[0] ?? null;
+  return (
+    postalLocation(item.location)?.postal_code ??
+    String(item.location ?? '').match(/\b\d{5}\b/)?.[0] ??
+    null
+  );
 }
 export function attachComparables(items) {
   return items.map((item) => {
@@ -677,6 +691,7 @@ export function passesLandFilters(x, options) {
   const distance =
     options.radius_km && x.geo ? distanceKm(postalCenter(options.center_postal_code), x.geo) : null;
   return (
+    (!options.source || options.source === 'all' || x.source === options.source) &&
     (!options.radius_km || (distance !== null && distance <= options.radius_km)) &&
     !x.canceled &&
     !x.expired &&

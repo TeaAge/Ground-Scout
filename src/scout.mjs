@@ -83,6 +83,32 @@ const object = (properties, required = []) => ({
   required,
   additionalProperties: false,
 });
+const SCOUT_INDEX_SCHEMA = object(
+  {
+    ...JOB_EXPORT_SCHEMA.properties,
+    sort: { ...JOB_EXPORT_SCHEMA.properties.sort, default: 'price' },
+    detail: { ...JOB_EXPORT_SCHEMA.properties.detail, default: 'brief' },
+    format: { ...JOB_EXPORT_SCHEMA.properties.format, default: 'markdown' },
+  },
+  JOB_EXPORT_SCHEMA.required,
+);
+const SCOUT_EXPORT_SCHEMA = object(
+  {
+    ...JOB_EXPORT_SCHEMA.properties,
+    sort: { ...JOB_EXPORT_SCHEMA.properties.sort, default: 'price' },
+    detail: { ...JOB_EXPORT_SCHEMA.properties.detail, default: 'dossier' },
+    format: { ...JOB_EXPORT_SCHEMA.properties.format, default: 'markdown' },
+  },
+  JOB_EXPORT_SCHEMA.required,
+);
+const SCOUT_DOCUMENTS_SCHEMA = object(
+  {
+    job_id: JOB_ID_SCHEMA.properties.job_id,
+    offset: { type: 'integer', minimum: 0, maximum: 1000000, default: 0 },
+    limit: { type: 'integer', minimum: 1, maximum: 100, default: 40 },
+  },
+  ['job_id'],
+);
 export const ACTION_SCHEMAS = {
   repair_inventory: INVENTORY_REPAIR_SCHEMA,
   inventory: INVENTORY_SCHEMA,
@@ -98,9 +124,9 @@ export const ACTION_SCHEMAS = {
   control: JOB_CONTROL_SCHEMA,
   retry: JOB_RETRY_SCHEMA,
   tasks: JOB_TASK_SCHEMA,
-  index: JOB_EXPORT_SCHEMA,
+  index: SCOUT_INDEX_SCHEMA,
   listing: JOB_GET_LISTING_SCHEMA,
-  export: JOB_EXPORT_SCHEMA,
+  export: SCOUT_EXPORT_SCHEMA,
   coverage: JOB_ID_SCHEMA,
   discovery: object(
     {
@@ -113,7 +139,7 @@ export const ACTION_SCHEMAS = {
   accept_discovery: AGENT_SCHEMA,
   import_urls: JOB_IMPORT_SCHEMA,
   repair: REPAIR_SCHEMA,
-  documents: JOB_ID_SCHEMA,
+  documents: SCOUT_DOCUMENTS_SCHEMA,
   request_document: DOCUMENT_REQUEST_SCHEMA,
   document: JOB_DOCUMENT_SCHEMA,
   freeze: JOB_SNAPSHOT_SCHEMA,
@@ -124,7 +150,6 @@ export const ACTION_SCHEMAS = {
   model: MODEL_SCHEMA,
   cashflows: CASHFLOW_SCHEMA,
 };
-ACTION_SCHEMAS.documents = JOB_TASK_SCHEMA;
 const modelSchemas = {
   resale: RESALE_SCHEMA,
   development: DEVELOPMENT_SCHEMA,
@@ -181,7 +206,7 @@ export async function scout(input, ctx) {
     return await executeScout(input, ctx);
   } catch (e) {
     const action = input?.action;
-    if (Object.hasOwn(ACTION_SCHEMAS, action)) {
+    if (e?.code === 'VALIDATION_ERROR' && Object.hasOwn(ACTION_SCHEMAS, action)) {
       e.action = action;
       e.validation_schema = ACTION_SCHEMAS[action];
       e.next_call = {
@@ -214,11 +239,9 @@ const actionHandlers = {
   retry: retrySearchJob,
   tasks: getSearchTasks,
   jobs: listSearchJobs,
-  index: (p, ctx) =>
-    exportSearchContext({ sort: 'price', detail: 'brief', ...p, format: 'markdown' }, ctx),
-  export: (p, ctx) =>
-    exportSearchContext({ sort: 'price', detail: 'dossier', ...p, format: 'markdown' }, ctx),
-  listing: (p, ctx) => getSearchListing({ ...p, format: 'markdown' }, ctx),
+  index: (p, ctx) => exportSearchContext(p, ctx),
+  export: (p, ctx) => exportSearchContext(p, ctx),
+  listing: (p, ctx) => getSearchListing(p, ctx),
   coverage: coverageSearch,
   discovery: discoveryTasks,
   accept_discovery: acceptDiscovery,
@@ -310,6 +333,7 @@ function compactStatus(r) {
     requires_normalization: r.requires_normalization,
     limits: r.limits,
     document_policy: r.document_policy,
+    background: r.background,
     market_complete: false,
     search_work_complete: r.search_work_complete,
     execution_summary: r.execution_summary,

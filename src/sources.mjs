@@ -181,6 +181,7 @@ export async function collectLand(input = {}, context = {}) {
   ]);
   let market = [...(s?.items || []), ...reports.flatMap((r) => r.candidates)].map(normalizeOffer);
   if (options.source === 'auction') market = market.filter((x) => x.source === 'auction');
+  if (options.source === 'sale') market = market.filter((x) => x.source === 'sale');
   if (options.state !== 'all')
     market = market
       .filter((x) => x.state === options.state || (options.include_unverified_regions && !x.state))

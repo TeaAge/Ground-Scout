@@ -113,13 +113,17 @@ export async function createSearchJob(input, ctx) {
           seed: true,
         });
       // Full category pagination also observes offers above budget. No keyword-dependent selection.
-      tasks.push({
-        kind: 'classifieds',
-        url: 'https://www.kleinanzeigen.de/s-grundstuecke-garten/anzeige:angebote/c207+grundstuecke_garten.art_s:kaufen',
-        profile: p,
-        priority: 35,
-        seed: true,
-      });
+      for (const path of filters.state === 'all' ? ['/s-grundstuecke-garten/c207'] : regionPaths)
+        tasks.push({
+          kind: 'classifieds',
+          url:
+            'https://www.kleinanzeigen.de' +
+            path.replace(/\/(c207[^/]*)$/, '/anzeige:angebote/$1') +
+            '+grundstuecke_garten.art_s:kaufen',
+          profile: p,
+          priority: 35,
+          seed: true,
+        });
     }
     if (o.include_catalog && (!o.source_ids.length || o.source_ids.includes('kip')))
       for (const region of [
@@ -152,7 +156,13 @@ export async function createSearchJob(input, ctx) {
           seed: true,
         });
     if (o.include_discovery)
-      for (const seed of DISCOVERY_SEEDS)
+      for (const seed of DISCOVERY_SEEDS.filter(
+        (seed) =>
+          !seed.state ||
+          seed.state === 'all' ||
+          filters.state === 'all' ||
+          seed.state === filters.state,
+      ))
         tasks.push({
           kind: 'page',
           url: seed.url,
@@ -296,7 +306,7 @@ export async function getSearchJob(input, ctx) {
   result.queued_by_role = (
     await db
       .prepare(
-        "SELECT CASE WHEN kind='record_batch' THEN 'storage' WHEN host='www.kip.net' AND url NOT GLOB '*_G[0-9]*' AND url NOT LIKE '%/bauen/grundstuecke%' THEN 'directory' ELSE COALESCE(json_extract(payload,'$.task_role'),json_extract(payload,'$.stage'),kind) END AS role,count(*) AS tasks FROM search_tasks WHERE job_id=? AND owner_id=? AND status='queued' GROUP BY role",
+        "SELECT CASE WHEN kind='record_batch' THEN 'storage' WHEN kind IN ('gov_catalogue','wfs_capabilities') THEN 'catalogue' WHEN kind IN ('geojson','gml_offer') THEN 'feed' WHEN kind='pdf' THEN 'document' WHEN kind IN ('discovery','agent_discovery') THEN 'discovery' WHEN kind='sitemap' THEN 'directory' WHEN json_extract(payload,'$.task_role') IS NOT NULL THEN json_extract(payload,'$.task_role') WHEN host='www.kip.net' AND url NOT GLOB '*_G[0-9]*' AND url NOT LIKE '%/bauen/grundstuecke%' THEN 'directory' WHEN kind='zvg_detail' OR json_extract(payload,'$.stage')='detail' OR json_extract(payload,'$.parent_listing') IS NOT NULL THEN 'detail' ELSE 'index' END AS role,count(*) AS tasks FROM search_tasks WHERE job_id=? AND owner_id=? AND status='queued' GROUP BY role",
       )
       .bind(r.id, ctx.userId)
       .all()
@@ -321,7 +331,6 @@ export async function controlSearchJob(input, ctx) {
   const o = validate(JOB_CONTROL_SCHEMA, input),
     job = await jobRow(o.job_id, ctx),
     db = evidenceDB(ctx);
-  const config = { ...job.config };
   if (o.action === 'background_on' || o.action === 'background_off') {
     // Only the flag changes: the job's status and any running step stay untouched.
     await db
@@ -333,10 +342,14 @@ export async function controlSearchJob(input, ctx) {
     return getSearchJob({ job_id: job.id }, ctx);
   }
   if (o.action === 'increase_limits') {
+    const sets = [],
+      setArgs = [];
     for (const k of ['max_requests', 'max_pages_per_host', 'max_depth'])
       if (o[k] !== undefined) {
-        if (o[k] < config[k]) throw new Error('Mit increase_limits nur größere Grenzen setzen.');
-        config[k] = o[k];
+        if (o[k] < job.config[k])
+          throw new Error('Mit increase_limits nur größere Grenzen setzen.');
+        sets.push("'$." + k + "',?");
+        setArgs.push(o[k]);
       }
     await db
       .prepare(
@@ -344,18 +357,23 @@ export async function controlSearchJob(input, ctx) {
       )
       .bind('queued', job.id, ctx.userId, 'held')
       .run();
+    await db
+      .prepare(
+        sets.length
+          ? 'UPDATE search_jobs SET config=json_set(config,' +
+              sets.join(',') +
+              '),status=?,revision=revision+1,updated_at=? WHERE id=? AND owner_id=?'
+          : 'UPDATE search_jobs SET status=?,revision=revision+1,updated_at=? WHERE id=? AND owner_id=?',
+      )
+      .bind(...setArgs, 'ready', now(), job.id, ctx.userId)
+      .run();
+    return getSearchJob({ job_id: job.id }, ctx);
   }
   await db
     .prepare(
-      'UPDATE search_jobs SET config=?,status=?,revision=revision+1,updated_at=? WHERE id=? AND owner_id=?',
+      'UPDATE search_jobs SET status=?,revision=revision+1,updated_at=? WHERE id=? AND owner_id=?',
     )
-    .bind(
-      JSON.stringify(config),
-      o.action === 'pause' ? 'paused' : 'ready',
-      now(),
-      job.id,
-      ctx.userId,
-    )
+    .bind(o.action === 'pause' ? 'paused' : 'ready', now(), job.id, ctx.userId)
     .run();
   return getSearchJob({ job_id: job.id }, ctx);
 }

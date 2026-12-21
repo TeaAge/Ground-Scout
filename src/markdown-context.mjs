@@ -12,6 +12,17 @@ const line = (v) =>
     .replace(/([\\`*_[\]#|])/g, '\\$1')
     .replace(/\s+/g, ' ')
     .trim();
+const urlLine = (v) =>
+  String(v ?? 'offen')
+    .replace(
+      // Control characters are matched on purpose so they cannot break Markdown lines.
+      // eslint-disable-next-line no-control-regex
+      /[\u0000-\u001F\u007F]/g,
+      '',
+    )
+    .replace(/[<>]/g, (c) => (c === '<' ? '%3C' : '%3E'))
+    .replace(/\s+/g, '')
+    .trim();
 const number = (v, unit = '') =>
   v == null
     ? 'offen'
@@ -60,7 +71,7 @@ export function listingMarkdown(p) {
       ' · Budgetmodell: ' +
       line(s.budget_model),
     'Quelle: ' +
-      line(s.source_url || src?.listing_url) +
+      urlLine(s.source_url || src?.listing_url) +
       (src?.fetched_at ? ' · gelesen ' + line(src.fetched_at) : ''),
   ];
   if (s.intermediation?.broker_indicated)
@@ -108,6 +119,12 @@ export function listingMarkdown(p) {
         ' · ungeprüft.',
     );
   if (brief) {
+    const blockers = [];
+    if (quality?.excluded_from_sale_views) blockers.push(quality.reason);
+    if (s.asking_price_eur == null) blockers.push('Kaufpreis offen (' + s.price_kind + ')');
+    if (s.area_m2 == null) blockers.push('Fläche offen');
+    if (p.summary?.issues?.length) blockers.push(...p.summary.issues.slice(0, 2));
+    if (blockers.length) parts.push('Top-Blocker: ' + blockers.slice(0, 3).map(line).join('; '));
     if (p.summary?.issues?.length) parts.push('Risiken: ' + p.summary.issues.map(line).join('; '));
     return parts.join('\n') + '\n';
   }
@@ -170,7 +187,7 @@ export function listingMarkdown(p) {
       'Gezielt ladbare Unterlagen:\n' +
         p.linked_documents
           .filter((d) => d.purpose !== 'general_information')
-          .map((d) => '- ' + line(d.title || 'Dokument') + ': ' + line(d.url) + ' (ungelesen)')
+          .map((d) => '- ' + line(d.title || 'Dokument') + ': ' + urlLine(d.url) + ' (ungelesen)')
           .join('\n'),
     );
   return parts.join('\n') + '\n';

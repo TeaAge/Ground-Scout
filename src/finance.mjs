@@ -9,19 +9,24 @@ const num = (defaultValue = 0, max = 100000000) => ({
 });
 const pct = (d = 0) => num(d, 100);
 const schema = (properties) => ({ type: 'object', properties, additionalProperties: false });
+function validationError(message) {
+  const e = new Error(message);
+  e.code = 'VALIDATION_ERROR';
+  return e;
+}
 export function validate(schema, input = {}) {
   if (!input || typeof input !== 'object' || Array.isArray(input))
-    throw new Error('Parameter müssen ein Objekt sein.');
+    throw validationError('Parameter müssen ein Objekt sein.');
   for (const k of Object.keys(input))
-    if (!Object.hasOwn(schema.properties, k)) throw new Error('Unbekannter Parameter: ' + k);
+    if (!Object.hasOwn(schema.properties, k)) throw validationError('Unbekannter Parameter: ' + k);
   const out = {};
   for (const [k, s] of Object.entries(schema.properties)) {
     const v = Object.hasOwn(input, k) ? input[k] : s.default;
     if (v === undefined) {
-      if (schema.required?.includes(k)) throw new Error('Pflichtfeld fehlt: ' + k);
+      if (schema.required?.includes(k)) throw validationError('Pflichtfeld fehlt: ' + k);
       continue;
     }
-    if (s.enum && !s.enum.includes(v)) throw new Error('Ungültige Auswahl: ' + k);
+    if (s.enum && !s.enum.includes(v)) throw validationError('Ungültige Auswahl: ' + k);
     if (s.type === 'number' || s.type === 'integer')
       if (
         typeof v !== 'number' ||
@@ -30,23 +35,24 @@ export function validate(schema, input = {}) {
         v > (s.maximum ?? Infinity) ||
         (s.type === 'integer' && !Number.isInteger(v))
       )
-        throw new Error('Ungültige Zahl: ' + k);
+        throw validationError('Ungültige Zahl: ' + k);
     if (
       s.type === 'string' &&
       (typeof v !== 'string' ||
+        v.length < (s.minLength ?? 0) ||
         v.length > (s.maxLength ?? 5000) ||
         (s.pattern && !new RegExp(s.pattern).test(v)))
     )
-      throw new Error('Ungültiger Text: ' + k);
+      throw validationError('Ungültiger Text: ' + k);
     if (s.type === 'boolean' && typeof v !== 'boolean')
-      throw new Error('Ungültiger Wahrheitswert: ' + k);
+      throw validationError('Ungültiger Wahrheitswert: ' + k);
     if (
       s.type === 'array' &&
       (!Array.isArray(v) || v.length > (s.maxItems ?? 100) || v.length < (s.minItems ?? 0))
     )
-      throw new Error('Ungültige Liste: ' + k);
+      throw validationError('Ungültige Liste: ' + k);
     if (s.type === 'object' && (!v || typeof v !== 'object' || Array.isArray(v)))
-      throw new Error('Ungültiges Objekt: ' + k);
+      throw validationError('Ungültiges Objekt: ' + k);
     out[k] = v;
   }
   return out;

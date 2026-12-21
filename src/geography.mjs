@@ -9,18 +9,20 @@ export const GEO_SOURCE = {
     'Ungefähre Mittelpunkte eindeutig einem Bundesland zugeordneter Siedlungs-PLZ; keine Grundstückskoordinaten.',
 };
 export function postalLocation(location) {
-  const code = String(location ?? '').match(/\b\d{5}\b/)?.[0],
-    row = postal[code];
-  return row
-    ? {
+  for (const m of String(location ?? '').matchAll(/\b(\d{5})\b/g)) {
+    const code = m[1],
+      row = postal[code];
+    if (row)
+      return {
         postal_code: code,
         state: row[0],
         latitude: row[1],
         longitude: row[2],
         basis: 'geonames_postal_centroid',
         approximate: true,
-      }
-    : null;
+      };
+  }
+  return null;
 }
 export function postalCenter(code) {
   return postalLocation(code);

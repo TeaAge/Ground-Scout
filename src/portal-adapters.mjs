@@ -3,7 +3,7 @@ import { clean, germanDate } from './core.mjs';
 import { landCandidate, landArea, parsePublicPage } from './crawler.mjs';
 import { publicURL } from './network.mjs';
 import { mediation } from './intermediation.mjs';
-import { monetaryObservations } from './prices.mjs';
+import { monetaryObservations, priceEvidence } from './prices.mjs';
 const amount = (s) => {
   const m = String(s || '').match(/\d[\d. ]*(?:,\d{1,2})?\s*(?:EUR|€)/i);
   return m
@@ -16,6 +16,20 @@ const amount = (s) => {
     : null;
 };
 const target = (a, url) => publicURL(new URL(a.getAttribute('href'), url).href).href;
+const safeTarget = (a, url) => {
+  try {
+    return target(a, url);
+  } catch {
+    return null;
+  }
+};
+const safeDecodeURI = (s) => {
+  try {
+    return decodeURI(s);
+  } catch {
+    return s;
+  }
+};
 const profileDefault = (p, name) => p || { id: name, name, category: 'marketplace' };
 const list = (candidates, next, parser, extra = {}) => ({
   candidates,
@@ -25,8 +39,33 @@ const list = (candidates, next, parser, extra = {}) => ({
   parser,
   ...extra,
 });
+function kipPriceFields(rawField, fallbackText, area) {
+  const labelled = rawField ? 'Kaufpreis: ' + rawField : fallbackText || '';
+  const pe = priceEvidence(labelled, area);
+  const display =
+    pe.price_per_m2 ??
+    pe.price_per_ha_eur ??
+    pe.price_per_ar_eur ??
+    pe.price_eur ??
+    pe.minimum_offer_eur ??
+    pe.reference_value_eur ??
+    null;
+  return {
+    price_eur: pe.price_eur,
+    price_kind: pe.price_kind,
+    price_excerpt: pe.price_excerpt,
+    price_observations: pe.price_observations,
+    ...(pe.minimum_offer_eur != null ? { minimum_offer_eur: pe.minimum_offer_eur } : {}),
+    ...(pe.reference_value_eur != null ? { reference_value_eur: pe.reference_value_eur } : {}),
+    ...(pe.price_per_m2 != null ? { price_per_m2: pe.price_per_m2 } : {}),
+    ...(pe.price_per_ha_eur != null ? { price_per_ha_eur: pe.price_per_ha_eur } : {}),
+    ...(pe.price_per_ar_eur != null ? { price_per_ar_eur: pe.price_per_ar_eur } : {}),
+    display_price_eur_claim: display,
+  };
+}
 export function portalPage(html, url, profile, now) {
   const u = new URL(url),
+    decodedPath = safeDecodeURI(u.pathname),
     { document } = parseHTML(html);
   if (/(?:^|\.)mapio\.net$/.test(u.hostname) && /\/gegend(?:-new)?\//i.test(u.pathname)) {
     const p = profileDefault(profile, 'Mapio'),
@@ -35,14 +74,14 @@ export function portalPage(html, url, profile, now) {
     for (const a of document.querySelectorAll('a[href*="/expose/"]')) {
       const heading = a.querySelector('p[title],h2,h3');
       if (!heading) continue;
+      const href = safeTarget(a, url);
+      if (!href || seen.has(href)) continue;
+      seen.add(href);
       const title = clean(heading.textContent),
         info = heading.parentElement,
         priceText = clean(heading.nextElementSibling?.textContent),
         parts = [...info.children].map((n) => clean(n.textContent)),
-        text = parts.join(' '),
-        href = target(a, url);
-      if (seen.has(href)) continue;
-      seen.add(href);
+        text = parts.join(' ');
       const claims = monetaryObservations(priceText),
         primary = claims.find((o) => o.unit === 'object' && !o.period),
         area = landArea(parts[2] || priceText),
@@ -124,7 +163,7 @@ export function portalPage(html, url, profile, now) {
     return list([r], [], 'lgsa_object_detail', { title, text, documents: parsed.documents });
   }
 
-  if (u.hostname === 'www.kip.net' && /_G\d+/.test(decodeURI(u.pathname))) {
+  if (u.hostname === 'www.kip.net' && /_G\d+/.test(decodedPath)) {
     const p = profileDefault(profile, 'KIP'),
       h = document.querySelector('h1'),
       boxes = [...document.querySelectorAll('.exposeInfoBox')].filter(
@@ -143,32 +182,35 @@ export function portalPage(html, url, profile, now) {
       }
     const first = boxes[0],
       title = clean(h.textContent),
-      text = clean(title + ' ' + boxes.map((b) => b.textContent).join(' ')),
-      price = amount(fields.Kaufpreis || first.textContent),
-      area = landArea(first.textContent),
+      baseText = clean(title + ' ' + boxes.map((b) => b.textContent).join(' ')),
+      text =
+        fields.Käuferprovision && !/Käuferprovision\s*:/i.test(baseText)
+          ? clean(baseText + ' Käuferprovision: ' + fields.Käuferprovision)
+          : baseText,
+      area = landArea(fields['Fläche (ca.)'] || fields.Größe || first.textContent),
+      priceData = kipPriceFields(fields.Kaufpreis, first.textContent, area),
       location = clean(first.querySelector('h2,h3')?.textContent);
     const r = landCandidate(text + ' Grundstück Kaufangebot', title, url, p, now, 0, {
       source_text: text,
       area_m2: area,
-      price_eur: price,
+      price_eur: priceData.price_eur,
+      price_kind: priceData.price_kind,
+      price_excerpt: priceData.price_excerpt,
+      price_observations: priceData.price_observations,
       location,
       extractor: 'kip_object_fields',
     });
     if (!r) return null;
-    r.price_eur = price;
-    r.price_kind = price ? 'asking_price' : 'unknown';
-    r.listing_identity = 'object_url';
-    r.extraction_stage = 'detail';
-    r.source_text_complete = false;
-    r.documents = parsePublicPage(html, url, p, now).documents;
-    const commission = Number(
-      (fields.Käuferprovision || '').match(/\d+(?:[.,]\d+)?/)?.[0]?.replace(',', '.'),
-    );
-    if (commission)
-      r.intermediation = {
-        ...mediation('Käuferprovision: ' + commission + ' %', url),
-        commission_percent_claim: commission,
-      };
+    Object.assign(r, priceData, {
+      listing_identity: 'object_url',
+      extraction_stage: 'detail',
+      source_text_complete: false,
+      documents: parsePublicPage(html, url, p, now).documents,
+      intermediation: mediation(
+        fields.Käuferprovision ? text + ' Käuferprovision: ' + fields.Käuferprovision : text,
+        url,
+      ),
+    });
     if (
       /oder|wahlweise/i.test(title) &&
       [...title.matchAll(/\d[\d.,]*\s*(?:m²|qm|€)/g)].length > 2
@@ -182,7 +224,7 @@ export function portalPage(html, url, profile, now) {
   if (
     u.hostname === 'www.kip.net' &&
     !/\/bauen\/grundstuecke(?:\/\d+)?\/?$/.test(u.pathname) &&
-    !/_G\d+/.test(u.pathname)
+    !/_G\d+/.test(decodedPath)
   ) {
     const links = [],
       prefix = u.pathname.replace(/\/$/, '');
@@ -224,6 +266,8 @@ export function portalPage(html, url, profile, now) {
     for (const b of document.querySelectorAll('.list-element')) {
       const a = b.querySelector('h3 a[href*="_G"]');
       if (!a) continue;
+      const href = safeTarget(a, url);
+      if (!href) continue;
       const title = clean(a.textContent),
         fields = {};
       for (const dl of b.querySelectorAll('dl'))
@@ -231,23 +275,23 @@ export function portalPage(html, url, profile, now) {
           dl.querySelector('dt')?.textContent,
         );
       const text = clean(b.textContent),
-        price = amount(fields.Kaufpreis),
         area = landArea(fields.Größe || ''),
-        location = clean(b.querySelector('h4')?.textContent),
-        href = target(a, url);
+        priceData = kipPriceFields(fields.Kaufpreis, '', area),
+        location = clean(b.querySelector('h4')?.textContent);
       const r = landCandidate('Grundstück Kaufangebot ' + text, title, href, p, now, 0, {
         area_m2: area,
         location,
-        price_eur: price,
+        price_eur: priceData.price_eur,
+        price_kind: priceData.price_kind,
+        price_excerpt: priceData.price_excerpt,
+        price_observations: priceData.price_observations,
         source_text: text,
         extractor: 'kip_object_card',
       });
       if (!r) continue;
-      Object.assign(r, {
+      Object.assign(r, priceData, {
         id: 'kip:' + href.match(/_G(\d+)/)?.[1],
         listing_identity: 'object_url',
-        price_eur: price,
-        price_kind: price ? 'asking_price' : 'unknown',
         area_m2: area,
         extraction_stage: 'index',
         provenance: { url, fetched_at: now, extractor: 'kip_object_card' },
@@ -291,6 +335,8 @@ export function portalPage(html, url, profile, now) {
     for (const b of document.querySelectorAll('li.object-list-item[id^="object-"]')) {
       const a = b.querySelector('h2 a[href]');
       if (!a) continue;
+      const href = safeTarget(a, url);
+      if (!href) continue;
       const title = clean(a.textContent),
         text = clean(b.textContent);
       if (!/grundstück|acker|grünland|wald|weinberg|freifläche|wiese/i.test(title)) continue;
@@ -298,7 +344,6 @@ export function portalPage(html, url, profile, now) {
         /Startpreis/.test(n.parentElement?.parentElement?.textContent || ''),
       );
       const minimum = amount(node?.textContent),
-        href = target(a, url),
         location = clean(
           [
             b.querySelector('.postal-code')?.textContent,
@@ -347,9 +392,10 @@ export function portalPage(html, url, profile, now) {
       const a = b.querySelector('a[href*="/detailseite/"]'),
         h = b.querySelector('h3');
       if (!a || !h) continue;
+      const href = safeTarget(a, url);
+      if (!href) continue;
       const title = clean(h.textContent),
         text = clean(b.textContent),
-        href = target(a, url),
         r = landCandidate(
           (/Kleingartenanlage/i.test(title) ? 'Grundstück ' : '') + text + ' Kaufangebot',
           title,
@@ -398,16 +444,26 @@ export function portalPage(html, url, profile, now) {
         extractor: 'diia_object_detail',
       });
     if (!r) return null;
+    const minimum = amount(
+      text.match(/\d[\d., ]*\s*(?:EUR|€)\s*Startpreis/i)?.[0] ||
+        text.match(/Startpreis\s*[:-]?\s*\d[\d., ]*\s*(?:EUR|€)/i)?.[0],
+    );
     r.source = 'sale';
     r.auction_type = 'voluntary';
     r.price_eur = null;
     r.valuation_eur = null;
-    r.price_kind = 'minimum_offer';
-    r.minimum_offer_eur = amount(text.match(/\d[\d., ]*\s*(?:EUR|€)\s*Startpreis/i)?.[0]);
+    r.minimum_offer_eur = minimum;
+    r.price_kind = minimum ? 'minimum_offer' : 'unknown';
     r.listing_identity = 'object_url';
     r.extraction_stage = 'detail';
     r.intermediation = mediation(text + ' Immobilienmakler', url);
     r.documents = parsePublicPage(html, url, p, now).documents;
+    r.issues = [
+      ...new Set([
+        ...(r.issues || []),
+        'Freiwillige Auktion: Startpreis ist kein erreichbarer Kaufpreis; Aufgeld und Bedingungen offen',
+      ]),
+    ];
     return list([r], [], 'diia_object_detail');
   }
   return null;

@@ -151,15 +151,18 @@ export async function prepareListing(
   }));
   const priceRefs = observations.flatMap((o) => o.evidence_refs),
     areaMatch = [
-      ...sourceText.matchAll(/\d[\d. ]*(?:,\d{1,6})?\s*(?:m²|m2|qm|ha)(?![\p{L}\p{N}])/giu),
+      ...sourceText.matchAll(
+        /\d[\d. ]*(?:,\d{1,6})?\s*(?:m²|m2|qm|Quadratmeter|ha|Hektar|Ar(?:e|i)?)(?![\p{L}\p{N}])/giu,
+      ),
     ].find((m) => {
+      const mult = /(?:ha|Hektar)$/i.test(m[0]) ? 10000 : /Ar(?:e|i)?$/i.test(m[0]) ? 100 : 1;
       const n =
         Number(
           m[0]
-            .replace(/\s*(m²|m2|qm|ha)$/i, '')
+            .replace(/\s*(?:m²|m2|qm|Quadratmeter|ha|Hektar|Ar(?:e|i)?)$/i, '')
             .replace(/\s|\./g, '')
             .replace(',', '.'),
-        ) * (/ha$/i.test(m[0]) ? 10000 : 1);
+        ) * mult;
       return num(r.area_m2) !== null && Math.abs(n - r.area_m2) < 0.01;
     });
   const defaults = {
@@ -204,7 +207,7 @@ export async function prepareListing(
         r.periodic_payment_claims.map((o) => o.amount + ' EUR/' + o.period).join(', ') +
         '; kein Gesamtkaufpreis.',
     );
-  if (r.price_hints?.length)
+  if (asking === null && r.price_hints?.length)
     warnings.push(
       'Betrag ohne Preisbeschriftung: ' +
         [...new Set(r.price_hints.map((h) => h.amount + ' EUR'))].join(', ') +
@@ -308,7 +311,7 @@ export async function prepareListing(
     asking_price: field(
       asking,
       'EUR',
-      /per_m2|per_ha/.test(kind) || !prices.price_observations.length
+      /per_m2|per_ha|per_ar/.test(kind) || !prices.price_observations.length
         ? 'parser_derived'
         : 'source_claim',
       priceRefs,

@@ -54,14 +54,11 @@ export async function repairSearch(input, ctx) {
   if (!claim.meta.changes) throw new Error('Ein Such-/Normalisierungsschritt läuft bereits.');
   try {
     if (o.upgrade_document_policy) {
-      const row = await db
-          .prepare('SELECT config FROM search_jobs WHERE id=? AND owner_id=?')
-          .bind(o.job_id, ctx.userId)
-          .first(),
-        config = { ...JSON.parse(row.config), read_pdfs: false };
       await db
-        .prepare('UPDATE search_jobs SET config=? WHERE id=? AND owner_id=?')
-        .bind(JSON.stringify(config), o.job_id, ctx.userId)
+        .prepare(
+          "UPDATE search_jobs SET config=json_set(config,'$.read_pdfs',json('false')) WHERE id=? AND owner_id=?",
+        )
+        .bind(o.job_id, ctx.userId)
         .run();
       await db
         .prepare(
@@ -128,14 +125,11 @@ export async function repairSearch(input, ctx) {
         .bind(o.job_id, ctx.userId, cursor, ceiling)
         .first();
     if (!more.n) {
-      const r = await db
-        .prepare('SELECT config FROM search_jobs WHERE id=? AND owner_id=?')
-        .bind(o.job_id, ctx.userId)
-        .first();
-      const config = { ...JSON.parse(r.config), normalization_version: NORMALIZATION_VERSION };
       await db
-        .prepare('UPDATE search_jobs SET config=? WHERE id=? AND owner_id=?')
-        .bind(JSON.stringify(config), o.job_id, ctx.userId)
+        .prepare(
+          "UPDATE search_jobs SET config=json_set(config,'$.normalization_version',?) WHERE id=? AND owner_id=?",
+        )
+        .bind(NORMALIZATION_VERSION, o.job_id, ctx.userId)
         .run();
     }
     return {
@@ -322,6 +316,7 @@ export const DOCUMENT_REQUEST_SCHEMA = object(
 );
 export async function requestDocument(input, ctx) {
   const o = validate(DOCUMENT_REQUEST_SCHEMA, input);
+  const url = canonicalURL(o.url);
   const db = await own(o.job_id, ctx);
   if (
     o.listing_key &&
@@ -338,7 +333,7 @@ export async function requestDocument(input, ctx) {
     [
       {
         kind: 'pdf',
-        url: canonicalURL(o.url),
+        url,
         page_start: o.page_start,
         parent_key: o.listing_key || null,
         profile: { id: 'requested_document', name: 'Gezielt angeforderte Quelle' },
@@ -350,14 +345,20 @@ export async function requestDocument(input, ctx) {
   );
   await db
     .prepare(
-      "UPDATE search_tasks SET status='queued',priority=5 WHERE job_id=? AND owner_id=? AND kind='pdf' AND url=? AND COALESCE(json_extract(payload,'$.page_start'),1)=? AND status='deferred'",
+      "UPDATE search_tasks SET status='queued',priority=5,report=NULL,payload=json_set(payload,'$.explicit_document_request',json('true'),'$.parent_key',COALESCE(?,json_extract(payload,'$.parent_key'))),updated_at=? WHERE job_id=? AND owner_id=? AND kind='pdf' AND url=? AND COALESCE(json_extract(payload,'$.page_start'),1)=? AND status='deferred'",
     )
-    .bind(o.job_id, ctx.userId, canonicalURL(o.url), o.page_start)
+    .bind(o.listing_key || null, new Date().toISOString(), o.job_id, ctx.userId, url, o.page_start)
+    .run();
+  await db
+    .prepare(
+      "UPDATE search_jobs SET status='ready',updated_at=? WHERE id=? AND owner_id=? AND lease_token IS NULL AND status!='paused'",
+    )
+    .bind(new Date().toISOString(), o.job_id, ctx.userId)
     .run();
   return {
     job_id: o.job_id,
     ...result,
-    document: documentPurpose(o),
+    document: documentPurpose({ ...o, url }),
     next_action: 'continue',
     format_after_read: 'markdown',
     verified: false,

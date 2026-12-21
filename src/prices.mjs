@@ -14,12 +14,12 @@ const AMOUNT_LEAD =
   '\\s*(?:\\([^)]*\\))?\\s*[:=]?\\s*(?:(?:in\\s+Höhe\\s+)?von\\s*)?(?:(?:ca\\.?|rund|etwa)\\s*)?$';
 // A period stated before the amount, e.g. "Erbbauzins jährlich 1.200 €" or "jährlicher Erbbauzins: 1.200 €".
 const YEAR_PREFIX = new RegExp(
-  '(?:(?<![\\p{L}])jährlich(?:e[rns]?)?(?:\\s+(?:Erbbauzins|Erbpacht(?:zins)?|Pacht(?:zins)?|Zahlung))?|(?:pro|je|im)\\s+Jahr|p\\.\\s*a\\.|Jahres(?:pacht|miete|zins)|Erbbauzins|Erbpachtzins)' +
+  '(?:(?<![\\p{L}])(?:jährlich(?:e[rns]?)?|jährl\\.?)(?:\\s+(?:Erbbauzins|Erbpacht(?:zins)?|Pacht(?:zins)?|Zahlung))?|(?:pro|je|im)\\s+Jahr|p\\.\\s*a\\.|Jahres(?:pacht|miete|zins)|Erbbauzins|Erbpachtzins)' +
     AMOUNT_LEAD,
   'iu',
 );
 const MONTH_PREFIX = new RegExp(
-  '(?:(?<![\\p{L}])monatlich(?:e[rns]?)?(?:\\s+(?:Miete|Pacht|Zahlung|Rate))?|(?:pro|je|im)\\s+Monat|Monats(?:miete|pacht|rate))' +
+  '(?:(?<![\\p{L}])(?:monatlich(?:e[rns]?)?|mtl\\.?)(?:\\s+(?:Miete|Pacht|Zahlung|Rate))?|(?:pro|je|im)\\s+Monat|Monats(?:miete|pacht|rate))' +
     AMOUNT_LEAD,
   'iu',
 );
@@ -36,20 +36,35 @@ export function germanAmount(value) {
   return Number.isFinite(n) && n > 0 ? n : null;
 }
 export function areaEvidence(text, structuredArea = null) {
+  const toM2 = (numStr, unitStr) => {
+    const val = germanAmount(numStr);
+    return val === null ? null : Math.round(val * areaUnitDivisor(unitOf(unitStr)) * 100) / 100;
+  };
   const minimum = new RegExp(
     '(?:\\bab|mindestens|Mindest(?:fläche|größe)\\s*:?)\\s*(?:(?:ca\\.?|circa|etwa|ungefähr)\\s*)?(' +
       NUMBER +
-      ')\\s*' +
-      AREA_UNIT,
+      ')\\s*(' +
+      PRICED_AREA_UNIT +
+      ')',
     'iu',
   ).exec(text);
-  const min = minimum ? germanAmount(minimum[1]) : null;
+  const min = minimum ? toM2(minimum[1], minimum[2]) : null;
   const range = new RegExp(
-    '(' + NUMBER + ')\\s*(?:' + AREA_UNIT + '\\s*)?(?:bis|–|-)\\s*(' + NUMBER + ')\\s*' + AREA_UNIT,
+    '(' +
+      NUMBER +
+      ')\\s*(?:(' +
+      PRICED_AREA_UNIT +
+      ')\\s*)?(?:bis|–|-)\\s*(' +
+      NUMBER +
+      ')\\s*(' +
+      PRICED_AREA_UNIT +
+      ')',
     'iu',
   ).exec(text);
-  const low = range ? Math.min(germanAmount(range[1]), germanAmount(range[2])) : null,
-    high = range ? Math.max(germanAmount(range[1]), germanAmount(range[2])) : null;
+  const lowRaw = range ? toM2(range[1], range[2] || range[4]) : null,
+    highRaw = range ? toM2(range[3], range[4]) : null,
+    low = lowRaw != null && highRaw != null ? Math.min(lowRaw, highRaw) : null,
+    high = lowRaw != null && highRaw != null ? Math.max(lowRaw, highRaw) : null;
   const observations = minimum
     ? [{ kind: 'minimum', area_m2: min, quote: minimum[0], start: minimum.index }]
     : [];
@@ -91,12 +106,13 @@ export function monetaryObservations(text) {
       const suffix = String(text).slice(m.index + m[0].length, m.index + m[0].length + 55),
         prefix = String(text).slice(Math.max(0, m.index - 45), m.index),
         period =
-          /^\s*(?:p\.?\s*a(?:\.|\b)|(?:\/\s*|pro\s+|je\s+|im\s+)Jahr\b|\/\s*a\b|jährlich\b)/i.test(
+          /^\s*(?:p\.?\s*a(?:\.|\b)|(?:\/\s*|pro\s+|je\s+|im\s+)Jahr\b|\/\s*a\b|jährlich\b|jährl\.(?!\p{L})|jährl\b)/iu.test(
             suffix,
           ) || YEAR_PREFIX.test(prefix)
             ? 'year'
-            : /^\s*(?:\/\s*Monat|pro\s+Monat|je\s+Monat|monatlich)\b/i.test(suffix) ||
-                MONTH_PREFIX.test(prefix)
+            : /^\s*(?:\/\s*Monat\b|\/\s*Mon\.?(?!\p{L})|pro\s+Monat\b|je\s+Monat\b|monatlich\b|mtl\.?(?!\p{L}))/iu.test(
+                  suffix,
+                ) || MONTH_PREFIX.test(prefix)
               ? 'month'
               : null;
       const before = new RegExp(
@@ -190,9 +206,9 @@ export function priceAreaSelection(text, areaM2) {
 }
 // Words that make an amount something other than the price of the plot.
 const OTHER_AMOUNT_BEFORE =
-  /(?:Provision|Courtage|Makler\p{L}*|Erschließung\p{L}*|Nebenkosten|Notar\p{L}*|Grunderwerb\p{L}*|Grundsteuer|Gebühr\p{L}*|Kaution|Aufgeld|Sicherheit\p{L}*|Miete|Pacht\p{L}*|Erbbauzins|Hausgeld|Kosten|Abschlag|Anzahlung|Raten?(?![\p{L}])|Zuschuss|Förder\p{L}*|Verkehrswert|Gutachten\p{L}*|Wert(?![\p{L}])|Gebot\p{L}*|Mindest\p{L}*|Startpreis|Rabatt|Ersparnis|Rendite|Gewinn|Ertrag|Einnahme\p{L}*|Vergütung|Strafe|Bußgeld|Abstand\p{L}*|zuzüglich|inklusive|Budget\p{L}*|(?<![\p{L}])(?:zzgl|inkl|plus|bis\s+zu|max(?:imal)?|unter|ab)(?![\p{L}])|(?<![\p{L}])kein(?:e[rns]?)?\s+(?:Kauf|Fest)?preis)(?:[^.,;!?\n]|(?<=(?:ca|zzgl|inkl|max|bzw|evtl|rd))\.){0,30}$/iu;
+  /(?:(?<!ohne\s)(?:Provision(?!sfrei)|Courtage(?!frei)|Makler(?!frei)\p{L}*)|Erschließung\p{L}*|Nebenkosten|Notar\p{L}*|Grunderwerb\p{L}*|Grundsteuer|Gebühr\p{L}*|Kaution|Aufgeld|Sicherheit\p{L}*|Miete|Pacht\p{L}*|Erbbauzins|Hausgeld|Kosten|Abschlag|Anzahlung|Raten?(?![\p{L}])|Zuschuss|Förder\p{L}*|Verkehrswert|Gutachten\p{L}*|Wert(?![\p{L}])|Gebot\p{L}*|Mindest\p{L}*|Startpreis|Rabatt|Ersparnis|Rendite|Gewinn|Ertrag|Einnahme\p{L}*|Vergütung|Strafe|Bußgeld|Abstand\p{L}*|zuzüglich|inklusive|Budget\p{L}*|(?<![\p{L}])(?:zzgl|inkl|plus|bis\s+zu|max(?:imal)?|unter|ab)(?![\p{L}])|(?<![\p{L}])kein(?:e[rns]?)?\s+(?:Kauf|Fest)?preis)(?:[^.,;!?\n]|(?<=(?:ca|zzgl|inkl|max|bzw|evtl|rd))\.){0,30}$/iu;
 const OTHER_AMOUNT_AFTER =
-  /^\s*(?:\)?\s*)(?:Provision|Courtage|Makler\p{L}*|Kaution|Miete|Pacht|Erschließung\p{L}*|Nebenkosten|Gebühr\p{L}*|Aufgeld|Sicherheit\p{L}*|Abschlag|Anzahlung|Zuschuss|Förder\p{L}*|Rabatt|Ersparnis|Rendite|Gewinn|Umsatz|Ertrag|Einnahme\p{L}*|Grundsteuer|Wert\b|Verkehrswert|zzgl\.?\s+(?:Mw|USt))/iu;
+  /^\s*(?:\)?\s*)(?:Provision|Courtage|Makler\p{L}*|Kaution|Miete|Pacht|Erschließung\p{L}*|Nebenkosten|Gebühr\p{L}*|Aufgeld|Sicherheit\p{L}*|Abschlag|Anzahlung|Zuschuss|Förder\p{L}*|Rabatt|Ersparnis|Rendite|Gewinn|Umsatz|Ertrag|Einnahme\p{L}*|Grundsteuer|Wert\b|Verkehrswert)/iu;
 const HINT_LIMIT = 5;
 // Up to 40 characters of context before the amount, starting at a word boundary.
 const hintQuote = (text, o) => {
@@ -285,16 +301,19 @@ export function priceEvidence(text, areaM2) {
       '[^.!?]{0,180}\\bsind\\s+(?:grundsätzlich\\s+)?nicht\\s+zuschlagsfähig',
     'giu',
   );
-  for (const m of text.matchAll(floor))
-    observations.push({
-      kind: 'minimum_offer',
-      amount: germanAmount(m[1]),
-      currency: 'EUR',
-      unit: 'object',
-      quote: m[0],
-      start: m.index,
-      end: m.index + m[0].length,
-    });
+  for (const m of text.matchAll(floor)) {
+    const amount = germanAmount(m[1]);
+    if (amount !== null)
+      observations.push({
+        kind: 'minimum_offer',
+        amount,
+        currency: 'EUR',
+        unit: 'object',
+        quote: m[0],
+        start: m.index,
+        end: m.index + m[0].length,
+      });
+  }
   const base = {
     price_eur: null,
     price_kind: 'unknown',

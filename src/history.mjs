@@ -1,4 +1,5 @@
 import { recordKey } from './market-identity.mjs';
+import { normalizeOffer } from './offer-policy.mjs';
 import { validate } from './finance.mjs';
 import { evidenceDB, textHash } from './evidence.mjs';
 export const HISTORY_SCHEMA = {
@@ -14,7 +15,8 @@ export async function recordObservations(items, context) {
   const db = context.env.DB,
     statements = [],
     now = new Date().toISOString();
-  for (const item of items.slice(0, 250)) {
+  for (const raw of items.slice(0, 250)) {
+    const item = raw?.source_url ? normalizeOffer(raw) : raw;
     const canonical = await recordKey(item),
       payload = {
         id: item.id,
@@ -23,9 +25,10 @@ export async function recordObservations(items, context) {
         location: item.location,
         source: item.source,
         source_url: item.source_url,
-        price_eur: item.price_eur,
-        valuation_eur: item.valuation_eur,
-        area_m2: item.area_m2,
+        price_eur: item.price_eur ?? null,
+        price_kind: item.price_kind || 'unknown',
+        valuation_eur: item.valuation_eur ?? null,
+        area_m2: item.area_m2 ?? null,
         fetched_at: item.fetched_at,
       };
     const fingerprint = await textHash(JSON.stringify({ ...payload, fetched_at: undefined }));

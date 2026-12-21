@@ -37,11 +37,37 @@ export function publicURL(raw) {
     if (/^utm_|^(?:fbclid|gclid)$/i.test(k)) u.searchParams.delete(k);
   return u;
 }
+function parseIPv6(ip) {
+  const v = String(ip || '')
+    .trim()
+    .toLowerCase();
+  if (!v || v.includes('%') || v.includes('.')) return null;
+  const halves = v.split('::');
+  if (halves.length > 2) return null;
+  const left = halves[0] ? halves[0].split(':') : [],
+    right = halves.length === 2 && halves[1] ? halves[1].split(':') : [];
+  if (halves.length === 1 && left.length !== 8) return null;
+  if (halves.length === 2 && left.length + right.length >= 8) return null;
+  const valid = (g) => /^[0-9a-f]{1,4}$/.test(g);
+  if (!left.every(valid) || !right.every(valid)) return null;
+  const fill = halves.length === 2 ? new Array(8 - left.length - right.length).fill(0) : [];
+  return [...left.map((g) => parseInt(g, 16)), ...fill, ...right.map((g) => parseInt(g, 16))];
+}
 export function publicIP(ip) {
+  if (typeof ip !== 'string') return false;
   if (ip.includes(':')) {
-    const v = ip.toLowerCase();
-    if (v.includes('.')) return false;
-    return /^(?:2[0-9a-f]{3}|3[0-9a-f]{3}):/.test(v) && !/^2001:(?:db8|0|2|10|20):/.test(v);
+    const h = parseIPv6(ip);
+    if (!h) return false;
+    // Allow only Global Unicast 2000::/3, excluding special-purpose IANA blocks.
+    if (h[0] < 0x2000 || h[0] > 0x3fff) return false;
+    if (h[0] === 0x2002) return false; // 6to4 (can embed private IPv4)
+    if (h[0] === 0x2001) {
+      if (h[1] === 0x0000) return false; // Teredo 2001::/32
+      if (h[1] === 0x0db8) return false; // Documentation 2001:db8::/32
+      if (h[1] === 0x0002 && h[2] === 0x0000) return false; // Benchmarking 2001:2::/48
+      if ((h[1] & 0xfff0) === 0x0010 || (h[1] & 0xfff0) === 0x0020) return false; // ORCHID / ORCHIDv2
+    }
+    return true;
   }
   const p = ip.split('.').map(Number);
   if (p.length !== 4 || p.some((v) => !Number.isInteger(v) || v < 0 || v > 255)) return false;
@@ -59,12 +85,9 @@ export function publicIP(ip) {
     (a === 100 && b >= 64 && b <= 127)
   );
 }
-async function publicDNS(host) {
-  if (CURATED_HOSTS.has(host)) return;
-  const old = dnsCache.get(host);
-  if (old && Date.now() - old < 60000) return;
+async function queryDoH(host, type) {
   const r = await fetch(
-    'https://cloudflare-dns.com/dns-query?name=' + encodeURIComponent(host) + '&type=A',
+    'https://cloudflare-dns.com/dns-query?name=' + encodeURIComponent(host) + '&type=' + type,
     {
       headers: { accept: 'application/dns-json' },
       redirect: 'error',
@@ -72,8 +95,15 @@ async function publicDNS(host) {
     },
   );
   if (!r.ok) throw new Error('Öffentliche DNS-Prüfung nicht verfügbar.');
-  const d = await r.json(),
-    ips = (d.Answer || []).filter((a) => a.type === 1 || a.type === 28).map((a) => a.data);
+  const d = await r.json();
+  return (d.Answer || []).filter((a) => a.type === 1 || a.type === 28).map((a) => a.data);
+}
+async function publicDNS(host) {
+  if (CURATED_HOSTS.has(host)) return;
+  const old = dnsCache.get(host);
+  if (old && Date.now() - old < 60000) return;
+  const [v4, v6] = await Promise.all([queryDoH(host, 'A'), queryDoH(host, 'AAAA')]);
+  const ips = [...v4, ...v6];
   if (!ips.length || ips.some((ip) => !publicIP(ip)))
     throw new Error('Quelle hat keine ausschließlich öffentliche Zieladresse.');
   dnsCache.set(host, Date.now());
@@ -114,8 +144,11 @@ export function allowedByRobots(text, path, agent = 'grundscout') {
     .filter((g) => specificity(g) === best && best >= 0)
     .flatMap((g) => g.rules)
     .filter((r) => {
-      const pattern = r.pattern.replace(/[.+?^{}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*');
-      return new RegExp('^' + pattern).test(path);
+      const anchored = r.pattern.endsWith('$'),
+        rawPattern = anchored ? r.pattern.slice(0, -1) : r.pattern,
+        collapsed = rawPattern.replace(/\*+/g, '*'),
+        pattern = collapsed.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*');
+      return new RegExp('^' + pattern + (anchored ? '$' : '')).test(path);
     })
     .sort(
       (a, b) =>
@@ -130,6 +163,7 @@ async function slot(fn, host) {
   try {
     const startAt = Math.max(Date.now(), (starts.get(host) || 0) + 400);
     starts.set(host, startAt);
+    while (starts.size > 500) starts.delete(starts.keys().next().value);
     const delay = startAt - Date.now();
     if (delay > 0) await new Promise((r) => setTimeout(r, delay));
     return await fn();
@@ -185,7 +219,9 @@ async function rawRead(raw, options = {}) {
     if (r.status >= 300 && r.status < 400) {
       if (options.reject_redirect)
         throw new Error('Dokument-Weiterleitung: endgültige öffentliche URL selbst auswählen.');
-      const next = publicURL(new URL(r.headers.get('location'), u).href);
+      const location = r.headers.get('location');
+      if (!location) throw new Error('Weiterleitung ohne Zieladresse.');
+      const next = publicURL(new URL(location, u).href);
       if (
         next.hostname !== initial &&
         next.hostname.replace(/^www\./, '') !== initial.replace(/^www\./, '')
@@ -241,6 +277,15 @@ async function rawRead(raw, options = {}) {
   }
   throw new Error('Zu viele Weiterleitungen.');
 }
+async function headerKey(headers) {
+  const entries = Object.entries(headers || {}).sort(([a], [b]) => a.localeCompare(b));
+  if (!entries.length) return '';
+  const digest = await crypto.subtle.digest(
+    'SHA-256',
+    new TextEncoder().encode(JSON.stringify(entries)),
+  );
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
 async function robotsFor(u) {
   const old = robotsCache.get(u.origin);
   if (old && Date.now() - old.time < 86400000) return old.result;
@@ -252,6 +297,7 @@ async function robotsFor(u) {
     result = { text: '', status: 'unavailable', error: e.message };
   }
   robotsCache.set(u.origin, { time: Date.now(), result });
+  while (robotsCache.size > 200) robotsCache.delete(robotsCache.keys().next().value);
   return result;
 }
 function isMarketplace(u) {
@@ -292,7 +338,7 @@ export async function fetchPublic(raw, options = {}) {
       '|' +
       Boolean(options.reject_redirect) +
       '|' +
-      JSON.stringify(Object.entries(options.headers || {}).sort()),
+      (await headerKey(options.headers)),
     old = pageCache.get(key);
   let r;
   if (!options.refresh && old && Date.now() - old.time < 900000)

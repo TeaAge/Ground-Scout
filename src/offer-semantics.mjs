@@ -63,53 +63,78 @@ export function pageRole(title = '', url = '', text = '', { objectEvidence = fal
     );
   return land && offer && concrete ? 'object' : 'unclassified';
 }
+const BORDER_COUNTRIES = new Set(['AT', 'CH', 'FR', 'NL', 'PL', 'CZ', 'DK', 'BE', 'LU']);
 const FOREIGN = [
-  ['XK', /\b(?:Kosovo|Gjakov[aeë]|Prizren|Prishtin[aeë])\b/i],
-  ['AL', /\b(?:Albanien|Shkoder|Tirana)\b/i],
-  ['TR', /\b(?:Türkei|Türkiye|Antalya|Alanya)\b/i],
-  ['ES', /\b(?:Spanien|Mallorca|Teneriffa)\b/i],
-  ['PT', /\b(?:Portugal|Algarve)\b/i],
-  ['IT', /\b(?:Italien|Sizilien|Sardinien)\b/i],
-  ['GR', /\b(?:Griechenland|Kreta)\b/i],
-  ['BG', /\bBulgarien\b/i],
-  ['RO', /\bRumänien\b/i],
-  ['HR', /\bKroatien\b/i],
-  ['AT', /\bÖsterreich\b/i],
-  ['CH', /\bSchweiz\b/i],
-  ['FR', /\bFrankreich\b/i],
-  ['US', /\b(?:USA|Florida)\b/i],
+  ['XK', /\b(?:Kosovo|Gjakov[aeë]|Prizren|Prishtin[aeë])\b/gi],
+  ['AL', /\b(?:Albanien|Shkoder|Tirana)\b/gi],
+  ['TR', /\b(?:Türkei|Türkiye|Antalya|Alanya)\b/gi],
+  ['ES', /\b(?:Spanien|Mallorca|Teneriffa)\b/gi],
+  ['PT', /\b(?:Portugal|Algarve)\b/gi],
+  ['IT', /\b(?:Italien|Sizilien|Sardinien)\b/gi],
+  ['GR', /\b(?:Griechenland|Kreta)\b/gi],
+  ['BG', /\bBulgarien\b/gi],
+  ['RO', /\bRumänien\b/gi],
+  ['HR', /\bKroatien\b/gi],
+  ['HU', /\bUngarn\b/gi],
+  ['SE', /\bSchweden\b/gi],
+  ['CY', /\bZypern\b/gi],
+  ['AT', /\bÖsterreich\b/gi],
+  ['CH', /\bSchweiz\b/gi],
+  ['FR', /\bFrankreich\b/gi],
+  ['NL', /\b(?:Niederlande[n]?|Holland)\b/gi],
+  ['PL', /\bPolen\b/gi],
+  ['CZ', /\bTschechien\b/gi],
+  ['DK', /\bDänemark\b/gi],
+  ['BE', /\bBelgien\b/gi],
+  ['LU', /\bLuxemburg\b/gi],
+  ['US', /\b(?:USA|Florida)\b/gi],
 ];
 export function propertyGeography(r, text) {
   // Publisher addresses are not parcel coordinates. Foreign names need an object-location context.
+  const rawText = String(text || '');
   for (const [country, re] of FOREIGN) {
-    const m = re.exec(text);
-    if (!m) continue;
-    const before = text.slice(Math.max(0, m.index - 140), m.index);
+    const bordering = BORDER_COUNTRIES.has(country);
     const noun = '(?:Grundstück(?:e|s)?|Grundstueck|Land|Fläche(?:n)?|Parzelle(?:n)?|Objekt)',
-      place = '(?:in|bei|nahe|Nähe(?:\\s+von)?|von)';
-    const locationMatch = new RegExp(
-        noun +
-          '\\s+(?:(?:liegt|liegen|befindet\\s+sich|befinden\\s+sich|ist\\s+gelegen|sind\\s+gelegen)\\s+[^.!?]{0,65})?' +
-          place +
-          '\\s*$',
-        'i',
-      ).exec(before),
-      located =
-        !!locationMatch &&
-        !/Käufer|Kunden|Besucher|Anbieter|Eigentümer|Verkäufer|Sprache/i.test(locationMatch[0]);
-    const labelled = /(?:Lage|Standort|Objektadresse)\s*[:-]\s*(?:[^.!?]{0,50},\s*)?$/i.test(
-        before,
-      ),
-      selling = /\b(?:verkaufen|verkauft|Verkauf|kaufen|Kauf)\s+(?:in|bei)\s*$/i.test(before);
-    if (located || labelled || selling)
-      return {
-        property_country_claim: country,
-        property_location_claim: m[0],
-        publisher_location_claim: r.publisher_location_claim || r.location || null,
-        property_location_basis: 'listing_location_statement',
-        germany_scope_status: 'outside_germany_claim',
-        property_location_verified: false,
-      };
+      place = bordering ? '(?:in(?:\\s+der|\\s+den)?)' : '(?:in|bei|nahe|Nähe(?:\\s+von)?|von)';
+    for (const m of rawText.matchAll(re)) {
+      const before = rawText.slice(Math.max(0, m.index - 140), m.index);
+      if (
+        bordering &&
+        /(?:nahe|Nähe(?:\s+(?:zu|zur|der|von))?|Grenze(?:\s+(?:zu|nach|an))?|grenznah|Richtung)\s*(?:der|den|die)?\s*$/i.test(
+          before,
+        )
+      )
+        continue;
+      const locationMatch = new RegExp(
+          noun +
+            '\\s+(?:(?:liegt|liegen|befindet\\s+sich|befinden\\s+sich|ist\\s+gelegen|sind\\s+gelegen)\\s+[^.!?]{0,65})?' +
+            place +
+            '\\s*$',
+          'i',
+        ).exec(before),
+        located =
+          !!locationMatch &&
+          !/Käufer|Kunden|Besucher|Anbieter|Eigentümer|Verkäufer|Sprache/i.test(locationMatch[0]);
+      const labelled =
+          /(?:Lage|Standort|Objektadresse)\s*[:-]\s*(?:[^.!?]{0,50},\s*)?(?:in\s+(?:der\s+|den\s+)?)?$/i.test(
+            before,
+          ) && !/(?:nahe|Nähe|Grenze|bei)\s*$/i.test(before),
+        selling = new RegExp(
+          '\\b(?:verkaufen|verkauft|Verkauf|kaufen|Kauf)\\s+' +
+            (bordering ? 'in(?:\\s+der|\\s+den)?' : '(?:in|bei)') +
+            '\\s*$',
+          'i',
+        ).test(before);
+      if (located || labelled || selling)
+        return {
+          property_country_claim: country,
+          property_location_claim: m[0],
+          publisher_location_claim: r.publisher_location_claim || r.location || null,
+          property_location_basis: 'listing_location_statement',
+          germany_scope_status: 'outside_germany_claim',
+          property_location_verified: false,
+        };
+    }
   }
   const derived = r.property_location_basis === 'listing_location_statement',
     country = derived ? null : r.property_country_claim || null;

@@ -132,7 +132,8 @@ function resultWhere(o, ctx, filters) {
   }
   // Coarse SQL budget filter is followed by the existing state-tax/cost model. All records remain in storage.
   if (o.selection === 'budget') {
-    where += ' AND asking_price IS NOT NULL AND source=? AND asking_price<=?';
+    where +=
+      " AND asking_price IS NOT NULL AND source=? AND asking_price<=? AND COALESCE(json_extract(payload,'$.price_unit_ambiguous'),0)=0 AND COALESCE(json_extract(payload,'$.price_review_required'),0)=0 AND COALESCE(json_extract(payload,'$.price_refresh_required'),0)=0 AND COALESCE(json_extract(payload,'$.object_selection_required'),0)=0 AND COALESCE(json_extract(payload,'$.reserved'),0)=0";
     args.push('sale', filters.budget_eur);
   }
   return { where, args };
@@ -163,13 +164,7 @@ export async function listSearchResults(input, ctx) {
         arguments: { action: 'repair', parameters: { job_id: job.id, limit: 40 } },
       },
     };
-  const n = await db
-    .prepare('SELECT count(*) AS n FROM search_listings WHERE ' + where)
-    .bind(...args)
-    .first();
-  let rows,
-    next,
-    total = n.n;
+  let rows, next, total;
   if (o.selection === 'budget') {
     const model = acquisitionSQL(job.config.filters),
       costs = model.sql,
@@ -194,7 +189,12 @@ export async function listSearchResults(input, ctx) {
       .bind(...args, ...costArgs, o.limit, o.offset)
       .all();
     rows = r.results;
-  } else
+  } else {
+    const n = await db
+      .prepare('SELECT count(*) AS n FROM search_listings WHERE ' + where)
+      .bind(...args)
+      .first();
+    total = n.n;
     rows = (
       await db
         .prepare(
@@ -207,6 +207,7 @@ export async function listSearchResults(input, ctx) {
         .bind(...args, o.limit, o.offset)
         .all()
     ).results;
+  }
   const items = [];
   for (const row of rows) {
     const r = normalizeOffer(JSON.parse(row.payload)),

@@ -117,44 +117,48 @@ export function normalizeOffer(r) {
       ];
     }
   }
+  const unitClaim =
+    r.display_price_eur_claim ??
+    (r.price_kind === 'asking_price_per_m2'
+      ? r.price_per_m2
+      : r.price_kind === 'asking_price_per_ha'
+        ? r.price_per_ha_eur
+        : r.price_kind === 'asking_price_per_ar'
+          ? r.price_per_ar_eur
+          : r.price_eur);
   if (
-    /(?:^|\.)kleinanzeigen\.de$/.test(new URL(r.source_url).hostname) &&
     /^asking_price/.test(r.price_kind || '') &&
-    r.display_price_eur_claim > 0 &&
-    !r.price_unit_ambiguous
+    unitClaim > 0 &&
+    !r.price_unit_ambiguous &&
+    r.listing_identity !== 'dataset_feature'
   ) {
-    const obs = explicitTotalPrice(text, r.display_price_eur_claim)
+    const obs = explicitTotalPrice(text, unitClaim)
         ? null
-        : monetaryObservations(text).find(
-            (o) => o.unit !== 'object' && o.amount === r.display_price_eur_claim,
-          ),
-      unit = explicitTotalPrice(text, r.display_price_eur_claim)
+        : monetaryObservations(text).find((o) => o.unit !== 'object' && o.amount === unitClaim),
+      unit = explicitTotalPrice(text, unitClaim)
         ? 'object'
         : obs?.unit ||
           (r.price_kind === 'asking_price_per_ha'
             ? 'ha'
             : r.price_kind === 'asking_price_per_ar'
               ? 'ar'
-              : unitPriceIndicated('', r.display_price_eur_claim, text)
+              : r.price_kind === 'asking_price_per_m2' || unitPriceIndicated('', unitClaim, text)
                 ? 'm2'
                 : 'object'),
       per = unit !== 'object',
       divisor = areaUnitDivisor(unit),
-      total = per
-        ? out.area_m2
-          ? (r.display_price_eur_claim * out.area_m2) / divisor
-          : null
-        : r.display_price_eur_claim;
+      total = per ? (out.area_m2 ? (unitClaim * out.area_m2) / divisor : null) : unitClaim;
     out.price_eur = total;
     out.price_kind = per ? 'asking_price_per_' + unit : 'asking_price';
+    if (per) out.display_price_eur_claim = r.display_price_eur_claim ?? unitClaim;
     if (per && facts.area_min_m2)
-      out.minimum_total_price_claim_eur = (r.display_price_eur_claim * facts.area_min_m2) / divisor;
+      out.minimum_total_price_claim_eur = (unitClaim * facts.area_min_m2) / divisor;
   }
   if (facts.area_conflict || r.area_conflict) {
     out.price_eur = null;
     out.price_unit_ambiguous = true;
     out.issues = [
-      ...new Set([...(r.issues || []), 'Flächenwiderspruch: Gesamtkaufpreis ungeklärt']),
+      ...new Set([...(out.issues || []), 'Flächenwiderspruch: Gesamtkaufpreis ungeklärt']),
     ];
   }
   if (selection.object_selection_required) {
@@ -222,14 +226,15 @@ export function normalizeOffer(r) {
   if (
     out.price_eur !== null &&
     out.price_eur < 100 &&
-    !/per_m2|per_ha/.test(out.price_kind || '')
+    !/per_m2|per_ha|per_ar/.test(out.price_kind || '')
   ) {
-    out.display_price_eur_claim = r.price_eur;
+    out.display_price_eur_claim =
+      r.display_price_eur_claim ?? r.price_eur ?? out.display_price_eur_claim ?? out.price_eur;
     out.price_eur = null;
     out.price_kind = 'unknown';
     out.issues = [
       ...new Set([
-        ...(r.issues || []),
+        ...(out.issues || []),
         'Symbolischer Preis unter 100 EUR: Gesamtkaufpreis ungeklärt',
       ]),
     ];
@@ -321,12 +326,18 @@ export function normalizeOffer(r) {
       : null;
   // Unlabeled euro amounts stay visible as hints while no price of any kind is known.
   // They are never a purchase price and never enter budget screening.
+  const bodyText = r.source_text || r.description || '',
+    hintSource =
+      r.title && !bodyText.includes(r.title) ? (r.title + ' ' + bodyText).trim() : bodyText;
   const hints =
     out.price_eur == null &&
+    out.valuation_eur == null &&
+    out.minimum_offer_eur == null &&
+    out.reference_value_eur == null &&
     (out.price_kind || 'unknown') === 'unknown' &&
     !quality.excluded_from_sale_views &&
     !out.object_selection_required
-      ? unlabeledPriceHints(r.source_text || r.description || '')
+      ? unlabeledPriceHints(hintSource)
       : {};
   out.price_hints = hints.price_hints || [];
   out.price_hint_eur = hints.price_hint_eur ?? null;

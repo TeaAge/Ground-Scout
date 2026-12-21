@@ -94,9 +94,11 @@ export async function saveRecords(jobId, records, ctx, recordHistory = true) {
     researchLeads = 0,
     marketNew = 0,
     marketChanged = 0;
+  const normalized = [];
   for (const candidate of records) {
     const incoming = normalizeOffer(candidate);
     if (!incoming?.source_url || !incoming.title) continue;
+    normalized.push(incoming);
     const key = await recordKey(incoming),
       old = await db
         .prepare(
@@ -160,16 +162,15 @@ export async function saveRecords(jobId, records, ctx, recordHistory = true) {
       .run();
   }
   if (recordHistory) {
-    for (const candidate of records) {
-      if (!candidate?.source_url || !candidate.title) continue;
-      const event = await observeInventory(jobId, candidate, ctx);
+    for (const incoming of normalized) {
+      const event = await observeInventory(jobId, incoming, ctx);
       marketNew += event.new ? 1 : 0;
       marketChanged += event.changed ? 1 : 0;
     }
   }
-  if (recordHistory && records.length)
-    for (let n = 0; n < records.length; n += 250)
-      await recordObservations(records.slice(n, n + 250), ctx);
+  if (recordHistory && normalized.length)
+    for (let n = 0; n < normalized.length; n += 250)
+      await recordObservations(normalized.slice(n, n + 250), ctx);
   return {
     new_unique_records: newRecords,
     new_research_candidates: researchLeads,

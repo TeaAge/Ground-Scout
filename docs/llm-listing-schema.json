@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://grundscout.juriii.chatgpt.site/llm-schema.json",
+  "$id": "urn:grundscout:schema:llm-listing:v1",
   "title": "GrundScout LLM-Anzeigendossier v1",
   "description": "Deterministic listing preparation. Schema validity and exact quote matching never verify statements, property applicability or profitability. Missing values are null. Monetary values EUR; areas m2; positions and budgets UTF-16 code units. Use separate source chunks for full saved extracts.",
   "type": "object",
@@ -120,7 +120,40 @@
       }
     },
     "price": {
-      "type": "object"
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string" },
+        "observations": { "type": "array" },
+        "periodic_payments": { "type": "array" },
+        "unlabeled_amount_hints": {
+          "type": "array",
+          "description": "Unlabeled EUR amounts surfaced only when no asking price is known; never a verified purchase price and never used in budget screening.",
+          "items": {
+            "type": "object",
+            "required": [
+              "kind",
+              "amount",
+              "currency",
+              "quote",
+              "evidence_refs",
+              "purchase_price_verified"
+            ],
+            "properties": {
+              "kind": { "const": "unlabeled_amount" },
+              "amount": { "type": "number", "minimum": 100 },
+              "currency": { "const": "EUR" },
+              "quote": { "type": "string" },
+              "evidence_refs": { "type": "array", "items": { "type": "string" } },
+              "purchase_price_verified": { "const": false }
+            },
+            "additionalProperties": false
+          }
+        },
+        "acquisition_subject": { "type": "string" },
+        "purchase_price_verified": { "const": false },
+        "reachable_auction_bid": { "type": "null" }
+      },
+      "additionalProperties": true
     },
     "use": {
       "type": "object"

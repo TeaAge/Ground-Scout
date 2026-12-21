@@ -45,7 +45,10 @@ export function mediation(text = '', url = '', sellerRole = null) {
           ? 'direct_or_commission_free_claim'
           : 'unknown';
   const percent =
-    /(?:Maklerprovision|Käuferprovision|Courtage|Provision)\s*[:-]?\s*(\d{1,2}(?:[,.]\d{1,3})?)\s*%/i.exec(
+    /(?:Maklerprovision|Käuferprovision|Courtage|Provision)\s*(?:(?:beträgt|in Höhe von|i\.?\s*H\.?\s*v\.?|liegt bei|:|-)\s*)*(\d{1,2}(?:[,.]\d{1,3})?)\s*%/i.exec(
+      text,
+    ) ||
+    /(\d{1,2}(?:[,.]\d{1,3})?)\s*%\s*(?:(?:inkl\.?\s*MwSt\.?|zzgl\.?\s*MwSt\.?)\s*)?(?:Maklerprovision|Käuferprovision|Courtage|Provision)\b/i.exec(
       text,
     );
   const fixed =
@@ -57,7 +60,8 @@ export function mediation(text = '', url = '', sellerRole = null) {
       ? germanAmount(fixed[0].match(/(\d[\d. ]*(?:,\d{1,2})?)\s*(?:€|EUR|Euro)/i)?.[1])
       : null,
     conflict = free && (commission > 0 || fixedAmount > 0),
-    mixed = commission > 0 && fixedAmount > 0 && !/Mindestprovision|mindestens/i.test(fixed[0]);
+    mixed =
+      commission > 0 && fixedAmount > 0 && !/Mindestprovision|mindestens|\bmin\.?/i.test(fixed[0]);
   return {
     status,
     seller_role_claim: sellerRole || (roleEvidence ? 'broker' : privateClaim ? 'private' : null),

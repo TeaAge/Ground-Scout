@@ -140,26 +140,67 @@ export async function observeInventory(jobId, incoming, ctx, attempt = 0) {
     return observeInventory(jobId, incoming, ctx, attempt + 1);
   return { listing_key: k, new: !old, changed, event_type: type };
 }
-export async function reprojectInventory(record, ctx) {
+export async function reprojectInventory(record, ctx, storedKey = null) {
   const db = evidenceDB(ctx),
-    key = await recordKey(record),
+    lookupKey = storedKey || (await recordKey(record)),
     old = await db
-      .prepare(
-        'SELECT payload,last_source_at FROM market_inventory WHERE owner_id=? AND listing_key=?',
-      )
-      .bind(ctx.userId, key)
+      .prepare('SELECT * FROM market_inventory WHERE owner_id=? AND listing_key=?')
+      .bind(ctx.userId, lookupKey)
       .first();
   if (!old) return false;
   const corrected = normalizeOffer(JSON.parse(old.payload));
   corrected.inventory_latest_claim = claims(corrected);
-  if (JSON.stringify(corrected) === old.payload) return false;
-  const changed = await db
-    .prepare(
-      'UPDATE market_inventory SET payload=? WHERE owner_id=? AND listing_key=? AND payload=?',
-    )
-    .bind(JSON.stringify(corrected), ctx.userId, key, old.payload)
-    .run();
-  return !!changed.meta.changes;
+  const newKey = await recordKey(corrected);
+  if (newKey === lookupKey) {
+    if (JSON.stringify(corrected) === old.payload) return false;
+    const changed = await db
+      .prepare(
+        'UPDATE market_inventory SET payload=? WHERE owner_id=? AND listing_key=? AND payload=?',
+      )
+      .bind(JSON.stringify(corrected), ctx.userId, lookupKey, old.payload)
+      .run();
+    return !!changed.meta.changes;
+  }
+  const target = await db
+    .prepare('SELECT * FROM market_inventory WHERE owner_id=? AND listing_key=?')
+    .bind(ctx.userId, newKey)
+    .first();
+  if (target) {
+    const merged = normalizeOffer(mergeListing(JSON.parse(target.payload), corrected));
+    merged.inventory_latest_claim = claims(merged);
+    await db.batch([
+      db
+        .prepare(
+          'UPDATE market_inventory SET payload=?,first_seen=min(first_seen,?),last_seen=max(last_seen,?),sightings=sightings+? WHERE owner_id=? AND listing_key=?',
+        )
+        .bind(
+          JSON.stringify(merged),
+          old.first_seen,
+          old.last_seen,
+          old.sightings || 0,
+          ctx.userId,
+          newKey,
+        ),
+      db
+        .prepare('UPDATE market_events SET listing_key=? WHERE owner_id=? AND listing_key=?')
+        .bind(newKey, ctx.userId, lookupKey),
+      db
+        .prepare('DELETE FROM market_inventory WHERE owner_id=? AND listing_key=?')
+        .bind(ctx.userId, lookupKey),
+    ]);
+    return true;
+  }
+  await db.batch([
+    db
+      .prepare(
+        'UPDATE market_inventory SET listing_key=?,payload=? WHERE owner_id=? AND listing_key=? AND payload=?',
+      )
+      .bind(newKey, JSON.stringify(corrected), ctx.userId, lookupKey, old.payload),
+    db
+      .prepare('UPDATE market_events SET listing_key=? WHERE owner_id=? AND listing_key=?')
+      .bind(newKey, ctx.userId, lookupKey),
+  ]);
+  return true;
 }
 export async function inventoryRows(input, ctx) {
   const o = validate(INVENTORY_SCHEMA, input),
@@ -202,7 +243,8 @@ export async function inventoryRows(input, ctx) {
     where += " AND json_extract(payload,'$.solar_status') IN ('indicated','needs_review')";
   if (o.changed_only) where += ' AND change_count>0';
   if (o.max_price_eur !== undefined) {
-    where += " AND json_extract(payload,'$.price_eur')<=?";
+    where +=
+      " AND json_extract(payload,'$.price_eur') IS NOT NULL AND json_extract(payload,'$.price_eur')<=? AND COALESCE(json_extract(payload,'$.reserved'),0)=0 AND COALESCE(json_extract(payload,'$.price_unit_ambiguous'),0)=0 AND COALESCE(json_extract(payload,'$.price_review_required'),0)=0 AND COALESCE(json_extract(payload,'$.price_refresh_required'),0)=0 AND COALESCE(json_extract(payload,'$.object_selection_required'),0)=0 AND COALESCE(json_extract(payload,'$.cost_review_required'),0)=0";
     args.push(o.max_price_eur);
   }
   const rows = (
@@ -285,7 +327,7 @@ export async function repairInventory(input, ctx) {
     ).results;
   let changed = 0;
   for (const r of rows.slice(0, o.limit))
-    changed += (await reprojectInventory(JSON.parse(r.payload), ctx)) ? 1 : 0;
+    changed += (await reprojectInventory(JSON.parse(r.payload), ctx, r.listing_key)) ? 1 : 0;
   const next = rows.length > o.limit ? rows[o.limit - 1].listing_key : null;
   return {
     processed: Math.min(rows.length, o.limit),
@@ -385,6 +427,12 @@ export async function inventoryRefreshTasks(input, ctx) {
     if (!r) throw new Error('Eigenes Marktobjekt nicht gefunden.');
     rows.push(JSON.parse(r.payload));
   }
+  await db
+    .prepare(
+      "UPDATE search_jobs SET status='ready',updated_at=? WHERE id=? AND owner_id=? AND lease_token IS NULL AND status!='paused'",
+    )
+    .bind(new Date().toISOString(), o.job_id, ctx.userId)
+    .run();
   const batch = crypto.randomUUID();
   return {
     job_id: o.job_id,
@@ -392,9 +440,11 @@ export async function inventoryRefreshTasks(input, ctx) {
       url: r.source_url,
       kind: r.id?.startsWith('zvg:')
         ? 'zvg_detail'
-        : r.listing_identity === 'dataset_feature'
-          ? r.source_feed?.kind || 'geojson'
-          : 'page',
+        : r.source_text_basis === 'public_bima_json_attributes' || r.provider === 'BImA'
+          ? 'bima'
+          : r.listing_identity === 'dataset_feature'
+            ? r.source_feed?.kind || 'geojson'
+            : 'page',
       profile: r.source_feed?.profile || {
         id: r.provider,
         name: r.provider,
