@@ -5,6 +5,7 @@ import { mediation } from './intermediation.mjs';
 import { acquisitionEstimate } from './core.mjs';
 import { textHash } from './evidence.mjs';
 import { priceEvidence } from './prices.mjs';
+import { buildParcelReferences } from './parcels.mjs';
 
 export const LLM_SCHEMA_VERSION = 'groundscout.listing.v1';
 export const LLM_RULES = [
@@ -78,7 +79,12 @@ function temporal(r, now) {
 }
 export async function prepareListing(
   r,
-  { snapshotId = null, filters = {}, now = new Date().toISOString() } = {},
+  {
+    snapshotId = null,
+    filters = {},
+    now = new Date().toISOString(),
+    possible_duplicates = null,
+  } = {},
 ) {
   r = normalizeOffer(r);
   const sourceText = sourceOf(r),
@@ -445,6 +451,10 @@ export async function prepareListing(
       purpose: documentPurpose(d).purpose,
       content_read: false,
     })),
+    parcel_references: buildParcelReferences({ ...r, source_text: sourceText }),
+    ...(possible_duplicates?.possible_duplicate_keys?.length
+      ? { duplicate_hints: possible_duplicates }
+      : {}),
     processing: {
       builder: 'deterministic_groundscout_v1',
       listing_key_basis: snapshotId
@@ -481,6 +491,7 @@ export function briefListing(p) {
     property_geography: p.risk_signals.geography,
     offer_quality: p.risk_signals.offer_quality,
     issues: p.risk_signals.items,
+    possible_duplicate_keys: p.duplicate_hints?.possible_duplicate_keys || [],
     critical_open: p.critical_unknowns.length,
     source_ref: 's1',
     fetched_at: p.sources[0].fetched_at,

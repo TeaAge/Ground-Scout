@@ -12,6 +12,8 @@ import {
   inventoryEvents,
   backfillInventory,
 } from './market-inventory.mjs';
+import { WATCHLIST_SCHEMA, marketWatchlist } from './watchlist.mjs';
+import { OPARL_SCHEMA, searchOparlLeads } from './oparl.mjs';
 import { SCOUT_SCHEMA, scout } from './scout.mjs';
 import {
   REPAIR_SCHEMA,
@@ -210,6 +212,20 @@ const definitions = [
     SCOUT_SCHEMA,
     scout,
     'write',
+  ],
+  [
+    'get_land_watchlist',
+    'Preisrückgänge, Langläufer und Neuzugänge im Marktgedächtnis',
+    'Wertet eigene Beobachtungen für beobachtete Kaufpreissenkungen (ohne mehrdeutige/unbestätigte Preise), Langläufer (30/60/90+ Tage) und Neuzugänge aus. Erste Sichtung ist kein Inseratsbeginn, Preisrückgang kein Beweis für Unterbewertung.',
+    WATCHLIST_SCHEMA,
+    marketWatchlist,
+  ],
+  [
+    'search_oparl_leads',
+    'Öffentliche OParl-Ratsvorlagen als Frühindikatoren durchsuchen',
+    'Liest öffentliche OParl-JSON-Endpunkte für kommunale Tagesordnungen/Beschlüsse zu Bauland und Freiflächen-PV (strikt getrennt). Kein Kaufangebot (not_an_offer: true, price_eur: null); robots.txt und SSRF-Schutz aktiv.',
+    OPARL_SCHEMA,
+    searchOparlLeads,
   ],
   [
     'repair_land_search_job',

@@ -303,6 +303,50 @@
     },
     "linked_documents": {
       "type": "array"
+    },
+    "parcel_references": {
+      "type": "object",
+      "required": [
+        "status",
+        "parcel_identity_verified",
+        "extracted_parcels",
+        "geoportal_links"
+      ],
+      "properties": {
+        "status": {
+          "enum": ["source_claim", "not_observed"]
+        },
+        "parcel_identity_verified": {
+          "const": false
+        },
+        "extracted_parcels": {
+          "type": "array"
+        },
+        "geoportal_links": {
+          "type": "array"
+        }
+      },
+      "additionalProperties": false
+    },
+    "duplicate_hints": {
+      "type": "object",
+      "required": [
+        "identity_verified",
+        "possible_duplicate_keys",
+        "direct_vs_broker_hint"
+      ],
+      "properties": {
+        "identity_verified": {
+          "const": false
+        },
+        "possible_duplicate_keys": {
+          "type": "array"
+        },
+        "direct_vs_broker_hint": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
     }
   },
   "additionalProperties": false

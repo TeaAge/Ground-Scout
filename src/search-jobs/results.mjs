@@ -1,6 +1,7 @@
 // Reading results: tasks, listings, documents, snapshots and LLM exports.
 import { acquisitionSQL } from '../acquisition-sql.mjs';
 import { acquisitionEstimate } from '../core.mjs';
+import { detectDuplicateClusters, duplicatesForRecord } from '../duplicates.mjs';
 import { evidenceDB } from '../evidence.mjs';
 import { validate } from '../finance.mjs';
 import { LLM_RULES, prepareListing, projectPacket, renderContext } from '../llm-context.mjs';
@@ -209,12 +210,24 @@ export async function listSearchResults(input, ctx) {
         .all()
     ).results;
   }
+  const parsedRecords = rows.map((row) => ({
+    row,
+    r: { ...normalizeOffer(JSON.parse(row.payload)), market_listing_key: row.listing_key },
+  }));
+  const duplicateMap = detectDuplicateClusters(parsedRecords.map((x) => x.r));
   const items = [];
-  for (const row of rows) {
-    const r = normalizeOffer(JSON.parse(row.payload)),
-      costs = acquisitionEstimate(r, job.config.filters);
+  for (const { row, r } of parsedRecords) {
+    const costs = acquisitionEstimate(r, job.config.filters);
+    const duplicateHints = duplicateMap.get(row.listing_key) || {
+      identity_verified: false,
+      possible_duplicate_keys: [],
+      direct_vs_broker_hint: false,
+    };
     if (o.format === 'dossier') {
-      const p = await prepareListing(r, { filters: job.config.filters });
+      const p = await prepareListing(r, {
+        filters: job.config.filters,
+        possible_duplicates: duplicateHints,
+      });
       items.push({ market_listing_key: row.listing_key, packet: p.packet });
     } else if (o.format === 'raw')
       items.push({
@@ -223,6 +236,7 @@ export async function listSearchResults(input, ctx) {
         first_seen: row.first_seen,
         last_seen: row.last_seen,
         costs,
+        duplicate_hints: duplicateHints,
       });
     else
       items.push({
@@ -247,6 +261,8 @@ export async function listSearchResults(input, ctx) {
         intermediation: r.intermediation,
         issues: r.issues,
         conflicts: r.conflicts || [],
+        possible_duplicate_keys: duplicateHints.possible_duplicate_keys,
+        direct_vs_broker_hint: duplicateHints.direct_vs_broker_hint,
         extraction_stage: r.extraction_stage || 'index',
         expired: r.expired || false,
         costs,
@@ -282,14 +298,39 @@ export async function listSearchResults(input, ctx) {
 export async function getSearchListing(input, ctx) {
   const o = validate(JOB_GET_LISTING_SCHEMA, input),
     job = await jobRow(o.job_id, ctx),
-    row = await evidenceDB(ctx)
+    db = evidenceDB(ctx),
+    row = await db
       .prepare(
         'SELECT payload,first_seen,last_seen FROM search_listings WHERE job_id=? AND owner_id=? AND listing_key=?',
       )
       .bind(job.id, ctx.userId, o.listing_key)
       .first();
   if (!row) throw new Error('Anzeige in diesem eigenen Suchlauf nicht gefunden.');
-  const raw = normalizeOffer(JSON.parse(row.payload));
+  const raw = { ...normalizeOffer(JSON.parse(row.payload)), market_listing_key: o.listing_key };
+  const postal =
+    raw.geo?.postal_code ||
+    raw.postal_code ||
+    String(raw.location || '').match(/\b(\d{5})\b/)?.[1] ||
+    null;
+  let duplicateHints = {
+    identity_verified: false,
+    possible_duplicate_keys: [],
+    direct_vs_broker_hint: false,
+  };
+  if (postal) {
+    const peers = (
+      await db
+        .prepare(
+          'SELECT listing_key, payload FROM search_listings WHERE job_id=? AND owner_id=? AND listing_key!=? AND instr(location, ?)>0 LIMIT 100',
+        )
+        .bind(job.id, ctx.userId, o.listing_key, postal)
+        .all()
+    ).results.map((p) => ({
+      ...normalizeOffer(JSON.parse(p.payload)),
+      market_listing_key: p.listing_key,
+    }));
+    duplicateHints = duplicatesForRecord(raw, peers);
+  }
   return {
     requires_normalization: (job.config.normalization_version || 0) < NORMALIZATION_VERSION,
     next_call: {
@@ -310,21 +351,33 @@ export async function getSearchListing(input, ctx) {
     first_seen: row.first_seen,
     last_seen: row.last_seen,
     ...(o.format === 'raw'
-      ? { record: raw }
+      ? { record: raw, duplicate_hints: duplicateHints }
       : o.format === 'markdown'
         ? {
             format: 'markdown',
             text: renderContext(
               [
                 {
-                  ...(await prepareListing(raw, { filters: job.config.filters })).packet,
+                  ...(
+                    await prepareListing(raw, {
+                      filters: job.config.filters,
+                      possible_duplicates: duplicateHints,
+                    })
+                  ).packet,
                   market_listing_key: o.listing_key,
                 },
               ],
               { manifest: { job_id: job.id, listing_key: o.listing_key } },
             ),
           }
-        : { packet: (await prepareListing(raw, { filters: job.config.filters })).packet }),
+        : {
+            packet: (
+              await prepareListing(raw, {
+                filters: job.config.filters,
+                possible_duplicates: duplicateHints,
+              })
+            ).packet,
+          }),
     investment_verified: false,
   };
 }
@@ -497,7 +550,10 @@ export async function exportSearchContext(input, ctx) {
       text: '# Bestand zuerst aktualisieren\n\nÄltere Preis-/Flächenprojektionen müssen mit repair und dessen Cursor vollständig normalisiert werden. Dieser Abruf ist keine leere Angebotsliste.',
     };
   for (const r of results.items) {
-    const p = await prepareListing(r, { filters: job.config.filters }),
+    const p = await prepareListing(r, {
+        filters: job.config.filters,
+        possible_duplicates: r.duplicate_hints || null,
+      }),
       packet = { ...projectPacket(p.packet, o.detail), market_listing_key: r.market_listing_key };
     const candidate = renderContext([...packets, packet], {
       format: o.format,

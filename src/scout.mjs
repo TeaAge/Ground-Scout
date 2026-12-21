@@ -17,6 +17,8 @@ import {
   BACKFILL_SCHEMA,
   REFRESH_SCHEMA,
 } from './market-inventory.mjs';
+import { WATCHLIST_SCHEMA, marketWatchlist } from './watchlist.mjs';
+import { OPARL_SCHEMA, searchOparlLeads } from './oparl.mjs';
 import {
   validate,
   RESALE_SCHEMA,
@@ -149,6 +151,8 @@ export const ACTION_SCHEMAS = {
   guide: EXPLOITATION_GUIDE_SCHEMA,
   model: MODEL_SCHEMA,
   cashflows: CASHFLOW_SCHEMA,
+  watchlist: WATCHLIST_SCHEMA,
+  oparl_leads: OPARL_SCHEMA,
 };
 const modelSchemas = {
   resale: RESALE_SCHEMA,
@@ -251,6 +255,8 @@ const actionHandlers = {
   request_document: requestDocument,
   document: documentMarkdown,
   freeze: snapshotSearchJob,
+  watchlist: marketWatchlist,
+  oparl_leads: searchOparlLeads,
 };
 function executeScout(input, ctx) {
   const { action, parameters } = validate(SCOUT_SCHEMA, input);
