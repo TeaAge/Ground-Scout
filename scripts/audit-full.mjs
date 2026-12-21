@@ -5,16 +5,109 @@ import { ACTION_SCHEMAS } from '../src/scout.mjs';
 import { localDatabase } from './local-db.mjs';
 import { RESALE_SCHEMA, DEVELOPMENT_SCHEMA, AUCTION_SCHEMA, USE_SCHEMA } from '../src/finance.mjs';
 import { COST_CATEGORIES } from '../src/exploitation-finance.mjs';
-const worker = createWorker(() => 'local-audit');
-const dir = process.argv[2],
-  job = process.argv[3];
-if (!dir || !job)
+import { createSearchJob } from '../src/search-jobs/jobs.mjs';
+import { enqueueTasks, saveRecords } from '../src/search-jobs/store.mjs';
+const positional = process.argv.slice(2).filter((v) => !v.startsWith('--'));
+const offline = process.argv.includes('--offline');
+const liveRegressions = process.argv.includes('--live-regressions');
+const dir = positional[0];
+let job = positional[1];
+if (!dir || (!job && !offline))
   throw new Error(
-    'Usage: audit-full.mjs ARTIFACT_DIRECTORY EXISTING_OWN_JOB_ID; seed functions.sqlite with an isolated database copy first.',
+    'Usage: audit-full.mjs ARTIFACT_DIRECTORY [EXISTING_OWN_JOB_ID] [--offline] [--live-regressions]',
   );
+mkdirSync(dir + '/calls', { recursive: true });
 const DB = localDatabase(dir + '/functions.sqlite'),
   env = { DB };
-mkdirSync(dir + '/calls', { recursive: true });
+const lgsaHtml = readFileSync(
+  new URL('../tests/fixtures/lgsa-detail.html', import.meta.url),
+  'utf8',
+);
+const mapioHtml = readFileSync(
+  new URL('../tests/fixtures/mapio-index.html', import.meta.url),
+  'utf8',
+);
+const municipalHtml = `<!doctype html><html lang="de"><head><title>Baugrundstücke der Gemeinde Uedem</title></head><body><main><h1>Baugrundstücke im Baugebiet</h1><p>Die Gemeinde bietet ein Baugrundstück in 47589 Uedem, Nordrhein-Westfalen, ca. 450 m², Kaufpreis 14.500 EUR provisionsfrei direkt von der Gemeinde an. Bebauungsplan vorhanden, Erschließung zu prüfen.</p><a href="https://www.uedem.de/bauen-umwelt-wirtschaft/bauen-und-wohnen/baugrundstuecke/parzelle-7">Parzelle 7 ansehen</a></main></body></html>`;
+if (offline) {
+  globalThis.fetch = async (input) => {
+    const raw = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    const u = new URL(raw);
+    if (u.hostname === 'dns.google' || u.hostname === 'cloudflare-dns.com') {
+      const type = u.searchParams.get('type');
+      const answer = type === 'AAAA' ? [] : [{ type: 1, data: '93.184.216.34' }];
+      return new Response(JSON.stringify({ Status: 0, Answer: answer }), {
+        status: 200,
+        headers: { 'content-type': 'application/dns-json' },
+      });
+    }
+    if (u.pathname === '/robots.txt')
+      return new Response('User-agent: *\nAllow: /\n', {
+        status: 200,
+        headers: { 'content-type': 'text/plain; charset=utf-8' },
+      });
+    if (u.hostname.includes('lgsa.de'))
+      return new Response(lgsaHtml, {
+        status: 200,
+        headers: { 'content-type': 'text/html; charset=utf-8' },
+      });
+    if (u.hostname.includes('mapio.net'))
+      return new Response(mapioHtml, {
+        status: 200,
+        headers: { 'content-type': 'text/html; charset=utf-8' },
+      });
+    return new Response(municipalHtml, {
+      status: 200,
+      headers: { 'content-type': 'text/html; charset=utf-8' },
+    });
+  };
+}
+if (offline && !job) {
+  const ctx = { env, userId: 'local-audit' };
+  const created = await createSearchJob(
+    {
+      title: 'Offline-Audit Suchlauf',
+      include_catalog: false,
+      include_open_data: false,
+      include_auctions: false,
+      include_classifieds: false,
+      include_discovery: false,
+      discover_sitemaps: false,
+      read_details: false,
+      max_requests: 500,
+    },
+    ctx,
+  );
+  job = created.job_id;
+  const fixtures = JSON.parse(
+    readFileSync(new URL('../tests/fixtures/reviewed-listings.json', import.meta.url), 'utf8'),
+  );
+  const now = new Date().toISOString();
+  await saveRecords(
+    job,
+    fixtures.map((item) => {
+      const raw = item.legacy_record ?? item;
+      return {
+        ...raw,
+        fetched_at: raw.fetched_at || now,
+        extraction_stage: raw.extraction_stage || 'detail',
+      };
+    }),
+    ctx,
+    true,
+  );
+  await enqueueTasks(
+    job,
+    [
+      {
+        kind: 'agent_discovery',
+        url: 'https://www.uedem.de/bauen-umwelt-wirtschaft/bauen-und-wohnen/baugrundstuecke',
+        query: 'Baugrundstück Gemeinde NRW unter 20000 EUR',
+      },
+    ],
+    ctx,
+  );
+}
+const worker = createWorker(() => 'local-audit');
 let counter = 0;
 const calls = [];
 async function call(name, args = {}, scope = 'live') {
@@ -310,19 +403,21 @@ try {
   await call('calculate_land_cashflows', cf, 'hypothetical_explicit_schema_example');
   await call('inspect_land_url', { url, text_chars: 8000 });
   const captured = await call('capture_land_document', { url, max_pdf_pages: 3 });
-  await call(
-    'inspect_land_url',
-    {
-      url: 'https://www.lgsa.de/de/grundstuecke/grundstueckdetailseite/landwirtschafts-garten-wohnbauflaeche/517-055-5-268/',
-      text_chars: 8000,
-    },
-    'live_tender_regression',
-  );
-  await call(
-    'inspect_land_url',
-    { url: 'https://mapio.net/gegend-new/164723-1-3-0-a/', text_chars: 8000 },
-    'live_index_card_regression',
-  );
+  if (offline || liveRegressions) {
+    await call(
+      'inspect_land_url',
+      {
+        url: 'https://www.lgsa.de/de/grundstuecke/grundstueckdetailseite/landwirtschafts-garten-wohnbauflaeche/517-055-5-268/',
+        text_chars: 8000,
+      },
+      offline ? 'offline_tender_regression' : 'live_tender_regression',
+    );
+    await call(
+      'inspect_land_url',
+      { url: 'https://mapio.net/gegend-new/164723-1-3-0-a/', text_chars: 8000 },
+      offline ? 'offline_index_card_regression' : 'live_index_card_regression',
+    );
+  }
   if (captured.id) {
     const doc = await call('get_land_document', { id: captured.id });
     const evidence = await call('link_land_evidence', {
@@ -539,8 +634,9 @@ try {
     dir + '/function-coverage.json',
     JSON.stringify(
       {
-        scope:
-          'Local actual worker MCP handlers, real public HTTP; explicit examples are separately tagged. No production transport.',
+        scope: offline
+          ? 'Local actual worker MCP handlers with deterministic offline fixture HTTP; explicit examples are separately tagged. No production transport.'
+          : 'Local actual worker MCP handlers, real public HTTP; explicit examples are separately tagged. No production transport.',
         at: new Date().toISOString(),
         calls,
         registered: TOOLS.length,

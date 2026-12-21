@@ -3,6 +3,8 @@ import { spawnSync } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { writeFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
+import { VERSION } from '../src/versions.mjs';
+import { TOOLS } from '../src/tools.mjs';
 if (process.stdin.isTTY) spawnSync('stty', ['-echo'], { stdio: 'inherit' });
 console.log('Ready for Sites request credential JSON on stdin (input is hidden).');
 const rl = createInterface({ input: process.stdin });
@@ -29,7 +31,7 @@ try {
     storage: health.storage,
   });
   assert.equal(r.status, 200);
-  assert.equal(health.version, '7.0.0');
+  assert.equal(health.version, VERSION);
   assert.equal(health.storage, true);
   const catalog = await fetch(origin + '/api/tools', {
     redirect: 'error',
@@ -38,7 +40,7 @@ try {
   });
   assert.equal(catalog.status, 200);
   const tools = (await catalog.json()).tools;
-  assert.equal(tools.length, 71);
+  assert.equal(tools.length, TOOLS.length);
   checks.push({ path: '/api/tools', http_status: catalog.status, registered_tools: tools.length });
   for (const path of ['/workflow.md', '/audit-v7.md']) {
     const md = await fetch(origin + path, {

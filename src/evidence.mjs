@@ -167,8 +167,9 @@ export async function linkEvidence(input, context) {
   if (!CHECK_IDS.includes(o.check_id)) throw new Error('Unbekannter Prüfpunkt.');
   const doc = await getDocument({ id: o.document_id }, context),
     quote = clean(o.quote),
-    statement = clean(o.statement);
-  if (!statement || quote.length < 20 || !doc.text_content.includes(quote))
+    statement = clean(o.statement),
+    matches = doc.text_content.includes(quote) || clean(doc.text_content).includes(quote);
+  if (!statement || quote.length < 20 || !matches)
     throw new Error(
       'Mindestens 20 Zeichen wortgetreues Zitat aus dem tatsächlich gespeicherten Dokument erforderlich.',
     );
@@ -211,7 +212,8 @@ export async function resolveEvidence(input, context) {
   const verified = new Map();
   for (const claim of r.results)
     if (
-      claim.text_content.includes(claim.quote) &&
+      (claim.text_content.includes(claim.quote) ||
+        clean(claim.text_content).includes(clean(claim.quote))) &&
       (await textHash(claim.text_content)) === claim.text_hash
     )
       verified.set(claim.id, {

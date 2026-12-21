@@ -22,6 +22,7 @@ export async function importSearchURLs(input, ctx) {
       },
       priority: 10,
       seed: true,
+      explicit_document_request: v.kind === 'pdf',
       discovery: {
         origin: 'user_or_model_submitted_url',
         discovered_via: v.discovered_via || null,

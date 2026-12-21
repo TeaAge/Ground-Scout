@@ -143,7 +143,12 @@ export function landCandidate(text, title, url, profile, now, _index = 0, explic
     title: clean(title).slice(0, 250) || 'Grundstücksangebot',
     location: explicit.location || locationExcerpt || geo?.postal_code || clean(text).slice(0, 150),
     state: profile.state && profile.state !== 'all' ? profile.state : (geo?.state ?? null),
-    state_basis: profile.state && profile.state !== 'all' ? 'source_region' : 'postal_reference',
+    state_basis:
+      profile.state && profile.state !== 'all'
+        ? 'source_region'
+        : geo
+          ? 'postal_reference'
+          : 'unknown',
     geo,
     source: /zwangsversteigerung/i.test(title + ' ' + text) ? 'auction' : 'sale',
     provider: profile.name,
@@ -361,11 +366,19 @@ export function parsePublicPage(
     } catch {
       // Malformed embedded JSON is ignored; the visible page fields remain the source.
     }
-  const main = profile.content_selector
-    ? document.querySelector(profile.content_selector)
-    : [...document.querySelectorAll('main,#inhalt,.immomakler-single')].find(
+  let main;
+  if (profile.content_selector) {
+    try {
+      main = document.querySelector(profile.content_selector);
+    } catch {
+      throw new Error('Ungültiger CSS-Selektor für Inhaltsbereich.');
+    }
+  } else {
+    main =
+      [...document.querySelectorAll('main,#inhalt,.immomakler-single')].find(
         (n) => clean(n.textContent).length > 30,
       ) || document.body;
+  }
   const text = plain(main || document.documentElement, detailScope ? url : null);
   if (!candidates.length) {
     const h = clean(document.querySelector('h1')?.textContent || title);
@@ -436,9 +449,11 @@ export async function readDocument(url, options = {}) {
         isEvalSupported: false,
         disableFontFace: true,
         useSystemFonts: false,
+        verbosity: 0,
       }),
       start = Math.max(1, options.start_pdf_page || 1),
-      limit = Math.min(doc.numPages, start + (options.max_pdf_pages || 25) - 1),
+      outOfRange = start > doc.numPages,
+      limit = outOfRange ? 0 : Math.min(doc.numPages, start + (options.max_pdf_pages || 25) - 1),
       chunks = [];
     try {
       for (let i = start; i <= limit; i++) {
@@ -462,12 +477,13 @@ export async function readDocument(url, options = {}) {
       ...metadata,
       total_pages: doc.numPages,
       page_spans,
-      page_start: start,
-      page_end: limit,
-      extracted_pages: Math.max(0, limit - start + 1),
-      next_pdf_page: limit < doc.numPages ? limit + 1 : null,
-      complete: start === 1 && limit === doc.numPages,
-      ocr_required: text.length < 20,
+      page_start: outOfRange ? null : start,
+      page_end: outOfRange ? null : limit,
+      extracted_pages: outOfRange ? 0 : Math.max(0, limit - start + 1),
+      next_pdf_page: !outOfRange && limit < doc.numPages ? limit + 1 : null,
+      out_of_range: outOfRange,
+      complete: !outOfRange && start === 1 && limit === doc.numPages,
+      ocr_required: !outOfRange && text.length < 20,
     };
   } else {
     const { parseOfferPage } = await import('./page-router.mjs'),

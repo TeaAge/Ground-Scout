@@ -1,4 +1,4 @@
-import {sqliteTable,text,integer,index,primaryKey} from 'drizzle-orm/sqlite-core';
+import {sqliteTable,text,integer,real,index,primaryKey} from 'drizzle-orm/sqlite-core';
 export const projects=sqliteTable('projects',{
   id:text('id').primaryKey(),ownerId:text('owner_id').notNull(),title:text('title').notNull(),status:text('status').notNull().default('researching'),payload:text('payload').notNull(),revision:integer('revision').notNull().default(1),createdAt:text('created_at').notNull(),updatedAt:text('updated_at').notNull()
 },t=>[index('idx_projects_owner_updated').on(t.ownerId,t.updatedAt)]);
@@ -13,7 +13,7 @@ export const evidenceClaims=sqliteTable('evidence_claims',{
 },t=>[index('idx_claims_owner_id').on(t.ownerId,t.id)]);
 export const marketObservations=sqliteTable('market_observations',{
   id:text('id').primaryKey(),ownerId:text('owner_id').notNull(),listingId:text('listing_id').notNull(),sourceUrl:text('source_url').notNull(),fingerprint:text('fingerprint').notNull(),payload:text('payload').notNull(),observedAt:text('observed_at').notNull()
-},t=>[index('idx_observations_owner_listing_time').on(t.ownerId,t.listingId,t.observedAt)]);
+},t=>[index('idx_observations_owner_listing_time').on(t.ownerId,t.listingId,t.observedAt),index('idx_observations_owner_time').on(t.ownerId,t.observedAt)]);
 export const crawlSources=sqliteTable('crawl_sources',{
  id:text('id').primaryKey(),ownerId:text('owner_id').notNull(),name:text('name').notNull(),config:text('config').notNull(),createdAt:text('created_at').notNull(),updatedAt:text('updated_at').notNull()
 },t=>[index('idx_crawl_sources_owner_updated').on(t.ownerId,t.updatedAt)]);
@@ -34,7 +34,7 @@ export const searchTasks=sqliteTable('search_tasks',{
  jobId:text('job_id').notNull(),ownerId:text('owner_id').notNull(),taskKey:text('task_key').notNull(),url:text('url').notNull(),host:text('host').notNull(),kind:text('kind').notNull(),status:text('status').notNull().default('queued'),priority:integer('priority').notNull().default(50),payload:text('payload').notNull(),report:text('report'),attempts:integer('attempts').notNull().default(0),retryAt:text('retry_at'),createdAt:text('created_at').notNull(),updatedAt:text('updated_at').notNull()
 },t=>[primaryKey({columns:[t.jobId,t.taskKey]}),index('idx_tasks_owner_job_queue').on(t.ownerId,t.jobId,t.status,t.priority),index('idx_tasks_owner_host').on(t.ownerId,t.jobId,t.host,t.status)]);
 export const searchListings=sqliteTable('search_listings',{
- jobId:text('job_id').notNull(),ownerId:text('owner_id').notNull(),listingKey:text('listing_key').notNull(),title:text('title').notNull(),location:text('location').notNull(),sourceUrl:text('source_url').notNull(),source:text('source').notNull(),state:text('state'),building:text('building').notNull(),solar:text('solar').notNull(),askingPrice:integer('asking_price'),valuation:integer('valuation'),area:integer('area'),expired:integer('expired').notNull().default(0),broker:integer('broker').notNull().default(0),payload:text('payload').notNull(),firstSeen:text('first_seen').notNull(),lastSeen:text('last_seen').notNull()
+ jobId:text('job_id').notNull(),ownerId:text('owner_id').notNull(),listingKey:text('listing_key').notNull(),title:text('title').notNull(),location:text('location').notNull(),sourceUrl:text('source_url').notNull(),source:text('source').notNull(),state:text('state'),building:text('building').notNull(),solar:text('solar').notNull(),askingPrice:real('asking_price'),valuation:real('valuation'),area:real('area'),expired:integer('expired').notNull().default(0),broker:integer('broker').notNull().default(0),payload:text('payload').notNull(),firstSeen:text('first_seen').notNull(),lastSeen:text('last_seen').notNull()
 },t=>[primaryKey({columns:[t.jobId,t.listingKey]}),index('idx_listings_owner_job').on(t.ownerId,t.jobId),index('idx_listings_job_price').on(t.ownerId,t.jobId,t.askingPrice)]);
 export const searchDocuments=sqliteTable('search_documents',{
  jobId:text('job_id').notNull(),ownerId:text('owner_id').notNull(),documentKey:text('document_key').notNull(),sourceUrl:text('source_url').notNull(),pageStart:integer('page_start').notNull(),payload:text('payload').notNull(),textContent:text('text_content').notNull(),createdAt:text('created_at').notNull()

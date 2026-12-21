@@ -30,7 +30,9 @@ try {
 }
 const launch = {
   headless: true,
-  executablePath: args.includes('--chromium') ? option('--chromium') : '/usr/bin/chromium',
+  executablePath: args.includes('--chromium')
+    ? option('--chromium')
+    : process.env.CHROMIUM_PATH || '/usr/bin/chromium',
   args: ['--no-sandbox', '--disable-dev-shm-usage'],
 };
 if (process.env.HTTPS_PROXY) launch.args.push('--proxy-server=' + process.env.HTTPS_PROXY);
@@ -72,11 +74,18 @@ try {
       )
         throw new Error('Access challenge; no capture attempted.');
       const html = await page.evaluate(() => {
+        const headParts = [];
+        const title = document.querySelector('title');
+        if (title) headParts.push(title.outerHTML);
+        for (const ld of document.querySelectorAll('script[type="application/ld+json"]'))
+          headParts.push(ld.outerHTML);
         const root = document.querySelector('main') || document.body,
           copy = root.cloneNode(true);
         for (const n of copy.querySelectorAll('script,style,svg,iframe,nav,header,footer'))
           n.remove();
-        return '<html><body>' + copy.outerHTML + '</body></html>';
+        return (
+          '<html><head>' + headParts.join('') + '</head><body>' + copy.outerHTML + '</body></html>'
+        );
       });
       if (html.length > 145000)
         throw new Error(

@@ -2,6 +2,7 @@
   {
     "title": "Baugrundstücke im Baugebiet „Vor dem Dorfe“ in Schulenrode frei – Gemeinde Cremlingen",
     "url": "https://www.cremlingen.de/aktuelles/baugrundstuecke-im-baugebiet-vor-dem-dorfe-in-schulenrode-frei",
+    "state": "ni",
     "discovered_at": "2026-10-08",
     "basis": "retrieved_web_search_lead",
     "authority_verified": false
@@ -9,6 +10,7 @@
   {
     "title": "Immobilienausschreibungen / Hansestadt Wismar",
     "url": "https://www.wismar.de/Aktuelles-Medien/Ausschreibungen/Immobilien/",
+    "state": "mv",
     "discovered_at": "2026-10-08",
     "basis": "retrieved_web_search_lead",
     "authority_verified": false
@@ -16,6 +18,7 @@
   {
     "title": "Ausschreibung Verkauf der Gemarkung Warnow, Flur 1, Flurstück 49/1 und Flur 2, Flurstück 74/1 zur Bereitstellung von 16 Bauplätzen laut B Plan / Amt Bützow-Land",
     "url": "https://www.buetzow.de/index.php?FID=2719.28899.1&ModID=7&object=tx%2C2719.5",
+    "state": "mv",
     "discovered_at": "2026-10-08",
     "basis": "retrieved_web_search_lead",
     "authority_verified": false
@@ -23,6 +26,7 @@
   {
     "title": "Stadt Schleswig | Bebaute Grundstücke und Immobilien",
     "url": "https://www.schleswig.de/bauen-stadtentwicklung/staedtische-immobilien-und-grundstuecke-zu-verkaufen/bebaute-grundstuecke-und-immobilien",
+    "state": "sh",
     "discovered_at": "2026-10-08",
     "basis": "retrieved_web_search_lead",
     "authority_verified": false
@@ -30,13 +34,15 @@
   {
     "title": "Baugrundstücke - Morbach",
     "url": "https://www.morbach.de/leben-arbeiten/planen-bauen/baugrundstuecke/?font=small",
+    "state": "rp",
     "discovered_at": "2026-10-08",
     "basis": "retrieved_web_search_lead",
     "authority_verified": false
   },
   {
-    "title": "Ausschreibung des kommunalen Grundstücks in Wismar West  / Hansestadt Wismar",
+    "title": "Ausschreibung des kommunalen Grundstücks in Wismar West / Hansestadt Wismar",
     "url": "https://www.wismar.de/Aktuelles-Medien/Pressemitteilungen/Ausschreibung-des-kommunalen-Grundst%C3%BCcks-in-Wismar-West-.php?FID=4176.3463.1",
+    "state": "mv",
     "discovered_at": "2026-10-08",
     "basis": "retrieved_web_search_lead",
     "authority_verified": false
@@ -44,6 +50,7 @@
   {
     "title": "Bauplätze und Grundstücke / Hansestadt Korbach",
     "url": "https://www.korbach.de/Stadt/Bauen-Umwelt/Wohnen-Planen-Bauen/Baupl%C3%A4tze-und-Grundst%C3%BCcke/",
+    "state": "he",
     "discovered_at": "2026-10-08",
     "basis": "retrieved_web_search_lead",
     "authority_verified": false
@@ -51,6 +58,7 @@
   {
     "title": "Baugrundstücke - Gemeinde Hövelhof",
     "url": "https://www.hoevelhof.de/de/hoevelhof/planen-und-bauen/baugrundstuecke.php",
+    "state": "nw",
     "discovered_at": "2026-10-08",
     "basis": "retrieved_web_search_lead",
     "authority_verified": false
@@ -58,6 +66,7 @@
   {
     "title": "Samtgemeinde Hesel | bauplaetze",
     "url": "https://rathaus.hesel.de/bauen/bauplaetze",
+    "state": "ni",
     "discovered_at": "2026-10-08",
     "basis": "retrieved_web_search_lead",
     "authority_verified": false
@@ -65,6 +74,7 @@
   {
     "title": "Baugrundstücke und Pachtflächen – Stadt Beverungen",
     "url": "https://www.beverungen.de/de/stadt/bauen-wohnen/baugrundstuecke-pachtflaechen.php",
+    "state": "nw",
     "discovered_at": "2026-10-08",
     "basis": "retrieved_web_search_lead",
     "authority_verified": false
@@ -72,6 +82,7 @@
   {
     "title": "Baugrundstücke | Stadt Höxter",
     "url": "https://www.hoexter.de/portal/seiten/baugrundstuecke-908000060-22101.html",
+    "state": "nw",
     "discovered_at": "2026-10-08",
     "basis": "retrieved_web_search_lead",
     "authority_verified": false
@@ -79,6 +90,7 @@
   {
     "title": "Onlinelesen - Ausschreibung Verkauf der Gemarkung Warnow, Flur 1, Flurstück 49/1 und Flur 2, Flurstück 74/1 zur Bereitstellung von 16 Bauplätzen laut B Plan",
     "url": "https://ol.wittich.de/titel/3411/ausgabe/2/2026/artikel/00000000000051793134-OL-3411-2026-6-2-0",
+    "state": "mv",
     "discovered_at": "2026-10-08",
     "basis": "retrieved_web_search_lead",
     "authority_verified": false
@@ -86,6 +98,7 @@
   {
     "title": "Verkauf eines unbebauten Grundstückes in Altefähr",
     "url": "https://www.stralsund.de/buerger/rathaus/ausschreibungen/Immobilien/Immobiliendatenbank/Immobilienangebote/expose-altefaehr-sundstrasse/index.html",
+    "state": "mv",
     "discovered_at": "2026-10-08",
     "basis": "retrieved_web_search_lead",
     "authority_verified": false
@@ -93,6 +106,7 @@
   {
     "title": "Immobilienangebote des Freistaats Bayern",
     "url": "https://www.immobilien.bayern.de/immobilien/",
+    "state": "by",
     "discovered_at": "2026-10-08",
     "basis": "retrieved_web_search_lead",
     "authority_verified": false
@@ -100,6 +114,7 @@
   {
     "title": "Bebaute und unbebaute Grundstücke / Landgesellschaft Sachsen-Anhalt mbH",
     "url": "https://www.lgsa.de/de/grundstuecke/bebaute-und-unbebaute-grundstuecke/",
+    "state": "st",
     "discovered_at": "2026-10-08",
     "basis": "retrieved_web_search_lead",
     "authority_verified": false
@@ -107,13 +122,7 @@
   {
     "title": "Suche - Staatsbetrieb Sächsisches Immobilien- und Baumanagement",
     "url": "https://www.immobilien.sachsen.de/suche.html",
-    "discovered_at": "2026-10-08",
-    "basis": "retrieved_web_search_lead",
-    "authority_verified": false
-  },
-  {
-    "title": "Wald und Landwirtschaft in Sachsen-Anhalt kaufen",
-    "url": "https://www.immobilienscout24.de/Suche/de/sachsen-anhalt/wald-landwirtschaft-kaufen",
+    "state": "sn",
     "discovered_at": "2026-10-08",
     "basis": "retrieved_web_search_lead",
     "authority_verified": false
@@ -121,34 +130,7 @@
   {
     "title": "Freie Baugrundstücke / Landgesellschaft Sachsen-Anhalt mbH",
     "url": "https://www.lgsa.de/de/grundstuecke/freie-baugrundstuecke/",
-    "discovered_at": "2026-10-08",
-    "basis": "retrieved_web_search_lead",
-    "authority_verified": false
-  },
-  {
-    "title": "Grundstück kaufen in Sachsen-Anhalt - ImmoScout24",
-    "url": "https://www.immobilienscout24.de/Suche/de/sachsen-anhalt/grundstueck-kaufen",
-    "discovered_at": "2026-10-08",
-    "basis": "retrieved_web_search_lead",
-    "authority_verified": false
-  },
-  {
-    "title": "Grundstück kaufen in Sachsen-Anhalt - 794 Angebote | immowelt",
-    "url": "https://www.immowelt.de/suche/kaufen/grundstueck/sachsen-anhalt/ad04de15",
-    "discovered_at": "2026-10-08",
-    "basis": "retrieved_web_search_lead",
-    "authority_verified": false
-  },
-  {
-    "title": "Grundstücke in Sachsen-Anhalt: Baugrundstücke in Sachsen-Anhalt finden",
-    "url": "https://www.immobilienscout24.de/Suche/de/sachsen-anhalt/grundstuecke",
-    "discovered_at": "2026-10-08",
-    "basis": "retrieved_web_search_lead",
-    "authority_verified": false
-  },
-  {
-    "title": "Grundstück kaufen in Sachsen-Anhalt - 810 Angebote | immowelt",
-    "url": "https://www.immowelt.de/suche/kaufen/grundstueck/sachsen-anhalt/ad04de15/",
+    "state": "st",
     "discovered_at": "2026-10-08",
     "basis": "retrieved_web_search_lead",
     "authority_verified": false
@@ -156,6 +138,7 @@
   {
     "title": "Nachlassimmobilien",
     "url": "https://www.immobilien.bayern.de/immobilien/nachlassimmobilien/index.html",
+    "state": "by",
     "discovered_at": "2026-10-08",
     "basis": "retrieved_web_search_lead",
     "authority_verified": false
@@ -163,55 +146,7 @@
   {
     "title": "Unsere Immobilienangebote und Immobiliengesuche",
     "url": "https://www.vermoegenundbau-bw.de/service/immobilien",
-    "discovered_at": "2026-10-08",
-    "basis": "retrieved_web_search_lead",
-    "authority_verified": false
-  },
-  {
-    "title": "Zwei Kirchen in Sachsen-Anhalt stehen zur Versteigerung",
-    "url": "https://www.welt.de/article6a6b2cbedd06dd5ef2e3f5a2",
-    "discovered_at": "2026-10-08",
-    "basis": "retrieved_web_search_lead",
-    "authority_verified": false
-  },
-  {
-    "title": "Auktionsalarm | DB Immobilien",
-    "url": "https://www.bahnliegenschaften.de/auktionsalarm/",
-    "discovered_at": "2026-10-08",
-    "basis": "retrieved_web_search_lead",
-    "authority_verified": false
-  },
-  {
-    "title": "Detailseite | DB Immobilien",
-    "url": "https://www.bahnliegenschaften.de/detailseite/6789-18-ha-grundstuecksareal-mit-potential/",
-    "discovered_at": "2026-10-08",
-    "basis": "retrieved_web_search_lead",
-    "authority_verified": false
-  },
-  {
-    "title": "Suchergebnisse | DB Immobilien",
-    "url": "https://www.bahnliegenschaften.de/suchergebnisse/",
-    "discovered_at": "2026-10-08",
-    "basis": "retrieved_web_search_lead",
-    "authority_verified": false
-  },
-  {
-    "title": "Detailseite | DB Immobilien",
-    "url": "https://www.bahnliegenschaften.de/detailseite/6805-unbebautes-grundstueck-in-dortmund-oestrich/",
-    "discovered_at": "2026-10-08",
-    "basis": "retrieved_web_search_lead",
-    "authority_verified": false
-  },
-  {
-    "title": "Startseite | DB Immobilien",
-    "url": "https://www.bahnliegenschaften.de/",
-    "discovered_at": "2026-10-08",
-    "basis": "retrieved_web_search_lead",
-    "authority_verified": false
-  },
-  {
-    "title": "Immobilien | DB Immobilien",
-    "url": "https://www.bahnliegenschaften.de/Immobilien/",
+    "state": "bw",
     "discovered_at": "2026-10-08",
     "basis": "retrieved_web_search_lead",
     "authority_verified": false
@@ -219,48 +154,31 @@
   {
     "title": "Auktionsobjekte - DB Immobilien Zentrale",
     "url": "https://www.bahnliegenschaften.de/auktionsobjekte.xhtml",
+    "state": "all",
     "discovered_at": "2026-10-08",
     "basis": "retrieved_web_search_lead",
     "authority_verified": false
   },
   {
-    "title": "Immobilien | DB Immobilien",
-    "url": "https://www.bahnliegenschaften.de/immobilien/",
+    "title": "Detailseite | DB Immobilien (18 ha Grundstücksareal)",
+    "url": "https://www.bahnliegenschaften.de/detailseite/6789-18-ha-grundstuecksareal-mit-potential/",
+    "state": "all",
     "discovered_at": "2026-10-08",
     "basis": "retrieved_web_search_lead",
     "authority_verified": false
   },
   {
-    "title": "Detailseite | DB Immobilien",
-    "url": "https://www.bahnliegenschaften.de/detailseite/6581-hallo-projektentwickler-ca-5-000/",
+    "title": "Detailseite | DB Immobilien (Dortmund-Oestrich)",
+    "url": "https://www.bahnliegenschaften.de/detailseite/6805-unbebautes-grundstueck-in-dortmund-oestrich/",
+    "state": "nw",
     "discovered_at": "2026-10-08",
     "basis": "retrieved_web_search_lead",
     "authority_verified": false
   },
   {
-    "title": "Detailseite | DB Immobilien",
+    "title": "Detailseite | DB Immobilien (Neuenhagen bei Berlin)",
     "url": "https://www.bahnliegenschaften.de/detailseite/6721-baugrundstueck-in-neuenhagen-bei-berlin/",
-    "discovered_at": "2026-10-08",
-    "basis": "retrieved_web_search_lead",
-    "authority_verified": false
-  },
-  {
-    "title": "Detailseite | DB Immobilien",
-    "url": "https://www.bahnliegenschaften.de/detailseite/6695-grosses-grundstueck-nahe-hauptbahnhof/",
-    "discovered_at": "2026-10-08",
-    "basis": "retrieved_web_search_lead",
-    "authority_verified": false
-  },
-  {
-    "title": "Stadt Schleswig | Landeseigene Grundstücke, Immobilien und Vermögensgegenstände erwerben",
-    "url": "https://www.schleswig.de/wir-fuer-sie/was-erledige-ich-wo/zustaendigkeitsfinder/vorgang/landeseigene-grundstuecke-und-immobilien-erwerben-1572",
-    "discovered_at": "2026-10-08",
-    "basis": "retrieved_web_search_lead",
-    "authority_verified": false
-  },
-  {
-    "title": "Stadt Schleswig | Schleswig: Landeseigene Grundstücke, Immobilien und Vermögensgegenstände erwerben",
-    "url": "https://www.schleswig.de/wir-fuer-sie/was-erledige-ich-wo/zustaendigkeitsfinder/vorgang-ort/24837/Schleswig/betretungs-oder-befahrenserlaubnis-fuer-ein-schutzgebiet-beantragen-1572?cHash=f770a82119e407d0e866e41bc267f09e",
+    "state": "bb",
     "discovered_at": "2026-10-08",
     "basis": "retrieved_web_search_lead",
     "authority_verified": false
@@ -268,216 +186,79 @@
   {
     "title": "Grundstücke Schleswig-Holstein | LGSH",
     "url": "https://www.lgsh.de/grundstuecksentwicklung/baugebiete/",
+    "state": "sh",
     "discovered_at": "2026-10-08",
     "basis": "retrieved_web_search_lead",
     "authority_verified": false
   },
   {
-    "title": "Deutsche Internet Immobilien Auktionen",
-    "url": "https://www.diia.de/?mobile=0",
-    "discovered_at": "2026-10-08",
-    "basis": "retrieved_web_search_lead",
-    "authority_verified": false
-  },
-  {
-    "title": "Deutsche Internet Immobilien Auktionen",
-    "url": "https://www.diia.de/?page=startPublic&thema=startPublic",
-    "discovered_at": "2026-10-08",
-    "basis": "retrieved_web_search_lead",
-    "authority_verified": false
-  },
-  {
-    "title": "Landeseigene Grundstücke, Immobilien und Vermögensgegenstände erwerben | Amt Schlei-Ostsee",
-    "url": "https://www.amt-schlei-ostsee.de/amtsverwaltung/was-erledige-ich-wo/leistungen/leistungen/ansicht/vorgang/verkauf-versteigerung-landeseigener-oder-kommuna/",
-    "discovered_at": "2026-10-08",
-    "basis": "retrieved_web_search_lead",
-    "authority_verified": false
-  },
-  {
-    "title": "Deutsche Internet Immobilien Auktionen",
-    "url": "https://w-ww.diia.de/",
-    "discovered_at": "2026-10-08",
-    "basis": "retrieved_web_search_lead",
-    "authority_verified": false
-  },
-  {
-    "title": "Deutsche Internet Immobilien Auktionen",
-    "url": "https://www.diia.de/?lang=en-gb",
-    "discovered_at": "2026-10-08",
-    "basis": "retrieved_web_search_lead",
-    "authority_verified": false
-  },
-  {
-    "title": "KIP | Die kommunale Immobilienplattform - Infos für Immobiliensuchende",
-    "url": "https://www.kip.net/infos-fuer-immobiliensuchende",
-    "discovered_at": "2026-10-08",
-    "basis": "retrieved_web_search_lead",
-    "authority_verified": false
-  },
-  {
-    "title": "KIP | Die kommunale Immobilienplattform – Immobilien schnell und einfach finden",
-    "url": "https://www.kip.net/",
-    "discovered_at": "2026-10-08",
-    "basis": "retrieved_web_search_lead",
-    "authority_verified": false
-  },
-  {
-    "title": "Landeseigene Grundstücke, Immobilien und Vermögensgegenstände erwerben - Amt Eidertal",
-    "url": "https://www.amt-eidertal.de/dienstleistung/anzeigen/id/8970138/landeseigene-oder-kommunale-grundst%C3%BCcke-immobilien-und-gegenst%C3%A4nde-erwerben.html",
-    "discovered_at": "2026-10-08",
-    "basis": "retrieved_web_search_lead",
-    "authority_verified": false
-  },
-  {
-    "title": "Amt Geltinger Bucht | Landeseigene Grundstücke, Immobilien und Vermögensgegenstände erwerben",
-    "url": "https://www.amt-geltingerbucht.de/buergerservice/was-erledige-ich-wo/vorgang/landeseigene-grundstuecke-immobilien-und-vermoegensgegenstaende-erwerben-1572",
-    "discovered_at": "2026-10-08",
-    "basis": "retrieved_web_search_lead",
-    "authority_verified": false
-  },
-  {
-    "title": "Landeseigene Grundstücke, Immobilien und Vermögensgegenstände erwerben | Amt Schlei-Ostsee",
-    "url": "https://www.amt-schlei-ostsee.de/amtsverwaltung/was-erledige-ich-wo/mitarbeiter/leistungen/ansicht/ort/24340/Eckernf%C3%B6rde/vorgang/verkauf-versteigerung-landeseigener-oder-kommuna/",
-    "discovered_at": "2026-10-08",
-    "basis": "retrieved_web_search_lead",
-    "authority_verified": false
-  },
-  {
-    "title": "Amt Nortorfer-Land: Detail",
-    "url": "https://www.amt-nortorfer-land.de/buergerservice-politik/rathaus/was-erledige-ich-wo/detail/verkauf-versteigerung-landeseigener-oder-kommunaler-grundstuecke-immobilien-1713",
-    "discovered_at": "2026-10-08",
-    "basis": "retrieved_web_search_lead",
-    "authority_verified": false
-  },
-  {
-    "title": "Deutsche Internet Immobilien Auktionen",
-    "url": "https://lumr.diia.de/?thema=auctions",
-    "discovered_at": "2026-10-08",
-    "basis": "retrieved_web_search_lead",
-    "authority_verified": false
-  },
-  {
-    "title": "Landeseigene Grundstücke, Immobilien und Vermögensgegenstände erwerben",
-    "url": "https://www.kiel.de/de/politik_verwaltung/service/_leistung.php?id=8970138",
-    "discovered_at": "2026-10-08",
-    "basis": "retrieved_web_search_lead",
-    "authority_verified": false
-  },
-  {
-    "title": "Amt Schenefeld: Detail",
-    "url": "https://www.amt-schenefeld.de/verwaltung-politik/die-amtsverwaltung/was-erledige-ich-wo/detail/verkauf-versteigerung-landeseigener-oder-kommunaler-grundstuecke-immobilien-4055?cHash=220e738247985b3a7e835f0fd5fe1510&print=1",
-    "discovered_at": "2026-10-08",
-    "basis": "retrieved_web_search_lead",
-    "authority_verified": false
-  },
-  {
-    "title": "Deutsche Internet Immobilien Auktionen",
-    "url": "https://ww.diia.de/?page=objectListRunning&thema=auctions",
-    "discovered_at": "2026-10-08",
-    "basis": "retrieved_web_search_lead",
-    "authority_verified": false
-  },
-  {
-    "title": "Deutsche Internet Immobilien Auktionen",
-    "url": "https://ww.w.diia.de/?loadObjectType=estate&page=objectListRunning&thema=auctions",
-    "discovered_at": "2026-10-08",
-    "basis": "retrieved_web_search_lead",
-    "authority_verified": false
-  },
-  {
-    "title": "Grundstück kaufen in Berlin | Bauplätze und Baugrundstücke auf dem kommunalen Immobilienportal Berlin | Seite 1",
+    "title": "Grundstück kaufen in Berlin | KIP",
     "url": "https://www.kip.net/berlin/bauen/grundstuecke/1",
+    "state": "be",
     "discovered_at": "2026-10-08",
     "basis": "retrieved_web_search_lead",
     "authority_verified": false
   },
   {
-    "title": "Grundstück kaufen im Ilm-Kreis | Bauplätze und Baugrundstücke auf dem kommunalen Immobilienportal Ilm-Kreis",
+    "title": "Grundstück kaufen im Ilm-Kreis | KIP",
     "url": "https://www.kip.net/thueringen/ilm-kreis/bauen/grundstuecke",
+    "state": "th",
     "discovered_at": "2026-10-08",
     "basis": "retrieved_web_search_lead",
     "authority_verified": false
   },
   {
-    "title": "Grundstück kaufen in der Region Hannover | Bauplätze und Baugrundstücke auf dem kommunalen Immobilienportal Region Hannover",
+    "title": "Grundstück kaufen in der Region Hannover | KIP",
     "url": "https://www.kip.net/niedersachsen/region-hannover/bauen/grundstuecke",
+    "state": "ni",
     "discovered_at": "2026-10-08",
     "basis": "retrieved_web_search_lead",
     "authority_verified": false
   },
   {
-    "title": "Grundstück kaufen in Werra-Suhl-Tal OT Dippach: Unbebautes Grundstück mit wunderschöner Sicht auf das Werratal ++ lt. Flächennutzungsplan Gemischte Baufläche ++ - Deutsche Internet Immobilien Auktionen",
-    "url": "https://lumr.diia.de/?loadObjectId=44095&loadObjectType=estate&page=auctionObjectDetail&thema=auctions",
-    "discovered_at": "2026-10-08",
-    "basis": "retrieved_web_search_lead",
-    "authority_verified": false
-  },
-  {
-    "title": "Grundstück kaufen im Landkreis Darmstadt-Dieburg | Bauplätze und Baugrundstücke auf dem kommunalen Immobilienportal Landkreis Darmstadt-Dieburg | Seite 1",
+    "title": "Grundstück kaufen im Landkreis Darmstadt-Dieburg | KIP",
     "url": "https://www.kip.net/hessen/ladadi/bauen/grundstuecke/1",
+    "state": "he",
     "discovered_at": "2026-10-08",
     "basis": "retrieved_web_search_lead",
     "authority_verified": false
   },
   {
-    "title": "Grundstück kaufen im Landkreis Teltow-Fläming | Bauplätze und Baugrundstücke auf dem kommunalen Immobilienportal Landkreis Teltow-Fläming",
+    "title": "Grundstück kaufen im Landkreis Teltow-Fläming | KIP",
     "url": "https://www.kip.net/brandenburg/teltow-flaeming/bauen/grundstuecke/1",
+    "state": "bb",
     "discovered_at": "2026-10-08",
     "basis": "retrieved_web_search_lead",
     "authority_verified": false
   },
   {
-    "title": "Grundstück kaufen im Landkreis Nordsachsen | Bauplätze und Baugrundstücke auf dem kommunalen Immobilienportal Landkreis Nordsachsen",
+    "title": "Grundstück kaufen im Landkreis Nordsachsen | KIP",
     "url": "https://www.kip.net/sachsen/landkreis-nordsachsen/bauen/grundstuecke/1",
+    "state": "sn",
     "discovered_at": "2026-10-08",
     "basis": "retrieved_web_search_lead",
     "authority_verified": false
   },
   {
-    "title": "Grundstück kaufen im Landkreis München | Bauplätze und Baugrundstücke auf dem kommunalen Immobilienportal Landkreis München",
+    "title": "Grundstück kaufen im Landkreis München | KIP",
     "url": "https://www.kip.net/bayern/landkreis-muenchen/bauen/grundstuecke",
+    "state": "by",
     "discovered_at": "2026-10-08",
     "basis": "retrieved_web_search_lead",
     "authority_verified": false
   },
   {
-    "title": "Grundstück kaufen im Landkreis Potsdam-Mittelmark | Bauplätze und Baugrundstücke auf dem kommunalen Immobilienportal Landkreis Potsdam-Mittelmark",
+    "title": "Grundstück kaufen im Landkreis Potsdam-Mittelmark | KIP",
     "url": "https://www.kip.net/brandenburg/potsdam-mittelmark/bauen/grundstuecke/1",
+    "state": "bb",
     "discovered_at": "2026-10-08",
     "basis": "retrieved_web_search_lead",
     "authority_verified": false
   },
   {
-    "title": "Grundstück kaufen im Landkreis Oder-Spree | Bauplätze und Baugrundstücke auf dem kommunalen Immobilienportal Landkreis Oder-Spree",
+    "title": "Grundstück kaufen im Landkreis Oder-Spree | KIP",
     "url": "https://www.kip.net/brandenburg/landkreis-oder-spree/bauen/grundstuecke",
-    "discovered_at": "2026-10-08",
-    "basis": "retrieved_web_search_lead",
-    "authority_verified": false
-  },
-  {
-    "title": "Deutsche Internet Immobilien Auktionen",
-    "url": "https://gratidao.por.mais.um.diia.de/?thema=auctions",
-    "discovered_at": "2026-10-08",
-    "basis": "retrieved_web_search_lead",
-    "authority_verified": false
-  },
-  {
-    "title": "Deutsche Internet Immobilien Auktionen",
-    "url": "https://ww.w.diia.de/?thema=auctions",
-    "discovered_at": "2026-10-08",
-    "basis": "retrieved_web_search_lead",
-    "authority_verified": false
-  },
-  {
-    "title": "Deutsche Internet Immobilien Auktionen",
-    "url": "https://w-ww.diia.de/?thema=auctions",
-    "discovered_at": "2026-10-08",
-    "basis": "retrieved_web_search_lead",
-    "authority_verified": false
-  },
-  {
-    "title": "Deutsche Internet Immobilien Auktionen",
-    "url": "https://gratidao.por.mais.um.diia.de/?page=objectListRunning&thema=auctions",
+    "state": "bb",
     "discovered_at": "2026-10-08",
     "basis": "retrieved_web_search_lead",
     "authority_verified": false
@@ -485,6 +266,7 @@
   {
     "title": "Wohnen - Hessische Landgesellschaft mbH",
     "url": "https://www.hlg.org/leistungsspektrum/baulandentwicklung/wohnen/",
+    "state": "he",
     "discovered_at": "2026-10-08",
     "basis": "retrieved_web_search_lead",
     "authority_verified": false
@@ -492,13 +274,7 @@
   {
     "title": "Objektübersicht - Sparkasse Bieterportal",
     "url": "https://www.spk-bieterportal.de/objektuebersicht",
-    "discovered_at": "2026-10-08",
-    "basis": "retrieved_web_search_lead",
-    "authority_verified": false
-  },
-  {
-    "title": "Bundesimmobilien kaufen: 22 Angebote der BImA",
-    "url": "https://select-smart.de/immobilien/bundesimmobilien/",
+    "state": "all",
     "discovered_at": "2026-10-08",
     "basis": "retrieved_web_search_lead",
     "authority_verified": false
@@ -506,6 +282,7 @@
   {
     "title": "Verkauf Grundstücke | Mühlhausen - mittelalterliche Reichsstadt",
     "url": "https://www.muehlhausen.de/rathaus-erkunden/amtliche-bekanntgaben/verkauf-grundstuecke/",
+    "state": "th",
     "discovered_at": "2026-10-08",
     "basis": "retrieved_web_search_lead",
     "authority_verified": false
@@ -513,6 +290,7 @@
   {
     "title": "Verkauf eines gemeindlichen Baugrundstücks | Gemeinde Großenseebach",
     "url": "https://www.grossenseebach.de/aktuelles/2026/2026-08/verkauf-eines-gemeindlichen-baugrundstuecks-in-grossenseebach/",
+    "state": "by",
     "discovered_at": "2026-10-08",
     "basis": "retrieved_web_search_lead",
     "authority_verified": false
@@ -520,6 +298,7 @@
   {
     "title": "Stadt Frankenberg Sachsen",
     "url": "https://m.frankenberg-sachsen.de/news-veranstaltungen/details.htm?newsID=1A0811085D0",
+    "state": "sn",
     "discovered_at": "2026-10-08",
     "basis": "retrieved_web_search_lead",
     "authority_verified": false
@@ -527,6 +306,7 @@
   {
     "title": "Verkauf von gemeindeeigenem Baugrundstück im Baugebiet „Auf Prinkheim“ – Gemeinde Plein",
     "url": "https://gemeinde-plein.de/bauen-und-wohnen/verkauf-von-gemeindeeigenem-baugrundstueck-im-baugebiet-auf-prinkheim/",
+    "state": "rp",
     "discovered_at": "2026-10-08",
     "basis": "retrieved_web_search_lead",
     "authority_verified": false
@@ -534,6 +314,7 @@
   {
     "title": "Bauvorhaben in der Gemeinde Steina - Gemeinde Steina in Sachsen",
     "url": "https://www.steina-sachsen.de/bauvorhaben.html",
+    "state": "sn",
     "discovered_at": "2026-10-08",
     "basis": "retrieved_web_search_lead",
     "authority_verified": false

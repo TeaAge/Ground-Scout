@@ -152,6 +152,11 @@ export function underwrite(input) {
           : 'price_exceeds_scenario';
   const sensitivity = o.sensitivity.map((s) => {
     if (s.high < s.low) throw new Error('Spannenobergrenze kleiner als Untergrenze.');
+    if (
+      s.field === 'holding_months' &&
+      (!Number.isInteger(s.low) || !Number.isInteger(s.high) || s.low < 1)
+    )
+      throw new Error('Haltedauer in der Sensitivität muss eine ganze Zahl >= 1 sein.');
     const lowInput = validate(RESALE_SCHEMA, { ...p, [s.field]: s.low }),
       highInput = validate(RESALE_SCHEMA, { ...p, [s.field]: s.high }),
       low = ceiling(lowInput, o.max_stress_loss_eur).robust_purchase_ceiling_eur,
@@ -170,7 +175,9 @@ export function underwrite(input) {
       {
         id: 'price',
         condition:
-          'Tatsächlicher Kaufpreis höchstens ' + result.robust_purchase_ceiling_eur + ' EUR',
+          result.robust_purchase_ceiling_eur === null || result.robust_purchase_ceiling_eur <= 0
+            ? 'Kein tragfähiger positiver Kaufpreis im aktuellen Szenario'
+            : 'Tatsächlicher Kaufpreis höchstens ' + result.robust_purchase_ceiling_eur + ' EUR',
         verified: false,
       },
       {
@@ -265,7 +272,9 @@ export function triage(record, filters) {
       r.price_eur == null ||
       r.price_unit_ambiguous ||
       r.price_refresh_required ||
-      r.price_review_required,
+      r.price_review_required ||
+      r.cost_review_required ||
+      r.object_selection_required,
     stale = !!r.source_stale;
   if (unavailable)
     tasks.push({
@@ -278,6 +287,20 @@ export function triage(record, filters) {
       priority: 0,
       id: 'area_conflict',
       reason: 'Widersprüchliche konkrete/Mindestfläche; kein Gesamtpreis ableitbar.',
+    });
+  if (r.object_selection_required)
+    tasks.push({
+      priority: 0,
+      id: 'object_selection',
+      reason:
+        'Mehrere Teilobjekte/Parzellen: konkretes Einzelgrundstück, Fläche und Gesamtpreis vor Bewertung klären.',
+    });
+  if (r.cost_review_required)
+    tasks.push({
+      priority: 0,
+      id: 'commission_terms',
+      reason:
+        'Widersprüchliche oder unklare Provisionsvereinbarung (Prozent/Festbetrag); Erwerbsnebenkosten klären.',
     });
   if (priceOpen)
     tasks.push({
@@ -368,8 +391,9 @@ export async function opportunities(input, ctx) {
       .bind(o.job_id, ctx.userId)
       .first();
   if (!job) throw new Error('Eigener Suchlauf nicht gefunden.');
-  const filters = JSON.parse(job.config).filters;
-  if ((JSON.parse(job.config).normalization_version || 0) < NORMALIZATION_VERSION)
+  const config = JSON.parse(job.config),
+    filters = config.filters || {};
+  if ((config.normalization_version || 0) < NORMALIZATION_VERSION)
     return {
       job_id: o.job_id,
       status: 'needs_repair',
@@ -390,6 +414,62 @@ export async function opportunities(input, ctx) {
     args = [o.job_id, ctx.userId];
   if (o.use === 'building') where += " AND building='indicated'";
   if (o.use === 'solar') where += " AND solar IN ('indicated','needs_review')";
+  if (filters.state && filters.state !== 'all') {
+    where +=
+      ' AND (state=?' + (filters.include_unverified_regions ? ' OR state IS NULL' : '') + ')';
+    args.push(filters.state);
+  }
+  if (filters.source && filters.source !== 'all') {
+    where += ' AND source=?';
+    args.push(filters.source);
+  }
+  if (filters.min_area_m2) {
+    where += ' AND area>=?';
+    args.push(filters.min_area_m2);
+  }
+  if (filters.max_area_m2) {
+    where += ' AND area<=?';
+    args.push(filters.max_area_m2);
+  }
+  if (filters.locality) {
+    where += ' AND instr(lower(location),lower(?))>0';
+    args.push(filters.locality);
+  }
+  if (filters.postal_prefix) {
+    const code = filters.postal_prefix + '[0-9]'.repeat(5 - filters.postal_prefix.length);
+    where += ' AND (location GLOB ? OR location GLOB ?)';
+    args.push(code + '*', '*[^0-9]' + code + '*');
+  }
+  if (filters.radius_km) {
+    where += " AND json_extract(payload,'$.distance_km_approx')<=?";
+    args.push(filters.radius_km);
+  }
+  for (const [key, operator] of [
+    ['auction_after', '>='],
+    ['auction_before', '<='],
+  ])
+    if (filters[key]) {
+      where +=
+        " AND (source!='auction' OR json_extract(payload,'$.auction_date')" + operator + '?)';
+      args.push(filters[key]);
+    }
+  const risks = {
+    partial: ['anteil'],
+    forest: ['wald', 'forst'],
+    access: ['wege', 'verkehrs', 'arrondierung', 'zufahrt'],
+    leasehold: ['erbbaurecht'],
+    contamination: ['bodenbelastung'],
+    building_duty: ['baupflicht', 'wiederverkauf'],
+  };
+  for (const risk of filters.excluded_risks || []) {
+    const terms = risks[risk];
+    if (!terms) continue;
+    where +=
+      " AND NOT EXISTS (SELECT 1 FROM json_each(json_extract(payload,'$.issues')) WHERE " +
+      terms.map(() => 'lower(value) LIKE ?').join(' OR ') +
+      ')';
+    args.push(...terms.map((t) => '%' + t + '%'));
+  }
   const count = (
       await db
         .prepare('SELECT count(*) AS n FROM search_listings WHERE ' + where)

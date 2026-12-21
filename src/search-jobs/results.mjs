@@ -10,6 +10,7 @@ import { NORMALIZATION_VERSION } from '../versions.mjs';
 import { getSearchJob } from './jobs.mjs';
 import {
   JOB_DOCUMENT_SCHEMA,
+  JOB_DOCUMENTS_SCHEMA,
   JOB_EXPORT_SCHEMA,
   JOB_FREEZE_LISTING_SCHEMA,
   JOB_GET_LISTING_SCHEMA,
@@ -328,7 +329,7 @@ export async function getSearchListing(input, ctx) {
   };
 }
 export async function listSearchDocuments(input, ctx) {
-  const o = validate(JOB_TASK_SCHEMA, input);
+  const o = validate(JOB_DOCUMENTS_SCHEMA, input);
   await jobRow(o.job_id, ctx);
   const db = evidenceDB(ctx),
     n = await db

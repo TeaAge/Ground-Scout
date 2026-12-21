@@ -351,15 +351,15 @@ export async function exportLLMContext(input, ctx) {
 }
 export async function deleteLLMSnapshot(input, ctx) {
   const o = validate(LLM_SNAPSHOT_SCHEMA, input),
-    db = evidenceDB(ctx);
-  await db
-    .prepare('DELETE FROM llm_snapshot_items WHERE snapshot_id=? AND owner_id=?')
-    .bind(o.snapshot_id, ctx.userId)
-    .run();
-  const r = await db
-    .prepare('DELETE FROM llm_snapshots WHERE id=? AND owner_id=?')
-    .bind(o.snapshot_id, ctx.userId)
-    .run();
+    db = evidenceDB(ctx),
+    [, r] = await db.batch([
+      db
+        .prepare('DELETE FROM llm_snapshot_items WHERE snapshot_id=? AND owner_id=?')
+        .bind(o.snapshot_id, ctx.userId),
+      db
+        .prepare('DELETE FROM llm_snapshots WHERE id=? AND owner_id=?')
+        .bind(o.snapshot_id, ctx.userId),
+    ]);
   return {
     schema_version: LLM_SCHEMA_VERSION,
     snapshot_id: o.snapshot_id,

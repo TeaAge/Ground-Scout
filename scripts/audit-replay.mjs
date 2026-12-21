@@ -17,7 +17,8 @@ let quotes = 0,
   packets = 0,
   mdChars = 0,
   jsonChars = 0;
-for (const raw of rows) {
+for (const item of rows) {
+  const raw = item.legacy_record ?? item;
   try {
     const r = normalizeOffer(raw);
     assert.deepEqual(normalizeOffer(r), r, 'Normalisation must be idempotent');

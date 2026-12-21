@@ -27,8 +27,8 @@ function git(args, auth = false) {
   return r.stdout.trim();
 }
 git(['init', '-b', credential.branch]);
-git(['config', 'user.name', 'Codex']);
-git(['config', 'user.email', 'codex@openai.com']);
+if (process.env.GIT_AUTHOR_NAME) git(['config', 'user.name', process.env.GIT_AUTHOR_NAME]);
+if (process.env.GIT_AUTHOR_EMAIL) git(['config', 'user.email', process.env.GIT_AUTHOR_EMAIL]);
 if (git(['remote']).split('\n').includes('origin'))
   git(['remote', 'set-url', 'origin', credential.remote_url]);
 else git(['remote', 'add', 'origin', credential.remote_url]);
@@ -37,22 +37,19 @@ git([
   'package.json',
   'package-lock.json',
   '.gitignore',
+  '.gitattributes',
   '.openai/hosting.json',
   'src',
   'scripts',
   'tests',
   'README.md',
+  'CHANGELOG.md',
   'db',
   'drizzle',
   'drizzle.config.ts',
   'docs',
 ]);
 const staged = git(['diff', '--cached', '--name-only']);
-if (staged)
-  git([
-    'commit',
-    '-m',
-    'Repair GroundScout 7 parsing, acquisition gates, source routing and repeatable full audits',
-  ]);
+if (staged) git(['commit', '-m', process.env.COMMIT_MESSAGE || 'Update GrundScout source bundle']);
 git(['push', 'origin', 'HEAD:' + credential.branch], true);
 console.log(JSON.stringify({ commit_sha: git(['rev-parse', 'HEAD']), branch: credential.branch }));

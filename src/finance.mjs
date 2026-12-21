@@ -162,26 +162,31 @@ export function calculateResale(input = {}) {
       : null;
   // Numeric search also handles the €2,500 transfer-tax exemption and minimum fees.
   const maxPrice = (predicate) => {
-    const totalAt = (p) =>
-      p +
-      o.remaining_rights_cost_eur +
-      transfer(p + o.remaining_rights_cost_eur, rate) +
-      Math.max(o.purchase_fee_min_eur, (p * o.purchase_fee_percent) / 100) +
-      (p * o.purchase_broker_percent) / 100 +
-      o.other_purchase_costs_eur +
-      o.improvement_eur +
-      o.loan_setup_eur +
-      o.monthly_costs_eur * o.holding_months +
-      base.loan_interest_eur;
-    if (!predicate(totalAt(0))) return null;
+    const at = (p) => {
+      const effectiveLoan = Math.min(o.loan_eur, p),
+        interest = (((effectiveLoan * o.annual_interest_percent) / 100) * o.holding_months) / 12,
+        total =
+          p +
+          o.remaining_rights_cost_eur +
+          transfer(p + o.remaining_rights_cost_eur, rate) +
+          Math.max(o.purchase_fee_min_eur, (p * o.purchase_fee_percent) / 100) +
+          (p * o.purchase_broker_percent) / 100 +
+          o.other_purchase_costs_eur +
+          o.improvement_eur +
+          o.loan_setup_eur +
+          o.monthly_costs_eur * o.holding_months +
+          interest;
+      return { total, loan: effectiveLoan };
+    };
+    if (!predicate(at(0))) return null;
     let lo = 0,
       hi = Math.max(o.sale_eur * 2, o.budget_eur * 2, 100000);
     for (let i = 0; i < 65; i++) {
       const p = (lo + hi) / 2;
-      if (predicate(totalAt(p))) lo = p;
+      if (predicate(at(p))) lo = p;
       else hi = p;
     }
-    return money(lo);
+    return Math.floor(lo * 100) / 100;
   };
   const afterSale = o.sale_eur * (1 - o.sale_broker_percent / 100) - o.sale_fixed_costs_eur;
   const beforeTaxTarget = !o.target_net_profit_eur
@@ -189,8 +194,8 @@ export function calculateResale(input = {}) {
     : o.income_tax_reserve_percent < 100
       ? o.target_net_profit_eur / (1 - o.income_tax_reserve_percent / 100)
       : Infinity;
-  const targetMax = maxPrice((total) => afterSale - total >= beforeTaxTarget),
-    budgetMax = maxPrice((total) => total - o.loan_eur + o.reserve_eur <= o.budget_eur);
+  const targetMax = maxPrice(({ total }) => afterSale - total >= beforeTaxTarget),
+    budgetMax = maxPrice(({ total, loan }) => total - loan + o.reserve_eur <= o.budget_eur);
   const notes = [
     'Szenario mit deinen Eingaben; Verkaufspreis, Haltedauer und Kosten sind keine Prognose.',
     'Reserve bleibt Liquidität und ist kein Aufwand. Darlehensrückzahlung wird nicht zusätzlich als Gewinnaufwand gezählt.',
@@ -260,6 +265,7 @@ export function calculateAuction(input = {}) {
   const o = validate(AUCTION_SCHEMA, input);
   if (!o.valuation_eur || !o.cash_bid_eur)
     throw new Error('Verkehrswert und Bargebot müssen positiv sein.');
+  if (o.reserve_eur >= o.budget_eur) throw new Error('Reserve muss kleiner als das Budget sein.');
   const totalBid = o.cash_bid_eur + o.remaining_rights_eur,
     ratio = totalBid / o.valuation_eur;
   const security = money(Math.max(o.valuation_eur * 0.1, o.security_requirement_eur)),

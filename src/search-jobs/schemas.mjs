@@ -80,6 +80,14 @@ export const JOB_TASK_SCHEMA = obj(
   },
   ['job_id'],
 );
+export const JOB_DOCUMENTS_SCHEMA = obj(
+  {
+    job_id: id,
+    offset: { type: 'integer', minimum: 0, maximum: 1000000, default: 0 },
+    limit: { type: 'integer', minimum: 1, maximum: 100, default: 40 },
+  },
+  ['job_id'],
+);
 export const JOB_LIST_SCHEMA = obj({
   limit: { type: 'integer', minimum: 1, maximum: 50, default: 20 },
 });

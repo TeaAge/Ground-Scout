@@ -4,6 +4,7 @@ import {
   priceEvidence,
   monetaryObservations,
   areaUnitDivisor,
+  explicitTotalPrice,
 } from './prices.mjs';
 import { parseHTML } from 'linkedom';
 import { clean, classify, parseSales, STATES, isWantedOrRental, germanDate } from './core.mjs';
@@ -312,10 +313,12 @@ export function classifiedDetail(html, url, profile, now) {
           ?.replaceAll('.', '')
           .replace(',', '.'),
       ) || null;
-  const pricedUnit =
-      monetaryObservations(priceText + ' ' + text).find(
-        (o) => o.unit !== 'object' && o.amount === amount,
-      )?.unit || (unitPriceIndicated(priceText, amount, text) ? 'm2' : 'object'),
+  const explicitTotal = amount != null && explicitTotalPrice(text, amount),
+    pricedUnit = explicitTotal
+      ? 'object'
+      : monetaryObservations(priceText + ' ' + text).find(
+          (o) => o.unit !== 'object' && o.amount === amount,
+        )?.unit || (unitPriceIndicated(priceText, amount, text) ? 'm2' : 'object'),
     unit = pricedUnit !== 'object';
   const structuredArea = landArea(
       clean(document.querySelector('#viewad-details')?.textContent || ''),

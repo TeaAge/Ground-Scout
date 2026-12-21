@@ -31,6 +31,7 @@ import {
   JOB_CREATE_SCHEMA,
   JOB_RUN_SCHEMA,
   JOB_TASK_SCHEMA,
+  JOB_DOCUMENTS_SCHEMA,
   JOB_LIST_SCHEMA,
   JOB_RESULTS_SCHEMA,
   JOB_IMPORT_SCHEMA,
@@ -328,7 +329,7 @@ const definitions = [
     'list_land_search_documents',
     'Gelesene PDF-Seitenfenster auflisten',
     'Paginierte Dokumentfenster mit Hash, Seitenumfang, OCR-/Textgrenzen und verknüpftem Anzeigenbezug. OCR und unvollständige Textfenster bleiben review.',
-    JOB_TASK_SCHEMA,
+    JOB_DOCUMENTS_SCHEMA,
     listSearchDocuments,
   ],
   [
