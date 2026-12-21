@@ -3,6 +3,7 @@ import { validate, RESALE_SCHEMA } from './finance.mjs';
 import { runExploitationModel } from './exploitation-finance.mjs';
 import { evidenceDB } from './evidence.mjs';
 import { acquisitionEstimate, TAX } from './core.mjs';
+import { germanTaxScenario } from './tax-scenario.mjs';
 const object = (properties, required = []) => ({
   type: 'object',
   properties,
@@ -208,6 +209,13 @@ export function underwrite(input) {
         verified: false,
       },
     ];
+  const baseScenario = strict.result?.scenarios?.base || null;
+  const tax_scenario = germanTaxScenario({
+    profit_eur: baseScenario?.profit_before_tax_reserve_eur ?? null,
+    holding_months: p.holding_months,
+    marginal_income_tax_percent: p.marginal_income_tax_percent ?? null,
+    prior_private_sales_5y: p.prior_private_sales_5y ?? 0,
+  });
   const text =
     '# Bedingte Kaufpreisgrenze\n\nStatus: ' +
     status +
@@ -242,12 +250,17 @@ export function underwrite(input) {
       .join('\n') +
     '\n\n## Erforderliche Bedingungen\n\n' +
     conditions.map((c) => '- ' + c.condition + ' — nicht verifiziert').join('\n') +
+    '\n\n## Steuer- & Haltedauer-Szenariohinweise (unverbindlich)\n\n' +
+    tax_scenario.warnings.map((w) => '- ' + w).join('\n') +
     '\n\nKapitalgrenze hält sämtliche vor dem Verkauf modellierten Kosten und Reserve bereit; Verkaufseinnahmen finanzieren keine vorherigen Ausgaben. Reserve ist kein Gewinnaufwand. Steuerpuffer ist keine Steuerberechnung. Für tatsächliche Zahlungszeitpunkte calculate_land_cashflows nutzen.';
   return {
     schema_version: 'groundscout.conditional_underwriting.v2',
     status,
     scenario_only: true,
     inputs_verified: false,
+    tax_advice: false,
+    tax_verified: false,
+    tax_scenario,
     investment_ready: false,
     price_satisfies_scenario: accepted,
     ...result,

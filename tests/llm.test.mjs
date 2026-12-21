@@ -391,7 +391,7 @@ test('Owner snapshot limit is explicit without affecting a second account', asyn
   }
 });
 test('LLM MCP schemas and compatibility text correspond to structured data, and docs/UI routes work', async () => {
-  assert.equal(TOOLS.length, 73);
+  assert.equal(TOOLS.length, 75);
   for (const t of TOOLS.filter((t) => t.name.includes('_llm_'))) assert.ok(t.outputSchema);
   const request = (method, params, identity = true) =>
     new Request('https://example.com/mcp', {

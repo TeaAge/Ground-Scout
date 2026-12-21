@@ -55,6 +55,32 @@ if (offline) {
         status: 200,
         headers: { 'content-type': 'text/html; charset=utf-8' },
       });
+    if (u.pathname.includes('/oparl/'))
+      return new Response(
+        JSON.stringify({
+          data: [
+            {
+              id: 'https://www.uedem.de/oparl/v1.1/paper/1',
+              type: 'https://schema.oparl.org/1.1/Paper',
+              name: 'Grundstücksverkauf im Baugebiet Nord (B-Plan Nr. 14)',
+              date: '2026-10-01',
+              web: 'https://www.uedem.de/ratsinfo/paper/1',
+            },
+            {
+              id: 'https://www.uedem.de/oparl/v1.1/paper/2',
+              type: 'https://schema.oparl.org/1.1/Paper',
+              name: 'Aufstellungsbeschluss Sondergebiet Freiflächen-PV Süd',
+              date: '2026-10-02',
+              web: 'https://www.uedem.de/ratsinfo/paper/2',
+            },
+          ],
+          links: {},
+        }),
+        {
+          status: 200,
+          headers: { 'content-type': 'application/json; charset=utf-8' },
+        },
+      );
     return new Response(municipalHtml, {
       status: 200,
       headers: { 'content-type': 'text/html; charset=utf-8' },
@@ -540,13 +566,24 @@ try {
       { snapshot_id: created.snapshot?.id ?? created.snapshot_id },
       'disposable_test',
     );
+  await call('get_land_watchlist', { use: 'all', limit: 20 });
+  await call('get_land_source_health', { job_id: job, limit: 20 });
+  await call('export_land_diligence_brief', { job_id: job, listing_key: key });
+  if (offline)
+    await call('search_oparl_leads', {
+      endpoint_url: 'https://www.uedem.de/oparl/v1.1/papers',
+      use: 'all',
+      max_pages: 1,
+    });
   // Facade transport is separately exercised with the same real run and actual dependencies.
   const p = { job_id: job };
   for (const a of [
     'inventory',
+    'watchlist',
     'jobs',
     'guide',
     'coverage',
+    'source_health',
     'discovery',
     'tasks',
     'status',
@@ -559,10 +596,17 @@ try {
   ])
     await facade(
       a,
-      ['inventory', 'jobs', 'guide'].includes(a)
+      ['inventory', 'watchlist', 'jobs', 'guide'].includes(a)
         ? {}
         : { ...p, ...(['index', 'export'].includes(a) ? { limit: 20, max_chars: 100000 } : {}) },
     );
+  await facade('diligence_brief', { ...p, listing_key: key });
+  if (offline)
+    await facade('oparl_leads', {
+      endpoint_url: 'https://www.uedem.de/oparl/v1.1/papers',
+      use: 'all',
+      max_pages: 1,
+    });
   const agentTask = await DB.prepare(
     "SELECT task_key FROM search_tasks WHERE job_id=? AND kind='agent_discovery' LIMIT 1",
   )

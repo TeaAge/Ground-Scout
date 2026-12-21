@@ -1,4 +1,5 @@
 import { TAX, STATES } from './core.mjs';
+import { germanTaxScenario } from './tax-scenario.mjs';
 
 export const money = (n) => Math.round(n * 100) / 100;
 const num = (defaultValue = 0, max = 100000000) => ({
@@ -83,6 +84,8 @@ export const RESALE_SCHEMA = schema({
   stress_sale_discount_percent: pct(20),
   stress_extra_months: { type: 'integer', minimum: 0, maximum: 120, default: 12 },
   stress_extra_costs_eur: num(1500),
+  marginal_income_tax_percent: { type: 'number', minimum: 0, maximum: 60 },
+  prior_private_sales_5y: { type: 'integer', minimum: 0, maximum: 100, default: 0 },
 });
 
 function transfer(base, rate) {
@@ -212,12 +215,20 @@ export function calculateResale(input = {}) {
     notes.push(
       'Bei Auktionen bestehenbleibende Rechte und weitere Steuer-/Gebührenbemessungsgrundlagen mit dem Gericht klären; dieses Modell ersetzt die Versteigerungsbedingungen nicht.',
     );
+  const tax_scenario = germanTaxScenario({
+    profit_eur: base.profit_before_tax_reserve_eur,
+    holding_months: o.holding_months,
+    marginal_income_tax_percent: o.marginal_income_tax_percent ?? null,
+    prior_private_sales_5y: o.prior_private_sales_5y ?? 0,
+  });
   return {
     inputs: o,
     scenario_only: true,
     sale_price_verified: false,
     cost_completeness_verified: false,
     tax_assessment_verified: false,
+    tax_advice: false,
+    tax_verified: false,
     investment_ready: false,
     financial_stress_status:
       stress.profit_after_tax_reserve_eur < 0
@@ -225,6 +236,7 @@ export function calculateResale(input = {}) {
         : 'nonnegative_in_stress_scenario',
     transfer_tax_rate: rate,
     scenarios: { base, stress, upside },
+    tax_scenario,
     break_even_sale_eur: breakEven === null ? null : money(breakEven),
     max_purchase_for_target_profit_eur: targetMax,
     max_purchase_for_budget_eur: budgetMax,

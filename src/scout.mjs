@@ -19,6 +19,8 @@ import {
 } from './market-inventory.mjs';
 import { WATCHLIST_SCHEMA, marketWatchlist } from './watchlist.mjs';
 import { OPARL_SCHEMA, searchOparlLeads } from './oparl.mjs';
+import { SOURCE_HEALTH_SCHEMA, sourceHealth } from './source-health.mjs';
+import { DILIGENCE_BRIEF_SCHEMA, exportDiligenceBrief } from './diligence-brief.mjs';
 import {
   validate,
   RESALE_SCHEMA,
@@ -153,6 +155,8 @@ export const ACTION_SCHEMAS = {
   cashflows: CASHFLOW_SCHEMA,
   watchlist: WATCHLIST_SCHEMA,
   oparl_leads: OPARL_SCHEMA,
+  source_health: SOURCE_HEALTH_SCHEMA,
+  diligence_brief: DILIGENCE_BRIEF_SCHEMA,
 };
 const modelSchemas = {
   resale: RESALE_SCHEMA,
@@ -257,6 +261,8 @@ const actionHandlers = {
   freeze: snapshotSearchJob,
   watchlist: marketWatchlist,
   oparl_leads: searchOparlLeads,
+  source_health: sourceHealth,
+  diligence_brief: exportDiligenceBrief,
 };
 function executeScout(input, ctx) {
   const { action, parameters } = validate(SCOUT_SCHEMA, input);

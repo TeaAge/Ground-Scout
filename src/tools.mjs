@@ -14,6 +14,8 @@ import {
 } from './market-inventory.mjs';
 import { WATCHLIST_SCHEMA, marketWatchlist } from './watchlist.mjs';
 import { OPARL_SCHEMA, searchOparlLeads } from './oparl.mjs';
+import { SOURCE_HEALTH_SCHEMA, sourceHealth } from './source-health.mjs';
+import { DILIGENCE_BRIEF_SCHEMA, exportDiligenceBrief } from './diligence-brief.mjs';
 import { SCOUT_SCHEMA, scout } from './scout.mjs';
 import {
   REPAIR_SCHEMA,
@@ -226,6 +228,20 @@ const definitions = [
     'Liest öffentliche OParl-JSON-Endpunkte für kommunale Tagesordnungen/Beschlüsse zu Bauland und Freiflächen-PV (strikt getrennt). Kein Kaufangebot (not_an_offer: true, price_eur: null); robots.txt und SSRF-Schutz aktiv.',
     OPARL_SCHEMA,
     searchOparlLeads,
+  ],
+  [
+    'get_land_source_health',
+    'Quellengesundheit und Adapter-Erfolgsquoten auswerten',
+    'Aggregiert pro Host und Adaptertyp Erfolgsquote, Sperr-, Fehler- und Prüfanteil, 0-Treffer-Seiten sowie letzte erfolgreiche Beobachtung aus eigenen Suchlauf-Aufgaben. Keine Umgehung gesperrter Quellen.',
+    SOURCE_HEALTH_SCHEMA,
+    sourceHealth,
+  ],
+  [
+    'export_land_diligence_brief',
+    'Offline-Due-Diligence-Checkliste & Anfrageentwürfe exportieren',
+    'Erstellt aus offenen Pflichtprüfungen, Risikohinweisen, ungelesenen Anlagen und amtlichen Geoportalen eine objektbezogene Checkliste und kopierbare Anfrageentwürfe (Gemeinde/Bauamt/Verkäufer) als Offline-Markdown. Rein menschliche Aktion (manual_human_action_only: true); keinerlei Versand.',
+    DILIGENCE_BRIEF_SCHEMA,
+    exportDiligenceBrief,
   ],
   [
     'repair_land_search_job',
