@@ -39,9 +39,9 @@ Lokaler Chromium-Test: Prüfprioritäten, Marktgedächtnis, Qualitätsfunnel, LL
 
 Die ausführliche Primärrecherche und umgesetzte Grenzen sind in der Website abrufbar:
 
-- [Neue Architektur, ökonomische Mechanismen und Grenzen](https://grundscout.juriii.chatgpt.site/verbesserungen.md)
-- [Recherche alternativer Quellen-/Suchansätze](https://grundscout.juriii.chatgpt.site/neue-suchansaetze.md)
-- [Exakte LLM-Arbeitsanleitung](https://grundscout.juriii.chatgpt.site/workflow.md)
+- [Neue Architektur, ökonomische Mechanismen und Grenzen](verbesserungen-v5.md)
+- [Recherche alternativer Quellen-/Suchansätze](../neue-suchansaetze.md)
+- [Exakte LLM-Arbeitsanleitung](../langsuche.md)
 
 Neue LLM-Aktionen: inventory, events, backfill, refresh, opportunities, underwrite. Bestehende Spezialwerkzeuge bleiben erhalten: 71 gesamt, 12 im kompakten Standardkatalog.
 
