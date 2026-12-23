@@ -10,10 +10,13 @@ import {
 } from './court-flats.mjs';
 import { appraisalsFor, caseKey } from './appraisals.mjs';
 import {
+  cheapPlots,
   evaluatePlot,
+  notForBuilding,
   officialLandValue,
   parsePlotLot,
   permitNote,
+  plotFaults,
   plotPriceLevel,
 } from './court-plots.mjs';
 import { evaluateAuctionGarage, garageRentLevel, groupAuctionGarages } from './auction-garages.mjs';
@@ -52,6 +55,7 @@ import { auctions } from './sources.mjs';
 const STATE_CODES = Object.keys(STATES).filter((s) => s !== 'all');
 export const HUNT_STRATEGIES = [
   'court_plots',
+  'plot_offers',
   'court_flats',
   'garden_land',
   'houses',
@@ -336,6 +340,109 @@ const NEIGHBOURS = {
   by: ['bw', 'th', 'he'],
   ni: ['nw', 'st', 'sh'],
 };
+const plotPages = (states) =>
+  states
+    .filter((s) => STATE_PAGES[s])
+    .flatMap((s) =>
+      ['baugrundstueck', 'bauplatz', 'bauland'].flatMap((term) =>
+        [1, 2, 3, 4, 5].map(
+          (n) =>
+            `https://www.kleinanzeigen.de/s-grundstuecke-garten/${STATE_PAGES[s][0]}/${n > 1 ? `seite:${n}/` : ''}${term}/k0c207l${STATE_PAGES[s][1]}`,
+        ),
+      ),
+    );
+
+// Plots on the open market asking clearly less than their neighbours.
+async function huntPlotOffers(p, ctx) {
+  const list = await readPages(plotPages(p.states), classifiedCards, ctx.read);
+  const cards = [...new Map(list.pages.flatMap((x) => x.value.map((c) => [c.url, c]))).values()];
+  // A quarter off the asking price is the most a buyer can hope to negotiate.
+  const cheap = cheapPlots(cards, { max_price_eur: p.budget_eur * 1.2 });
+  const details = await readPages(
+    cheap.map(({ card }) => card.url),
+    classifiedOffer,
+    ctx.read,
+  );
+  const byURL = new Map(details.pages.map((x) => [x.url, x.value]));
+  const candidates = cheap.map(({ card, level }) => {
+    const offer = byURL.get(card.url);
+    const text = `${card.title} ${offer?.text || card.text}`;
+    const common = {
+      strategy: 'plot_offers',
+      title: card.title,
+      location: card.location,
+      url: card.url,
+      price_eur: card.price_eur,
+      price_kind: 'Angebotspreis',
+      evidence: { plots: level },
+      offer: { ...card, ...offer },
+    };
+    const faults = plotFaults(text);
+    if (notForBuilding(text)) faults.push('Laut Anzeige kein sicherer Bauplatz in Deutschland.');
+    // Some sellers advertise a village plot under the next big town.
+    const named = /\b(\d{5})\s+\p{Lu}/u.exec(offer?.text || '')?.[1];
+    const real = named && !String(card.location).startsWith(named) && postalLocation(named);
+    if (real && distanceKm(card, real) > 8)
+      faults.push(`Anzeige steht unter ${card.location}, der Platz liegt aber in ${named}.`);
+    if (level.q25 > (card.price_eur / card.area_m2) * 3)
+      faults.push(
+        'Die Nachbarplätze sind über dreimal so teuer: anderer Markt oder verschwiegener Mangel.',
+      );
+    if (!offer) faults.push('Anzeige nicht mehr lesbar.');
+    if (faults.length) return { ...common, verdict: 'REJECT', reasons: faults };
+    // The seller knows the place: more than half on top of the asking price is not believed.
+    const resale = Math.round(Math.min(level.q25 * 0.85 * card.area_m2, card.price_eur * 1.5));
+    const extras = [
+      [
+        /(?:zwei|2|drei|3) (?:separate )?(?:flurstücke|parzellen|bauplätze)|teilbar/i,
+        'Laut Anzeige getrennt verkäufliche Teile: der erste Verkauf holt einen Teil des Geldes zurück.',
+      ],
+      [
+        /bauvor(?:bescheid|antrag|anfrage)|baugenehmigung|bebauungsplan/i,
+        'Laut Anzeige gibt es schon Bauvorbescheid, Genehmigung oder Bebauungsplan: schriftlich zeigen lassen.',
+      ],
+    ]
+      .filter(([re]) => re.test(text))
+      .map(([, note]) => note);
+    const model = evaluatePlot({
+      price_eur: card.price_eur,
+      resale_eur: resale,
+      state: offer.state || card.state || undefined,
+      purchase_fee_pct: 2,
+      income_tax_percent: p.income_tax_percent,
+      budget_eur: p.budget_eur,
+    });
+    const max = model.max_purchase_price_eur;
+    const verdict = max >= card.price_eur * 0.75 ? 'MARGINAL' : 'REJECT';
+    return {
+      ...common,
+      verdict,
+      max_price_eur: max,
+      model,
+      reasons: [
+        `Gefordert ${Math.round(card.price_eur / card.area_m2)} €/m², ${level.offers} Bauplätze ${level.scope}: unteres Viertel ${level.q25} €/m², Mitte ${level.median} €/m².`,
+        max ? `Höchstens ${max} € zahlen.` : 'Kein Preis erfüllt die Regel.',
+        ...extras,
+        `Geplanter Verkauf für ${resale} € nach ${model.base.months} Monaten, schlechter Fall 20 % weniger nach ${model.stress.months} Monaten.`,
+        'Der Preis liegt weit unter der Nachbarschaft. Der Grund dafür ist unbekannt, deshalb nie besser als „knapp“.',
+        ...level.comparables
+          .slice(0, 4)
+          .map(
+            (c) => `Vergleich in ${Math.round(c.km)} km: ${c.eur_m2} €/m², ${c.location}: ${c.url}`,
+          ),
+      ],
+      checks: [
+        'Verkäufer fragen, warum der Platz so günstig ist und wie lange er schon angeboten wird; Maklergebühr klären.',
+        'Beim Bauamt schriftlich fragen: bebaubar nach § 30 oder § 34 BauGB, Waldabstand, Baulasten, offene Erschließungsbeiträge.',
+        'Grundstück ansehen; Hang, Zufahrt und Erdarbeiten von einem Tiefbauer schätzen lassen.',
+        'Grundbuchauszug lesen und amtlichen Bodenrichtwert der genauen Zone abfragen.',
+        'Kaufvertrag nur mit Rücktrittsrecht, falls die Bauvoranfrage abgelehnt wird.',
+      ],
+    };
+  });
+  return { candidates, found: cards.length, errors: [...list.errors, ...details.errors] };
+}
+
 async function huntCourtPlots(p, ctx) {
   const feed = await courtLots({ fetcher: ctx.read.fetcher, pauseMs: ctx.read.pauseMs });
   const soon = new Date(ctx.now + 14 * 86400000).toISOString().slice(0, 10);
@@ -371,16 +478,7 @@ async function huntCourtPlots(p, ctx) {
     }
   }
   const states = [...new Set(open.flatMap((x) => [x.state, ...(NEIGHBOURS[x.state] || [])]))];
-  const urls = states
-    .filter((s) => STATE_PAGES[s])
-    .flatMap((s) =>
-      ['baugrundstueck', 'bauplatz', 'bauland'].flatMap((term) =>
-        [1, 2, 3, 4, 5].map(
-          (n) =>
-            `https://www.kleinanzeigen.de/s-grundstuecke-garten/${STATE_PAGES[s][0]}/${n > 1 ? `seite:${n}/` : ''}${term}/k0c207l${STATE_PAGES[s][1]}`,
-        ),
-      ),
-    );
+  const urls = plotPages(states);
   const local = open.length
     ? await readPages(urls, classifiedCards, ctx.read)
     : { pages: [], errors: [] };
@@ -406,7 +504,8 @@ async function huntCourtPlots(p, ctx) {
     if (x.faults.length) return { ...common, verdict: 'REJECT', reasons: x.faults };
     // Never plan with more than the court value, and with less when the neighbourhood asks less.
     const resale = Math.min(
-      x.valuation_eur * 0.85,
+      // Where nobody bid half the value, the market has already answered the expert.
+      x.valuation_eur * (x.limits_lapsed ? 0.6 : 0.85),
       level.reliable ? level.q25 * 0.9 * x.land_m2 - deducted : Infinity,
       x.land_value_eur_m2 ? x.land_value_eur_m2 * x.land_m2 : Infinity,
     );
@@ -1142,6 +1241,7 @@ export async function huntInvestments(
   const ctx = { now, auctions: auctionSearch, read: { fetcher, workers, pauseMs } };
   const jobs = {
     court_plots: huntCourtPlots,
+    plot_offers: huntPlotOffers,
     court_flats: huntCourtFlats,
     garden_land: huntGardens,
     houses: huntHouses,
@@ -1228,7 +1328,8 @@ export function huntMarkdown(r) {
   for (const c of r.candidates) {
     // A limited bid is shown at that bid; the figures at the valuation would mislead.
     const limited =
-      (c.verdict === 'BID_LIMIT' || (c.verdict === 'MARGINAL' && c.strategy === 'court_plots')) &&
+      (c.verdict === 'BID_LIMIT' ||
+        (c.verdict === 'MARGINAL' && ['court_plots', 'plot_offers'].includes(c.strategy))) &&
       c.model.at_max_bid;
     const m = limited || c.model;
     lines.push(

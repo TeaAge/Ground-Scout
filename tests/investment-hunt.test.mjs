@@ -7,6 +7,7 @@ import {
 } from '../src/auction-garages.mjs';
 import { appraisalsFor, caseKey, parseAppraisalPage } from '../src/appraisals.mjs';
 import {
+  cheapPlots,
   evaluatePlot,
   officialLandValue,
   parsePlotLot,
@@ -907,6 +908,9 @@ test('court plots: nearest comparables decide and the three cases get worse', ()
   assert.equal(plotPriceLevel([...far, ...same], lot).median, 70);
   assert.equal(plotPriceLevel(far, lot).offers, 3);
   assert.equal(plotPriceLevel([at(5, 400, '1')], lot).offers, 0);
+  // One estate with ten equal plots counts three times at most.
+  const estate = Array.from({ length: 10 }, (_, i) => at(4 + i / 100, 90, '2'));
+  assert.equal(plotPriceLevel(estate, lot).offers, 3);
   // The advert for the auctioned plot itself is no evidence.
   assert.equal(plotPriceLevel([at(0, 52, '67822', 'Versteigerung Bauplatz')], lot).offers, 0);
   const m = evaluatePlot({ price_eur: 37000, resale_eur: 35150, state: 'rp' });
@@ -919,7 +923,7 @@ test('court plots: nearest comparables decide and the three cases get worse', ()
   assert.equal(severe.months, 60);
 });
 
-test('court plots: a run ranks lots without a legal minimum first', async () => {
+test('court plots: a failed earlier date lowers the planned resale', async () => {
   const items = [
     plotItem({
       id: 'p2',
@@ -954,8 +958,12 @@ test('court plots: a run ranks lots without a legal minimum first', async () => 
     { fetcher, pauseMs: 0, now: Date.parse('2027-01-02') },
   );
   assert.equal(r.candidates.length, 2);
-  assert.equal(r.candidates[0].offer.id, 'p1');
-  assert.equal(r.candidates[0].verdict, 'BID_LIMIT');
+  // Nobody bid half the value of p1 before: the plan sells far below the court's figure.
+  const p1 = r.candidates.find((c) => c.offer.id === 'p1');
+  const p2 = r.candidates.find((c) => c.offer.id === 'p2');
+  assert.equal(p1.model.assumptions.resale_eur, 22200);
+  assert.equal(p1.verdict, 'REJECT');
+  assert.equal(p2.verdict, 'MARGINAL');
   assert.match(huntMarkdown(r), /Höchstgebot/);
 });
 
@@ -975,4 +983,28 @@ test('court plots: official land value, lapsed permits and foreign markets', asy
   const now = Date.parse('2027-01-02');
   assert.match(permitNote('Bauschein 146/22 vom 14.06.2023', now), /erloschen/);
   assert.equal(permitNote('Bauschein vom 14.06.2025', now), null);
+});
+
+test('plot offers: only building plots far below their neighbours, never better than marginal', async () => {
+  const mk = (id, title, price, place = '99848 Wutha-Farnroda') =>
+    card({ id, title, price: `${price} €`, place, area: '1.000 m²', category: 207 });
+  const adverts = [
+    mk('c1', 'Bauplatz in ruhiger Lage', 25000),
+    mk('c2', 'Erholungsgrundstück', 12000),
+    ...[80, 90, 100, 110, 120].map((m, i) => mk(`n${i}`, 'Bauplatz', m * 1000)),
+  ].join('');
+  const fetcher = async () => ({ text: adverts });
+  const { classifiedCards } = await import('../src/live-offers.mjs');
+  const cheap = cheapPlots(classifiedCards(adverts), { max_price_eur: 60000 });
+  assert.deepEqual(
+    cheap.map((x) => x.card.price_eur),
+    [25000],
+  );
+  const r = await huntInvestments(
+    { strategies: ['plot_offers'], states: ['th'] },
+    { fetcher, pauseMs: 0, now: Date.parse('2027-01-02') },
+  );
+  assert.equal(r.candidates.length, 1);
+  assert.ok(['MARGINAL', 'REJECT'].includes(r.candidates[0].verdict));
+  assert.match(huntMarkdown(r), /Bauplatz in ruhiger Lage/);
 });

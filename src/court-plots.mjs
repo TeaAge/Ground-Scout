@@ -39,7 +39,7 @@ export function parsePlotLot(lot, appraisal = null) {
         .filter(Boolean)
         .join('. ')
     : '';
-  const faults = FAULTS.filter(([re]) => re.test(`${own} ${expert}`)).map(([, note]) => note);
+  const faults = plotFaults(`${own} ${expert}`);
   if (lot.blocked) faults.push('Bruchteil, Erbbaurecht oder schwerer Mangel.');
   if (appraisal?.permit_problem) faults.push('Gutachten nennt ein Problem mit der Genehmigung.');
   return {
@@ -53,8 +53,37 @@ export function parsePlotLot(lot, appraisal = null) {
 
 const NO_COMPARISON =
   /suche|gesuch|gartengrund|gartenland|schrebergarten|freizeit|wald(?:stück|grund|fläche)|wiese|acker|erbbau|erbpacht|traumhaus|fertighaus|massivhaus|inkl(?:usive|\.)? haus|haus inkl|mit haus|town ?& ?country|reserviert|immobilieninteressenten|chance auf den immobilienkauf|verkehrswert|versteigerung|gewerbe|industrie|mehrfamilien|doppelhaushälften|bauträgerprojekt/i;
+export const plotFaults = (text) => FAULTS.filter(([re]) => re.test(text)).map(([, note]) => note);
+
+const NO_BUILDING_PLOT =
+  /erholung|freizeit|garten|wochenend|camping|bauerwartung|rohbauland|außenbereich|nicht bebaubar|keine bebauung|keine baugenehmigung|landwirtschaft|pferd|weide|anteil|tausch|ferien(?:park|siedlung)|noch nicht erschlossen|potentielles bau|grünland|griechenland|kroatien|kaliningrad|russland|ungarn|bulgarien|rumänien|polen|spanien|italien|türkei|bosnien|serbien|schweden|paraguay/i;
+// Said of the plot in the advert's full text.
+export const notForBuilding = (text) => NO_BUILDING_PLOT.test(text);
+// Advertised plots asking clearly less than their neighbours. Fixed price, no rival bidders, but
+// a cheap plot usually has a reason: it has to be found before the notary.
+export function cheapPlots(cards, { max_price_eur, maxKm = 12, share = 0.65 }) {
+  return cards
+    .filter(
+      (c) =>
+        c.latitude &&
+        c.price_eur >= 8000 &&
+        c.price_eur <= max_price_eur &&
+        c.area_m2 >= 250 &&
+        c.area_m2 <= 2500 &&
+        c.price_eur / c.area_m2 >= 10 &&
+        !NO_COMPARISON.test(`${c.title} ${c.text}`) &&
+        !NO_BUILDING_PLOT.test(`${c.title} ${c.text}`),
+    )
+    .map((c) => ({ card: c, level: plotPriceLevel(cards, c, { maxKm, exclude: [c.url] }) }))
+    .filter(({ card, level }) => {
+      return level.offers >= 4 && card.price_eur / card.area_m2 <= level.q25 * share;
+    });
+}
+
 export function plotPriceLevel(cards, lot, { maxKm = 18, exclude = [] } = {}) {
   const offers = [];
+  // Twenty adverts from one estate are one voice, so each place counts at most three times.
+  const voices = new Map();
   for (const c of cards) {
     if (!c.price_eur || !c.latitude || exclude.includes(c.url)) continue;
     if (!(c.area_m2 >= 250 && c.area_m2 <= 2000)) continue;
@@ -67,6 +96,9 @@ export function plotPriceLevel(cards, lot, { maxKm = 18, exclude = [] } = {}) {
     if (!sameTown && court && perM2 > court * 4) continue;
     const km = distanceKm(lot, c);
     if (km > maxKm) continue;
+    const place = `${String(c.location).slice(0, 5)}:${Math.round(perM2 / 25)}`;
+    voices.set(place, (voices.get(place) || 0) + 1);
+    if (voices.get(place) > 3) continue;
     offers.push({
       eur_m2: Math.round(perM2),
       area_m2: c.area_m2,
@@ -151,6 +183,8 @@ export const PLOT_MODEL_SCHEMA = {
     months_to_sale: number(1, 120, 30),
     preparation_eur: number(0, 100000, 3000),
     hours: number(0, 1500, 60),
+    // Court and land register; a private sale needs a notary as well.
+    purchase_fee_pct: number(0, 10, 1.2),
     carrying_eur_year: number(0, 20000, 200),
     selling_cost_pct: number(0, 20, 3),
     hourly_rate_eur: number(0, 100, 25),
@@ -167,7 +201,7 @@ const CASES = {
 };
 function run(o, name) {
   const f = CASES[name];
-  const fees = o.price_eur * ((TAX[o.state] ?? 0.065) + 0.012) + 200;
+  const fees = o.price_eur * ((TAX[o.state] ?? 0.065) + o.purchase_fee_pct / 100) + 200;
   const preparation = o.preparation_eur * f.preparation;
   const labour = o.hours * o.hourly_rate_eur;
   const years = (o.months_to_sale / 12) * f.time;
