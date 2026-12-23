@@ -85,13 +85,15 @@ export const TAKEOVER = {
 export function takeoverCase({ profit_eur, hours, price_eur }, scene, rule = BUSINESS_RULE) {
   const { cut, decline, hours: factor } = TAKEOVER[scene];
   const spent = price_eur + TAKEOVER.setup_eur;
+  // Goodwill is written off over 15 years (section 7 (1) EStG).
+  const written_off = price_eur / 15 + TAKEOVER.setup_eur / TAKEOVER.years;
   const flows = [{ t: 0, amount: -spent }];
   let kept = -spent;
   let first = 0;
   for (let t = 1; t <= TAKEOVER.years; t++) {
     const profit = profit_eur * (1 - cut) * (1 - decline) ** (t - 1);
     const surplus = profit - hours * factor * rule.hourly_rate_eur;
-    const tax = Math.max(0, surplus - spent / TAKEOVER.years) * (rule.tax_pct / 100);
+    const tax = Math.max(0, surplus - written_off) * (rule.tax_pct / 100);
     flows.push({ t, amount: surplus - tax });
     kept += profit;
     if (t === 1) first = profit;
