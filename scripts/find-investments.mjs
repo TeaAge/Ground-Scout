@@ -14,6 +14,9 @@ const { values } = parseArgs({
     'heat-pump': { type: 'string' },
     car: { type: 'string' },
     price: { type: 'string' },
+    age: { type: 'string' },
+    insured: { type: 'string' },
+    children: { type: 'string' },
     'eeg-approved': { type: 'boolean' },
     json: { type: 'string' },
     out: { type: 'string' },
@@ -29,6 +32,9 @@ const result = await huntInvestments({
   ...(values.car ? { car_kwh: Number(values.car) } : {}),
   ...(values['eeg-approved'] ? { eeg_approved: true } : {}),
   ...(values.price ? { power_price_ct: Number(values.price) } : {}),
+  ...(values.insured ? { insured_eur: Number(values.insured) } : {}),
+  ...(values.age ? { pension_age: Number(values.age) } : {}),
+  ...(values.children ? { pension_children: Number(values.children) } : {}),
   ...(values.places ? { max_places: Number(values.places) } : {}),
 });
 const markdown = huntMarkdown(result);

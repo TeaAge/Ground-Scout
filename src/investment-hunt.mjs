@@ -49,11 +49,30 @@ import {
 } from './garden-deals.mjs';
 import { evaluateHouse, parseHouseOffer, searchHouses } from './house-deals.mjs';
 import { evaluateOwnSolar, searchParts } from './own-solar.mjs';
+import {
+  BANK_SOURCES,
+  INSURED_RULE,
+  confirmOffers,
+  parseBonusCheck,
+  parseBonuses,
+  parseSavings,
+  parseSavingsCheck,
+  planBankYear,
+} from './bank-offers.mjs';
+import {
+  PASSIVE_RULE,
+  PENSION_LAW,
+  PENSION_PROVIDERS,
+  evaluatePension,
+  pensionProviders,
+} from './pension-depot.mjs';
 import { evaluateRooftopSupply } from './rooftop-supply.mjs';
 import { auctions } from './sources.mjs';
 
 const STATE_CODES = Object.keys(STATES).filter((s) => s !== 'all');
 export const HUNT_STRATEGIES = [
+  'bank_offers',
+  'pension_depot',
   'court_plots',
   'plot_offers',
   'court_flats',
@@ -101,6 +120,34 @@ export const HUNT_SCHEMA = {
       maximum: 60,
       default: 30,
       description: 'Arbeitspreis des eigenen Stromtarifs ohne Grundpreis.',
+    },
+    insured_eur: {
+      type: 'number',
+      minimum: 1000,
+      maximum: 100000,
+      default: 20000,
+      description: 'Betrag für den gesicherten Zins- und Prämienplan, höchstens das Budget.',
+    },
+    saver_allowance_eur: {
+      type: 'number',
+      minimum: 0,
+      maximum: 2000,
+      default: 1000,
+      description: 'Noch freier Sparerpauschbetrag.',
+    },
+    pension_age: {
+      type: 'integer',
+      minimum: 0,
+      maximum: 63,
+      default: 0,
+      description: 'Alter für das geförderte Altersvorsorgedepot; 0 = typische Fälle zeigen.',
+    },
+    pension_children: {
+      type: 'integer',
+      minimum: 0,
+      maximum: 8,
+      default: 0,
+      description: 'Kinder mit Kindergeld auf den eigenen Namen.',
     },
     garden_regions: {
       type: 'array',
@@ -1228,6 +1275,141 @@ function rooftopThresholds(p) {
   );
 }
 
+async function huntBankOffers(p, { read, now }) {
+  const errors = [];
+  const names = Object.keys(BANK_SOURCES);
+  const pages = Object.fromEntries(
+    await Promise.all(
+      names.map(async (name) => {
+        try {
+          return [name, (await read.fetcher(BANK_SOURCES[name])).text];
+        } catch (e) {
+          errors.push({ url: BANK_SOURCES[name], error: e.message });
+          return [name, ''];
+        }
+      }),
+    ),
+  );
+  const savings = parseSavings(pages.savings, now);
+  const bonuses = parseBonuses(pages.bonuses);
+  const confirmed = confirmOffers({
+    savings,
+    savingsCheck: parseSavingsCheck(pages.savings_check),
+    bonuses,
+    bonusCheck: parseBonusCheck(pages.bonuses_check),
+  });
+  const amount = Math.min(p.insured_eur, p.budget_eur);
+  const plan = planBankYear({
+    savings,
+    ...confirmed,
+    budget_eur: amount,
+    tax_pct: p.income_tax_percent,
+    allowance_eur: p.saver_allowance_eur,
+  });
+  const found = savings.length + bonuses.length;
+  if (!plan) return { found, candidates: [], errors };
+  const { base, stress, baseline } = plan;
+  const candidate = {
+    strategy: 'bank_offers',
+    verdict: plan.verdict,
+    title: `Zins- und Prämienplan, ${eur(amount)} für 12 Monate`,
+    url: BANK_SOURCES.savings,
+    location: 'bundesweit, online',
+    price_eur: amount,
+    price_kind: 'Anlagebetrag',
+    max_price_eur: 100000,
+    reasons: [
+      INSURED_RULE.text,
+      ...plan.legs.map(
+        (l, i) =>
+          `Zins ${i + 1}: ${l.bank} ${pct(l.rate_pct)} für ${l.used_months} Monate, ${l.insurance} Einlagensicherung${l.months ? '' : ' (Dauerzins)'}.`,
+      ),
+      ...plan.bonuses.map(
+        (b) =>
+          `Prämie: ${b.bank} ${b.kind} ${eur(b.bonus_eur)}${b.deadline ? `, bis ${b.deadline}` : ''}, ${eur(b.monthly_fee_eur)} im Monat. Bedingungen: ${b.terms}`,
+      ),
+      `Ertrag im Jahr ${eur(base.net_before_labour_eur)} nach Steuern, ${eur(base.net_after_labour_eur)} nach ${base.hours.toLocaleString('de-DE')} bezahlten Stunden.`,
+      `Ohne Aufwand brächte der beste Dauerzins (${baseline.bank}, ${pct(baseline.rate_pct)}) ${eur((amount * baseline.after_tax_pct) / 100)}.`,
+      `Fällt die größere Hälfte der Prämien aus und gibt es keine neuen Aktionszinsen, bleiben ${eur(stress.net_after_labour_eur)}; das Kapital bleibt gesichert.`,
+    ],
+    evidence: { sources: BANK_SOURCES, confirmed },
+    model: plan,
+    checks: [
+      'Zins, Dauer, Höchstbetrag und Neukundenbedingung auf der Seite der Bank lesen, nicht nur im Vergleich.',
+      'Je Bank höchstens 100.000 € anlegen und das Ende der Zinsgarantie im Kalender eintragen.',
+      'Prämienbedingungen abspeichern, Buchungen fristgerecht ausführen, Konto erst nach der Mindestdauer kündigen.',
+      'Prämien eines Jahres zusammenzählen: Ab 256 € sind sie voll steuerpflichtig.',
+      'Freistellungsauftrag bei jeder deutschen Bank stellen; ausländische Zinsen selbst erklären.',
+    ],
+  };
+  return { found, candidates: [candidate], errors };
+}
+
+async function huntPension(p, { read }) {
+  const errors = [];
+  let providers = [];
+  try {
+    providers = pensionProviders((await read.fetcher(PENSION_PROVIDERS)).text);
+  } catch (e) {
+    errors.push({ url: PENSION_PROVIDERS, error: e.message });
+  }
+  const certified = providers
+    .filter((x) => x.certified && x.cost_pct != null)
+    .sort((a, b) => a.cost_pct - b.cost_pct);
+  const cases = p.pension_age
+    ? [[Math.max(18, p.pension_age), p.pension_children]]
+    : [30, 45, 55].flatMap((age) => [0, 1].map((children) => [age, children]));
+  const candidates = cases.flatMap(([age, children]) =>
+    [360, 1800].map((contribution) => {
+      const model = evaluatePension({
+        age,
+        children,
+        contribution_eur: contribution,
+        budget_eur: p.budget_eur,
+        tax_now_pct: p.income_tax_percent,
+      });
+      const { base, stress, first_year: first, early_exit: early } = model;
+      const kids = children ? `, ${children} ${children > 1 ? 'Kinder' : 'Kind'}` : '';
+      return {
+        strategy: 'pension_depot',
+        verdict: model.verdict,
+        title: `Altersvorsorgedepot, ${contribution.toLocaleString('de-DE')} € im Jahr, Alter ${age}${kids}`,
+        url: PENSION_LAW,
+        location: 'bundesweit ab 1. Januar 2027',
+        price_eur: contribution,
+        price_kind: 'Jahresbeitrag',
+        max_price_eur: 1800,
+        reasons: [
+          PASSIVE_RULE.text,
+          `Der Staat legt im ersten Jahr ${eur(first.subsidy_eur)} auf ${eur(contribution)} (${first.subsidy_pct} %), dazu rund ${eur(first.tax_refund_eur)} Steuererstattung.`,
+          `Eigene Einzahlungen ${eur(base.own_payments_eur)} in ${base.paid_years} Jahren, Zulagen ${eur(base.subsidies_eur)}; Gewinn nach Steuern ${eur(base.profit_eur)} statt ${eur(base.plain_profit_eur)} im normalen Depot.`,
+          `Rendite nach Steuern ${pct(base.irr_after_labour_pct)} statt ${pct(base.plain_irr_pct)} mit denselben Fonds; bei schwachen Märkten ${pct(stress.irr_after_labour_pct)} statt ${pct(stress.plain_irr_pct)}.`,
+          `Ausstieg nach ${early.after_years} Jahren mit Rückzahlung der Förderung: ${pct(early.irr_after_labour_pct)} statt ${pct(early.plain_irr_pct)}.`,
+          `Das Geld ist bis 65 gebunden und wird danach über mindestens 20 Jahre ausgezahlt und versteuert.`,
+          ...(certified.length
+            ? [
+                `Günstige zertifizierte Standarddepots: ${certified
+                  .slice(0, 4)
+                  .map((x) => `${x.name} (${pct(x.cost_pct)})`)
+                  .join(', ')}.`,
+              ]
+            : []),
+        ],
+        evidence: { law: PENSION_LAW, providers },
+        model,
+        checks: [
+          'Berechtigung klären: rentenversicherungspflichtig beschäftigt, verbeamtet, selbständig oder über den Ehepartner.',
+          'Notgroschen und teure Schulden zuerst: Der vorzeitige Ausstieg kostet die Förderung.',
+          'Anbieter erst nach Zertifizierung durch das Bundeszentralamt für Steuern wählen, Effektivkosten unter 0,3 %.',
+          'Dauerzulageantrag stellen und die Beiträge in der Steuererklärung angeben.',
+          'Bestehenden Riester-Vertrag vorher prüfen: Neue Förderung und Altvertrag schließen sich teilweise aus.',
+        ],
+      };
+    }),
+  );
+  return { found: cases.length, candidates, errors };
+}
+
 const RANK = { PASS: 0, AFTER_APPROVAL: 0.5, BID_LIMIT: 1, MARGINAL: 2, REJECT: 3, UNKNOWN: 4 };
 export async function huntInvestments(
   input = {},
@@ -1242,6 +1424,8 @@ export async function huntInvestments(
   const p = validate(HUNT_SCHEMA, input);
   const ctx = { now, auctions: auctionSearch, read: { fetcher, workers, pauseMs } };
   const jobs = {
+    bank_offers: huntBankOffers,
+    pension_depot: huntPension,
     court_plots: huntCourtPlots,
     plot_offers: huntPlotOffers,
     court_flats: huntCourtFlats,
@@ -1338,12 +1522,18 @@ export function huntMarkdown(r) {
       `| ${labelOf(c)} | [${cell(c.title).replace(/[[\]]/g, '').slice(0, 75)}](${c.url}) | ${cell(c.location)} | ${eur(c.price_eur)} | ${c.model?.required_price_ct ? `ab ${c.model.required_price_ct.toLocaleString('de-DE')} ct` : eur(c.max_price_eur)} | ${pct(m?.base.irr_after_labour_pct)} | ${m ? loss(m.stress.irr_after_labour_pct) : '–'} | ${eur(m?.base.capital_eur)} | ${limited ? 'Höchstpreis' : c.price_kind.split(' ')[0]} |`,
     );
   }
-  const best = r.candidates.filter((c) => RANK[c.verdict] <= 1);
-  if (!best.length)
+  const passed = r.candidates.filter((c) => RANK[c.verdict] <= 1);
+  // The insured plan cannot lose capital, so its steps are shown even when its lead is small.
+  const best = r.candidates.filter(
+    (c) => passed.includes(c) || (c.strategy === 'bank_offers' && c.verdict === 'MARGINAL'),
+  );
+  if (!passed.length)
     lines.push('', 'Kein Angebot besteht die Regel oder lohnt ein begrenztes Gebot.');
   for (const c of best) {
     lines.push('', `## ${cell(c.title)}, ${cell(c.location)}`, '');
     for (const x of c.reasons) lines.push(`- ${cell(x)}`);
+    if (c.evidence.sources)
+      lines.push(`- Quellen: ${Object.values(c.evidence.sources).join(' , ')}`);
     if (c.evidence.rent?.planning_rent_eur)
       lines.push(
         `- Planmiete ${eur(c.evidence.rent.planning_rent_eur)} im Monat aus ${c.evidence.rent.offers} Angeboten: ${c.evidence.rent.comparables.map((x) => `${eur(x.rent_eur)} (${cell(x.location)}${x.km ? `, rund ${Math.round(x.km)} km` : ', gleiche Postleitzahl'})`).join('; ')}`,
