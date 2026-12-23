@@ -55,6 +55,7 @@ import {
   confirmOffers,
   parseBonusCheck,
   parseBonuses,
+  parseFixed,
   parseSavings,
   parseSavingsCheck,
   planBankYear,
@@ -1301,6 +1302,7 @@ async function huntBankOffers(p, { read, now }) {
   const amount = Math.min(p.insured_eur, p.budget_eur);
   const plan = planBankYear({
     savings,
+    fixed: parseFixed(pages.fixed),
     ...confirmed,
     budget_eur: amount,
     tax_pct: p.income_tax_percent,
@@ -1308,12 +1310,13 @@ async function huntBankOffers(p, { read, now }) {
   });
   const found = savings.length + bonuses.length;
   if (!plan) return { found, candidates: [], errors };
-  const { base, stress, baseline } = plan;
+  const { base, stress, baseline, alternative } = plan;
+  const deposit = plan.type === 'fixed_deposit';
   const candidate = {
     strategy: 'bank_offers',
     verdict: plan.verdict,
     title: `Zins- und Prämienplan, ${eur(amount)} für 12 Monate`,
-    url: BANK_SOURCES.savings,
+    url: deposit ? BANK_SOURCES.fixed : BANK_SOURCES.savings,
     location: 'bundesweit, online',
     price_eur: amount,
     price_kind: 'Anlagebetrag',
@@ -1322,7 +1325,7 @@ async function huntBankOffers(p, { read, now }) {
       INSURED_RULE.text,
       ...plan.legs.map(
         (l, i) =>
-          `Zins ${i + 1}: ${l.bank} ${pct(l.rate_pct)} für ${l.used_months} Monate, ${l.insurance} Einlagensicherung${l.months ? '' : ' (Dauerzins)'}.`,
+          `Zins ${i + 1}: ${l.bank} ${pct(l.rate_pct)} für ${l.used_months} Monate, ${l.insurance} Einlagensicherung${l.fixed ? ' (Festgeld, Zins fest, Geld gebunden)' : l.months ? '' : ' (Dauerzins)'}.`,
       ),
       ...plan.bonuses.map(
         (b) =>
@@ -1330,7 +1333,12 @@ async function huntBankOffers(p, { read, now }) {
       ),
       `Ertrag im Jahr ${eur(base.net_before_labour_eur)} nach Steuern, ${eur(base.net_after_labour_eur)} nach ${base.hours.toLocaleString('de-DE')} bezahlten Stunden.`,
       `Ohne Aufwand brächte der beste Dauerzins (${baseline.bank}, ${pct(baseline.rate_pct)}) ${eur((amount * baseline.after_tax_pct) / 100)}.`,
-      `Fällt die größere Hälfte der Prämien aus und gibt es keine neuen Aktionszinsen, bleiben ${eur(stress.net_after_labour_eur)}; das Kapital bleibt gesichert.`,
+      ...(alternative
+        ? [
+            `${deposit ? 'Täglich verfügbar, mit Wechsel' : 'Ohne Wechsel, als Festgeld'}: ${alternative.legs.map((l) => `${l.bank} ${pct(l.rate_pct)}`).join(', ')}; ${eur(alternative.base.net_before_labour_eur)} vor und ${eur(alternative.base.net_after_labour_eur)} nach bezahlter Arbeit.`,
+          ]
+        : []),
+      `Fällt die größere Hälfte der Prämien aus${deposit ? '' : ' und gibt es keine neuen Aktionszinsen'}, bleiben ${eur(stress.net_after_labour_eur)}; das Kapital bleibt gesichert.`,
     ],
     evidence: { sources: BANK_SOURCES, confirmed },
     model: plan,
@@ -1340,6 +1348,12 @@ async function huntBankOffers(p, { read, now }) {
       'Prämienbedingungen abspeichern, Buchungen fristgerecht ausführen, Konto erst nach der Mindestdauer kündigen.',
       'Prämien eines Jahres zusammenzählen: Ab 256 € sind sie voll steuerpflichtig.',
       'Widersprechen sich die Bedingungen zweier Quellen oder ist die Seite der Bank nicht lesbar, die Prämie nicht einplanen.',
+      ...(deposit
+        ? [
+            'Nur Geld fest anlegen, das zwölf Monate nicht gebraucht wird; Weiterleitung am Laufzeitende klären.',
+            'Festgeldzinsen fließen erst am Laufzeitende und zählen für den Sparerpauschbetrag dieses Jahres.',
+          ]
+        : []),
       'Kontogebühr ohne monatlichen Geldeingang prüfen.',
       'Freistellungsauftrag bei jeder deutschen Bank stellen; ausländische Zinsen selbst erklären.',
     ],

@@ -5,6 +5,7 @@ import {
   confirmOffers,
   parseBonusCheck,
   parseBonuses,
+  parseFixed,
   parseSavings,
   parseSavingsCheck,
   planBankYear,
@@ -41,6 +42,8 @@ const DEALS =
   deal('Eta', 'Shopping', '50 % Rabatt', 'Gutschein');
 const DEAL_CHECK =
   '<p>1 Delta Girokonto Gut (3,7) Startprämie 250€ Kontoführungsgebühr (p.M.) 0€</p><p>2 Epsilon Konto Gut (3,6) Startprämie Bis 200€ Bonus Kontoführungsgebühr (p.M.) 2,00€</p>';
+const FIXED =
+  '<p>#1 🇩🇪 #1 Fest AG Festgeld ⓘ Inlandsanlage 🇩🇪 3,80 % Direktanlage Deutschland Deutschland Entschädigungs&shy;einrichtung deutscher Banken GmbH (gesetzliche Einlagen&shy;sicherung) EUR 2.500 EUR 250.000 zum Laufzeitende</p><p>#2 🇩🇪 #2 Portal SE Festgeld via Raisin ⓘ Inlandsanlage 🇩🇪 3,90 % Raisin Deutschland Deutschland Entschädigungseinrichtung deutscher Banken GmbH EUR 1.000 EUR 100.000</p>';
 const NOW = Date.UTC(2026, 11, 23);
 const offers = () =>
   confirmOffers({
@@ -103,6 +106,28 @@ test('the bank year keeps bonuses below the tax cliff and counts paid labour', (
   assert.equal(p.verdict, 'MARGINAL');
   assert.ok(p.stress.net_after_labour_eur > 0);
   assert.ok(p.stress.irr_after_labour_pct < p.baseline.after_tax_pct);
+});
+
+test('a fixed deposit replaces switching when it leaves more after paid labour', () => {
+  const fixed = parseFixed(FIXED);
+  assert.deepEqual(fixed, [
+    {
+      bank: 'Fest AG Festgeld',
+      rate_pct: 3.8,
+      min_eur: 2500,
+      max_eur: 250000,
+      insurance: 'deutsche',
+    },
+  ]);
+  const p = plan({ fixed });
+  assert.equal(p.type, 'fixed_deposit');
+  assert.equal(p.base.interest_eur, 380);
+  assert.equal(p.base.net_after_labour_eur, 543);
+  assert.equal(p.alternative.type, 'switching');
+  assert.equal(p.stress.interest_eur, 380);
+  assert.equal(p.verdict, 'PASS');
+  assert.equal(plan({ fixed, budget_eur: 2000 }).type, 'switching');
+  assert.equal(plan({ fixed, legs: [] }).type, 'fixed_deposit');
 });
 
 test('terms that are only hinted at count as a salary demand', () => {

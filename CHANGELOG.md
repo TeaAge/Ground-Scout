@@ -5,7 +5,7 @@ Neueste Änderungen zuerst. Ältere Prüfberichte liegen in [docs/archiv](docs/a
 ## Investitionssuche für kleine Budgets
 
 - Neuer Suchlauf `scripts/find-investments.mjs` und MCP-Aktion `investment_hunt`: suchen, bewerten, in eine Rangfolge bringen. Ausgabe als Markdown oder JSON.
-- Zins- und Prämienplan (`src/bank-offers.mjs`): Neukundenzinsen und Kontoprämien für ein Jahr, mit Steuergrenze von 256 €, bezahlter Arbeitszeit, Ausfall der Prämien und dem besten Dauerzins als Vergleich. Eigene Regel, weil das Kapital gesichert ist.
+- Zins- und Prämienplan (`src/bank-offers.mjs`): Festgeld oder wechselnde Neukundenzinsen (die bessere Variante gewinnt) und Kontoprämien für ein Jahr, mit Steuergrenze von 256 €, bezahlter Arbeitszeit, Ausfall der Prämien und dem besten Dauerzins als Vergleich. Eigene Regel, weil das Kapital gesichert ist.
 - Altersvorsorgedepot (`src/pension-depot.mjs`): Zulagen und Steuererstattung nach dem Gesetz ab 2027, Vergleich mit denselben Fonds im normalen Depot, Börsenabsturz vor der Rente und vorzeitiger Ausstieg. Lohnt sich nach dieser Rechnung vor allem mit Kindern und kleinem Beitrag.
 - Geprüft und nicht aufgenommen: Vermietung von Kühl-, Toiletten- und Autotransportanhängern, Hüpfburgen, Containern und Lagerflächen sowie Aktien mit garantierter Ausgleichszahlung. Für die Vermietung fehlen belegte Buchungszahlen; bei den Aktien überwiegt das Risiko nach Vertragsende.
 - Bauplätze aus Zwangsversteigerungen (`src/court-plots.mjs`): kaufen unter Gerichtswert, freischneiden, Bauvoranfrage, verkaufen. Geplant wird mit höchstens 85 % des Gerichtswerts und 30 Monaten bis zum Verkauf; schlechter Fall 20 % weniger, harter Fall 40 % weniger Erlös, beide nach fünf Jahren. In Niedersachsen wird der amtliche Bodenrichtwert abgefragt.

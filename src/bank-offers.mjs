@@ -6,6 +6,7 @@ import { clean } from './core.mjs';
 export const BANK_SOURCES = {
   savings: 'https://www.kritische-anleger.de/tagesgeld/vergleich/',
   savings_check: 'https://www.saifin.de/tagesgeld-zinsen-aktuell',
+  fixed: 'https://www.modern-banking.de/vergleich-festgeld-12-monate.php',
   bonuses: 'https://kosten.org/deals',
   bonuses_check: 'https://www.finanzfluss.de/vergleich/girokonto/praemien/',
 };
@@ -83,6 +84,24 @@ export function parseSavingsCheck(html) {
       cap_eur: cap ? number(cap[1]) : null,
     };
   });
+}
+
+// Twelve-month deposits opened directly with a bank in Germany and under German insurance:
+// tax is withheld there, and the rate is fixed for the whole plan.
+export function parseFixed(html) {
+  return [
+    ...pageText(html).matchAll(
+      /(?:#\d+ )?🇩🇪 (?:#\d+ )?([^🇩]{3,70}?) ⓘ Inlandsanlage 🇩🇪 (\d,\d\d) % Direktanlage Deutschland Deutschland Entschädigungseinrichtung deutscher Banken GmbH.{0,140}?EUR ([\d.]+) EUR ([\d.]+)/gu,
+    ),
+  ]
+    .map((m) => ({
+      bank: clean(m[1]),
+      rate_pct: number(m[2]),
+      min_eur: number(m[3]),
+      max_eur: number(m[4]),
+      insurance: 'deutsche',
+    }))
+    .sort((a, b) => b.rate_pct - a.rate_pct);
 }
 
 export function parseBonuses(html) {
@@ -178,13 +197,25 @@ const interest = (capital, legs) =>
     0,
   );
 
-export function planBankYear({ savings, legs, bonuses, budget_eur, tax_pct, allowance_eur }) {
+export function planBankYear({
+  savings,
+  fixed = [],
+  legs,
+  bonuses,
+  budget_eur,
+  tax_pct,
+  allowance_eur,
+}) {
   const insuredSavings = savings.filter((s) => s.insurance);
   // The best rate without a promotion, or the best rate any bank pays once its promotion ends.
   const lasting = insuredSavings
     .map((s) => ({ ...s, rate_pct: s.after_pct ?? s.rate_pct, after_pct: null, cap_eur: null }))
     .sort((a, b) => b.rate_pct - a.rate_pct)[0];
-  if (!lasting || !legs.length) return null;
+  const deposit = fixed.find(
+    (f) =>
+      f.rate_pct > (lasting?.rate_pct ?? 0) && f.min_eur <= budget_eur && f.max_eur >= budget_eur,
+  );
+  if (!lasting || (!legs.length && !deposit)) return null;
   const chosen = [];
   let left = 12;
   for (const leg of [...legs]
@@ -195,8 +226,8 @@ export function planBankYear({ savings, legs, bonuses, budget_eur, tax_pct, allo
     chosen.push({ ...leg, used_months });
     left -= used_months;
   }
-  if (!chosen.length) return null;
-  if (left > 0) chosen.push({ ...lasting, months: null, used_months: left });
+  if (!chosen.length && !deposit) return null;
+  if (chosen.length && left > 0) chosen.push({ ...lasting, months: null, used_months: left });
 
   const afterTax = (income, bonus) => {
     const taxed = Math.max(0, income - allowance_eur) * INTEREST_TAX;
@@ -221,34 +252,49 @@ export function planBankYear({ savings, legs, bonuses, budget_eur, tax_pct, allo
     };
   };
   const pool = bonuses.filter((b) => b.usable && b.confirmed).slice(0, 8);
-  let best = null;
-  for (let mask = 0; mask < 1 << pool.length; mask++) {
-    const picked = pool.filter((_, i) => mask & (1 << i));
-    if (picked.length > 3) continue;
-    const r = result(chosen, picked, picked);
-    if (!best || r.net_after_labour_eur > best.r.net_after_labour_eur) best = { picked, r };
+  const variant = (type, used, weak) => {
+    let best = null;
+    for (let mask = 0; mask < 1 << pool.length; mask++) {
+      const picked = pool.filter((_, i) => mask & (1 << i));
+      if (picked.length > 3) continue;
+      const r = result(used, picked, picked);
+      if (!best || r.net_after_labour_eur > best.base.net_after_labour_eur)
+        best = { bonuses: picked, base: r };
+    }
+    const refused = Math.ceil(best.bonuses.length / 2);
+    const stillPaid = [...best.bonuses].sort((x, y) => y.bonus_eur - x.bonus_eur).slice(refused);
+    return { type, legs: used, ...best, stress: result(weak, best.bonuses, stillPaid) };
+  };
+  // Only the first promotion is fixed today; later ones may be gone. A deposit is fixed throughout.
+  const variants = [];
+  if (chosen.length)
+    variants.push(
+      variant(
+        'switching',
+        chosen,
+        chosen.map((l, i) =>
+          i ? { ...l, rate_pct: Math.min(l.rate_pct, lasting.rate_pct - 0.25) } : l,
+        ),
+      ),
+    );
+  if (deposit) {
+    const leg = [{ ...deposit, months: 12, used_months: 12, fixed: true }];
+    variants.push(variant('fixed_deposit', leg, leg));
   }
-  // Only the first rate is fixed today. Later promotions may be gone, and bonuses may be refused.
-  const weakLegs = chosen.map((l, i) =>
-    i ? { ...l, rate_pct: Math.min(l.rate_pct, lasting.rate_pct - 0.25) } : l,
-  );
-  const refused = Math.ceil(best.picked.length / 2);
-  const stillPaid = [...best.picked].sort((a, b) => b.bonus_eur - a.bonus_eur).slice(refused);
-  const stress = result(weakLegs, best.picked, stillPaid);
+  variants.sort((x, y) => y.base.net_after_labour_eur - x.base.net_after_labour_eur);
+  const [best, other] = variants;
   const baselineNet =
     afterTax((budget_eur * lasting.rate_pct) / 100, 0) / budget_eur; /* one existing account */
   const baseline_pct = Math.round(baselineNet * 10000) / 100;
-  const lead = Math.round((best.r.irr_after_labour_pct - baseline_pct) * 100) / 100;
+  const lead = Math.round((best.base.irr_after_labour_pct - baseline_pct) * 100) / 100;
   const insured = budget_eur <= 100000;
   const pass =
-    insured && lead >= INSURED_RULE.lead_min_pp && stress.irr_after_labour_pct >= baseline_pct;
+    insured && lead >= INSURED_RULE.lead_min_pp && best.stress.irr_after_labour_pct >= baseline_pct;
   return {
     verdict: pass ? 'PASS' : lead > 0 ? 'MARGINAL' : 'REJECT',
     rule: INSURED_RULE.text,
-    base: best.r,
-    stress,
-    legs: chosen,
-    bonuses: best.picked,
+    ...best,
+    alternative: other ?? null,
     baseline: { bank: lasting.bank, rate_pct: lasting.rate_pct, after_tax_pct: baseline_pct },
     lead_over_baseline_pp: lead,
   };
