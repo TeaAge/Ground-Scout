@@ -121,12 +121,15 @@ export function parseBonusCheck(html) {
 
 export function bonusEffort(offer) {
   const t = offer.terms;
-  const salary = /Lohn|Gehalt|Rente|Besoldung|Geldeingang|Geldeingänge/.test(t);
+  // A feed that only points to the terms hides them; plan for the usual demand, a salary.
+  const vague = /Teilnahmebedingungen/.test(t) && !/Transaktion|Euro/.test(t.split('erhalten')[0]);
+  const salary = vague || /Lohn|Gehalt|Rente|Besoldung|Geldeingang|Geldeingänge/.test(t);
   const closes = /Schließung des alten/.test(t);
   const regional = /Volksbank|Sparkasse|Raiffeisen/.test(offer.bank);
   const business = /Geschäftskonto/.test(t);
   return {
     needs_salary: salary,
+    terms_incomplete: vague,
     // Opening with identification, meeting the terms, checking the payout, closing after a year.
     hours: 2 + (salary ? 1.5 : 0.5),
     usable: !closes && !regional && !business && offer.bonus_eur >= 50,

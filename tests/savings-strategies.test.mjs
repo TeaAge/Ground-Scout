@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  bonusEffort,
   confirmOffers,
   parseBonusCheck,
   parseBonuses,
@@ -104,6 +105,17 @@ test('the bank year keeps bonuses below the tax cliff and counts paid labour', (
   assert.ok(p.stress.irr_after_labour_pct < p.baseline.after_tax_pct);
 });
 
+test('terms that are only hinted at count as a salary demand', () => {
+  const effort = bonusEffort({
+    bank: 'Theta',
+    bonus_eur: 100,
+    terms: 'Sofern Sie die Teilnahmebedingungen erfüllen, erhalten Sie 100 Euro.',
+  });
+  assert.equal(effort.needs_salary, true);
+  assert.equal(effort.terms_incomplete, true);
+  assert.equal(bonusEffort({ bank: 'I', bonus_eur: 90, terms: '5 Transaktionen' }).hours, 2.5);
+});
+
 test('a bank year without a confirmed offer gives no plan', () => {
   assert.equal(plan({ legs: [] }), null);
 });
@@ -163,6 +175,15 @@ test('the hunt reports the bank plan and the pension depot with their own rules'
   );
   assert.deepEqual(r.errors, []);
   assert.equal(r.candidates.filter((c) => c.strategy === 'bank_offers').length, 1);
+  assert.match(r.own_rules.bank_offers, /Einlagensicherung/);
+  const short = await huntInvestments(
+    { strategies: ['bank_offers', 'pension_depot'], budget_eur: 10000, limit: 1 },
+    { fetcher, now: NOW },
+  );
+  assert.deepEqual(short.candidates.map((c) => c.strategy).sort(), [
+    'bank_offers',
+    'pension_depot',
+  ]);
   const text = huntMarkdown(r);
   assert.match(text, /Zins 1: Alpha Bank 4 % für 6 Monate/);
   assert.match(text, /Prämie: Delta Girokonto 250 €/);

@@ -1326,7 +1326,7 @@ async function huntBankOffers(p, { read, now }) {
       ),
       ...plan.bonuses.map(
         (b) =>
-          `Prämie: ${b.bank} ${b.kind} ${eur(b.bonus_eur)}${b.deadline ? `, bis ${b.deadline}` : ''}, ${eur(b.monthly_fee_eur)} im Monat. Bedingungen: ${b.terms}`,
+          `Prämie${b.needs_salary ? ' (nur mit Gehalts- oder Renteneingang)' : ''}: ${b.bank} ${b.kind} ${eur(b.bonus_eur)}${b.deadline ? `, bis ${b.deadline}` : ''}, ${eur(b.monthly_fee_eur)} im Monat. Bedingungen: ${b.terms}`,
       ),
       `Ertrag im Jahr ${eur(base.net_before_labour_eur)} nach Steuern, ${eur(base.net_after_labour_eur)} nach ${base.hours.toLocaleString('de-DE')} bezahlten Stunden.`,
       `Ohne Aufwand brächte der beste Dauerzins (${baseline.bank}, ${pct(baseline.rate_pct)}) ${eur((amount * baseline.after_tax_pct) / 100)}.`,
@@ -1339,6 +1339,8 @@ async function huntBankOffers(p, { read, now }) {
       'Je Bank höchstens 100.000 € anlegen und das Ende der Zinsgarantie im Kalender eintragen.',
       'Prämienbedingungen abspeichern, Buchungen fristgerecht ausführen, Konto erst nach der Mindestdauer kündigen.',
       'Prämien eines Jahres zusammenzählen: Ab 256 € sind sie voll steuerpflichtig.',
+      'Widersprechen sich die Bedingungen zweier Quellen oder ist die Seite der Bank nicht lesbar, die Prämie nicht einplanen.',
+      'Kontogebühr ohne monatlichen Geldeingang prüfen.',
       'Freistellungsauftrag bei jeder deutschen Bank stellen; ausländische Zinsen selbst erklären.',
     ],
   };
@@ -1410,6 +1412,15 @@ async function huntPension(p, { read }) {
   return { found: cases.length, candidates, errors };
 }
 
+// The best candidate of every strategy stays on the list, however many another strategy finds.
+function shortlist(candidates, limit) {
+  const first = candidates.filter(
+    (c, i) => candidates.findIndex((x) => x.strategy === c.strategy) === i,
+  );
+  const kept = new Set([...first, ...candidates].slice(0, Math.max(limit, first.length)));
+  return candidates.filter((c) => kept.has(c));
+}
+
 const RANK = { PASS: 0, AFTER_APPROVAL: 0.5, BID_LIMIT: 1, MARGINAL: 2, REJECT: 3, UNKNOWN: 4 };
 export async function huntInvestments(
   input = {},
@@ -1453,6 +1464,10 @@ export async function huntInvestments(
     status: 'ok',
     investment_ready: false,
     decision_rule: DECISION_RULE.text,
+    own_rules: {
+      ...(names.includes('bank_offers') ? { bank_offers: INSURED_RULE.text } : {}),
+      ...(names.includes('pension_depot') ? { pension_depot: PASSIVE_RULE.text } : {}),
+    },
     summary: {
       pass: count('PASS'),
       after_approval: count('AFTER_APPROVAL'),
@@ -1471,7 +1486,7 @@ export async function huntInvestments(
         },
       ]),
     ),
-    candidates: candidates.slice(0, p.limit),
+    candidates: shortlist(candidates, p.limit),
     ...(p.strategies.includes('rooftop_supply')
       ? { rooftop_thresholds: rooftopThresholds(p) }
       : {}),
@@ -1507,6 +1522,7 @@ export function huntMarkdown(r) {
     '# Investitionssuche',
     '',
     `Regel: ${r.decision_rule}`,
+    ...Object.entries(r.own_rules || {}).map(([name, text]) => `Regel für ${name}: ${text}`),
     '',
     '| Urteil | Objekt | Ort | Preis oder Verkehrswert | Höchstpreis oder nötiger Strompreis | Basis-IRR | Stress-IRR | Kapital | gerechnet zum |',
     '|---|---|---|---|---|---|---|---|---|',
