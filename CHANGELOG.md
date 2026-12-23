@@ -4,6 +4,7 @@ Neueste Änderungen zuerst. Ältere Prüfberichte liegen in [docs/archiv](docs/a
 
 ## Investitionssuche für kleine Budgets
 
+- Neuer Befehl `npm run contracts` (`src/public-contracts.mjs`): liest die amtlichen Vergabedaten, zählt Bieter je Arbeit, listet Lose ohne Gebot und offene Ausschreibungen mit Frist und Hürden und nennt für Schulfahrten mit einem Fahrzeug das Mindestgebot.
 - Neuer Befehl `npm run credits` (`src/eco-credits.mjs`): zählt im amtlichen Ökokontoverzeichnis von Mecklenburg-Vorpommern, wie schnell Ökopunkte wirklich verkauft werden, sucht dazu magere Äcker in den Ausschreibungen der BVVG und nennt das Höchstgebot. Rechnet auch eine kleine Firma durch, die Ökokonten auf fremdem Land entwickelt.
 - Ausschreibungen: „Ackerfläche“ galt als Grünland und bekam den falschen Richtwert. Behoben; Bodenpunkte und Ackeranteil werden jetzt mitgelesen.
 - Neuer Befehl `npm run rental` (`src/rental-assets.mjs`): zählt Mieten in öffentlichen Buchungskalendern von Verleihern und rechnet damit Saunen und Kühlanhänger durch. Beide fallen durch.

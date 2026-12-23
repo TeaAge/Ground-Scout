@@ -76,6 +76,12 @@ npm run tenders -- --budget 30000
 npm run credits -- --budget 30000
 ```
 
+Kleine öffentliche Aufträge mit wenigen Bietern (amtliche Vergabedaten: Bieterzahlen, Lose ohne Gebot, offene Ausschreibungen, Mindestgebot für Schulfahrten; rund 1 Minute):
+
+```bash
+npm run contracts
+```
+
 Geräte zum Vermieten (zählt echte Buchungen in öffentlichen Kalendern, rund 4 Minuten, höchstens einmal im Monat):
 
 ```bash
@@ -110,6 +116,8 @@ Bestanden heißt: am Angebotspreis NICHT SCHLECHT oder GUT.
 - Pflichtprüfungen als Firma: Kleinkläranlagen, Feuerlöscher, Spielplätze und DGUV V3 verlangen eine technische Ausbildung oder Berufspraxis. Offen für Ungelernte ist der Austausch batteriebetriebener Rauchwarnmelder; Prüferurteil `NICHT SCHLECHT` nur klein (höchstens 1.000 €, erst Zusagen für drei Häuser), im Plan rund 16 € je Stunde. Engpass ist der Zugang neben Messdiensten, die Melder vermieten.
 - Lagerräume weitervermieten (`npm run sublet`, unter 1 Minute): Mit fester Miete gehen im schlechten Fall über 12.000 € verloren. Mit reiner Umsatzmiete galt es einem Prüfer als `NICHT SCHLECHT`, aber nur als Test bis 2.500 €; er schätzt rund 10 € je Stunde und findet kaum Eigentümer, die zustimmen. Immer den Grundriss ansehen: Gefangene Räume lassen sich nicht einzeln vermieten. Proberäume sind knapp, werden in Bunkern und Kellern aber oft wegen Brandschutz geschlossen.
 - Vermieten von Anhängern: Ratgeber nennen 10 bis 48 Mieten im Monat. Gezählt wurden 2026 bei sechs Saunen eines etablierten Verleihers 17 bis 30 Mieten im ganzen Jahr, bei einem Kühlanhänger 12, bei zwei Motorradanhängern zusammen 30 belegte Tage. Damit trägt sich neu gekauftes Gerät nicht. Wer eine neue Geräteart prüft, sucht zuerst einen Verleiher mit offenem Buchungskalender und trägt ihn in `CALENDARS` ein (`src/rental-assets.mjs`).
+- Schulfahrten für Landkreise (ein Fahrzeug, Inhaber fährt selbst): Zum Mindestgebot aus `npm run contracts` `NICHT SCHLECHT` (50 %), aber nur als Test für wenige hundert Euro bis zur festen Zusage; zum gemessenen Preis `SCHLECHTES INVESTMENT` (80 %). Der Prüfer rät zu 300 € je Schultag für eine lange Tour und schätzt die Chance auf einen ersten Auftrag zu diesem Preis auf 10 % im Jahr, den Verdienst danach auf 10 bis 17 € je Stunde nach Kranken- und Pflegeversicherung und Steuer. Engpass sind Referenzen, Genehmigung und Vertretung. Zuerst als angestellter Fahrer oder Unterauftragnehmer beginnen. Die Bieterzahl schwankt stark nach Ort: Landkreise in Sachsen und Mecklenburg oft einer, Rheinland 7 bis 8. Mannheim bezahlt mit 119 bis 168 € am Tag Fahrer und Begleitperson zusammen.
+- Vergabeunterlagen für Schulfahrten können Schülerlisten enthalten: nur Summen je Los verwenden, nichts weitergeben, danach löschen.
 - Übernahmen: Kundendaten gehen beim Kauf einzelner Vermögenswerte nicht ohne Weiteres mit über, bei Gesundheits- oder Intimartikeln nur mit Einwilligung. Außerdem auf Mietpflichten, einen einzigen Großkunden und Verkäufe ohne Einarbeitung achten. Ein nach Bezahlung der Arbeit tragbarer Preis liegt oft weit unter dem, was Verkäufer annehmen.
 - Kleine Waldstücke (1 bis 3 ha) kosten in Ostdeutschland rund 0,6 €/m², egal wie viel Holz darauf steht. Trotzdem lohnt es nicht: Unter 500 Festmetern frisst die Ernte den Erlös, tragbar sind nur 0,04 bis 0,16 €/m². Teurer verkaufen in kleinen Stücken klappt nur im Berliner Umland; die Berichte für Prignitz, Elbe-Elster und Ostprignitz-Ruppin finden keinen Größeneffekt. Auf Kampfmittel achten.
 - Garagen brachten netto 1 bis 5 % im Jahr, Wiesen im Landschaftsschutzgebiet rund 1 €/m².
