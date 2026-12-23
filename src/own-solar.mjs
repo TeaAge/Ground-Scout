@@ -94,10 +94,16 @@ export const OWN_SOLAR_SCHEMA = {
   properties: {
     consumption_kwh: n(500, 60000, null, 'Jahresverbrauch laut Stromrechnung.'),
     heat_pump_kwh: n(0, 60000, 0, 'Davon Wärmepumpe.'),
-    car_kwh: n(0, 60000, 0, 'Davon E-Auto, halb mittags geladen.'),
+    car_kwh: n(0, 60000, 0, 'Davon E-Auto, abends geladen.'),
+    car_midday: { type: 'boolean', default: false, description: 'Auto lädt zur Hälfte mittags.' },
     price_ct: n(5, 60, 28, 'Nur der Arbeitspreis; der Grundpreis bleibt bestehen.'),
     feed_in_ct: n(0, 20, 7, 'EEG 2027 unter 20 kWp; erst nach der EU-Genehmigung auszahlbar.'),
     latitude: n(47, 55.2, 51),
+    eeg_approved: {
+      type: 'boolean',
+      default: false,
+      description: 'EU-Genehmigung des EEG 2027 liegt vor; vorher wird keine Vergütung ausgezahlt.',
+    },
     max_kwp: n(2, 19.9, 19.8),
     module_eur_kwp: n(20, 1000, 160),
     inverter_eur_kw: n(20, 1000, 130),
@@ -105,7 +111,12 @@ export const OWN_SOLAR_SCHEMA = {
     electrician_eur: n(0, 30000, 3500),
     meter_cabinet_eur: n(0, 10000, 1000, 'Rückstellung für Umbau am Zählerschrank.'),
     scaffold_eur: n(0, 20000, 1300),
-    opex_eur_year: n(0, 5000, 220, 'Versicherung, Messentgelt, Kleinteile.'),
+    opex_eur_year: n(
+      0,
+      5000,
+      350,
+      'Messentgelt mit Steuerbox bis 160 € (§ 30 MsbG), Versicherung, Kleinteile.',
+    ),
     diy_hours: n(0, 2000, 130),
     budget_eur: n(1000, 1000000, 50000),
   },
@@ -120,6 +131,7 @@ function variant(o, kwp, battery, over = {}) {
     consumption_kwh: o.consumption_kwh,
     heat_pump_kwh: o.heat_pump_kwh,
     car_kwh: o.car_kwh,
+    car_midday: o.car_midday,
     profile: 'household',
     supply_price_ct: o.price_ct,
     feed_in_ct: o.feed_in_ct,
@@ -129,6 +141,7 @@ function variant(o, kwp, battery, over = {}) {
     electrician_eur: o.electrician_eur + o.meter_cabinet_eur,
     scaffold_eur: o.scaffold_eur,
     legal_eur: 0,
+    customer_exit_pct_year: 0,
     opex_eur_year: o.opex_eur_year,
     admin_hours_year: 3,
     diy_hours: o.diy_hours,
@@ -137,6 +150,20 @@ function variant(o, kwp, battery, over = {}) {
   });
 }
 const RANK = { PASS: 0, MARGINAL: 1, REJECT: 2 };
+
+// Lowest power price at which the chosen system meets the rule.
+function requiredPrice(o, kwp, battery) {
+  const passes = (price_ct) => variant({ ...o, price_ct }, kwp, battery).verdict === 'PASS';
+  if (!passes(60)) return null;
+  let lo = 5;
+  let hi = 60;
+  while (hi - lo > 0.1) {
+    const mid = (lo + hi) / 2;
+    if (passes(mid)) hi = mid;
+    else lo = mid;
+  }
+  return Math.ceil(hi * 10) / 10;
+}
 
 export function evaluateOwnSolar(input) {
   const o = validate(OWN_SOLAR_SCHEMA, input);
@@ -150,14 +177,18 @@ export function evaluateOwnSolar(input) {
       (b.model.base.irr_after_labour_pct ?? -99) - (a.model.base.irr_after_labour_pct ?? -99),
   );
   const best = options[0];
+  const waits = best.model.verdict === 'PASS' && !o.eeg_approved;
   const without = variant(o, best.kwp, best.battery, { feed_in_ct: 0 });
   return {
     status: 'scenario_complete',
     model: 'own_solar',
     scenario_only: true,
     inputs_verified: false,
-    verdict: best.model.verdict,
-    reasons: best.model.reasons,
+    verdict: waits ? 'AFTER_APPROVAL' : best.model.verdict,
+    reasons: waits
+      ? ['Besteht die Regel erst, wenn die EU das EEG 2027 genehmigt hat; vorher nichts kaufen.']
+      : best.model.reasons,
+    required_price_ct: requiredPrice(o, best.kwp, best.battery),
     kwp: best.kwp,
     battery_kwh: best.battery,
     base: best.model.base,

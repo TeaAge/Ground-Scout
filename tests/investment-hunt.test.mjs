@@ -342,7 +342,62 @@ test('winter load from a heat pump uses less solar power than a car charged at m
   const used = (r) => 10 * 950 - r.fed_in_kwh - (r.lost_kwh ?? r.curtailed_kwh ?? 0);
   assert.ok(used(run({ heat_pump_kwh: 5000 })) < used(run({})));
   assert.equal(run({ consumption_kwh: 0, heat_pump_kwh: 5000 }).sold_to_occupier_kwh, 0);
-  assert.ok(used(run({ car_kwh: 5000 })) > used(run({ heat_pump_kwh: 5000 })));
+  assert.ok(used(run({ car_kwh: 5000, car_midday: true })) > used(run({ heat_pump_kwh: 5000 })));
+});
+
+test('customer failure lowers the supply result and can stop a pass', () => {
+  const run = (extra) =>
+    evaluateRooftopSupply({
+      kwp: 19.8,
+      consumption_kwh: 45000,
+      profile: 'commerce',
+      supply_price_ct: 22,
+      battery_kwh: 14,
+      ...extra,
+    });
+  const safe = run({ customer_exit_pct_year: 0 });
+  const risky = run({ customer_exit_pct_year: 30 });
+  assert.equal(
+    safe.expected_with_customer_exit.irr_after_labour_pct,
+    safe.base.irr_after_labour_pct,
+  );
+  assert.notEqual(risky.verdict, 'PASS');
+  assert.ok(
+    risky.expected_with_customer_exit.profit_eur < safe.expected_with_customer_exit.profit_eur,
+  );
+});
+
+test('own solar waits for the EU approval and names the power price it needs', () => {
+  const home = { consumption_kwh: 12000, heat_pump_kwh: 5000, car_kwh: 2500, price_ct: 40 };
+  const waiting = evaluateOwnSolar(home);
+  assert.equal(waiting.verdict, 'AFTER_APPROVAL');
+  const approved = evaluateOwnSolar({ ...home, eeg_approved: true });
+  assert.equal(approved.verdict, 'PASS');
+  const need = approved.required_price_ct;
+  assert.ok(need > 20 && need < 40);
+  assert.notEqual(
+    evaluateOwnSolar({ ...home, eeg_approved: true, price_ct: need - 2 }).verdict,
+    'PASS',
+  );
+});
+
+test('a loan raises the chance and the risk of a let flat, and ground rent stops transfer tax', () => {
+  const flat = {
+    price_eur: 80000,
+    area_m2: 65,
+    state: 'nw',
+    market_rent_eur_m2: 9,
+    current_rent_eur_month: 520,
+    exit_rent_multiple: 20,
+  };
+  const cash = evaluateFlat(flat);
+  const loan = evaluateFlat({ ...flat, loan_pct: 60 });
+  assert.ok(loan.base.capital_eur < cash.base.capital_eur);
+  assert.ok(loan.stress.irr_after_labour_pct < cash.stress.irr_after_labour_pct);
+  assert.ok(loan.base.debt_at_exit_eur < loan.base.loan_eur);
+  const garage = { valuation_eur: 5000, state: 'nw', rent_eur_month: 70 };
+  const own = evaluateAuctionGarage(garage).base.capital_eur;
+  assert.ok(evaluateAuctionGarage({ ...garage, leased_land: true }).base.capital_eur < own);
 });
 
 test('present value discounts at the benchmark', () => {
@@ -403,7 +458,7 @@ test('hunt: ranks an affordable package first and never calls an offer ready', a
   assert.ok(['PASS', 'BID_LIMIT'].includes(r.candidates[0].verdict));
   assert.equal(r.candidates[1].verdict, 'REJECT');
   assert.equal(r.errors.length, 1);
-  assert.equal(r.rooftop_thresholds.length, 8);
+  assert.equal(r.rooftop_thresholds.length, 12);
   assert.ok(!asked.some((u) => /zvg-portal/.test(u)));
   const md = huntMarkdown(r);
   assert.match(md, /63579 Freigericht/);

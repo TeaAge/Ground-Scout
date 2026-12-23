@@ -13,6 +13,7 @@ const { values } = parseArgs({
     'heat-pump': { type: 'string' },
     car: { type: 'string' },
     price: { type: 'string' },
+    'eeg-approved': { type: 'boolean' },
     json: { type: 'string' },
     out: { type: 'string' },
   },
@@ -24,6 +25,7 @@ const result = await huntInvestments({
   ...(values.consumption ? { own_consumption_kwh: Number(values.consumption) } : {}),
   ...(values['heat-pump'] ? { heat_pump_kwh: Number(values['heat-pump']) } : {}),
   ...(values.car ? { car_kwh: Number(values.car) } : {}),
+  ...(values['eeg-approved'] ? { eeg_approved: true } : {}),
   ...(values.price ? { power_price_ct: Number(values.price) } : {}),
   ...(values.places ? { max_places: Number(values.places) } : {}),
 });

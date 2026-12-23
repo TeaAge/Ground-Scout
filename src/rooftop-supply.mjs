@@ -90,7 +90,8 @@ function loadShape(profile) {
   return out.map((x) => x / sum);
 }
 
-// Heat pumps draw most power when there is little sun; cars are charged half at midday, half at night.
+// Heat pumps draw most power when there is little sun; cars are charged in the evening,
+// or half of it at midday when the car stands at home then.
 const HEAT_MONTHS = [17, 14, 12, 8, 4, 2.5, 2.5, 2.5, 4, 8, 11.5, 14];
 function extraShape(kind) {
   const out = new Float64Array(8760);
@@ -100,7 +101,9 @@ function extraShape(kind) {
       const hour = h % 24;
       if (kind === 'heat_pump')
         out[i] = (HEAT_MONTHS[m] / 100 / days / 24) * (hour >= 9 && hour < 17 ? 1.15 : 0.925);
-      else out[i] = (hour >= 11 && hour < 15 ? 0.125 : hour >= 19 && hour < 23 ? 0.125 : 0) / 365;
+      else if (kind === 'car_midday')
+        out[i] = ((hour >= 11 && hour < 15) || (hour >= 19 && hour < 23) ? 1 / 8 : 0) / 365;
+      else out[i] = (hour >= 18 ? 1 / 6 : 0) / 365;
     }
   });
   return out;
@@ -118,6 +121,7 @@ export function simulateRooftop({
   consumption_kwh,
   heat_pump_kwh = 0,
   car_kwh = 0,
+  car_midday = false,
   profile = 'household',
   battery_kwh = 0,
   latitude = 51,
@@ -131,7 +135,9 @@ export function simulateRooftop({
   );
   const load = cached(`load|${profile}`, () => loadShape(profile));
   const heat = cached('extra|heat_pump', () => extraShape('heat_pump'));
-  const car = cached('extra|car', () => extraShape('car'));
+  const car = cached(`extra|${car_midday}`, () =>
+    extraShape(car_midday ? 'car_midday' : 'car_evening'),
+  );
   const extras = heat_pump_kwh + car_kwh;
   // The special loads are part of the consumption and shrink with it.
   const share = extras > consumption_kwh ? consumption_kwh / extras : 1;
@@ -203,9 +209,21 @@ export const ROOFTOP_SCHEMA = {
     yield_kwh_kwp: n(0, 1300, 0, '0 = vorsichtiger Planwert nach Breitengrad.'),
     consumption_kwh: n(0, 1000000, null, 'Jahresverbrauch des Gebäudenutzers laut Rechnung.'),
     heat_pump_kwh: n(0, 100000, 0, 'Davon Wärmepumpe (Winterlast).'),
-    car_kwh: n(0, 100000, 0, 'Davon E-Auto, halb mittags geladen.'),
+    car_kwh: n(0, 100000, 0, 'Davon E-Auto.'),
+    car_midday: {
+      type: 'boolean',
+      default: false,
+      description: 'Das Auto steht mittags am Haus und lädt dann zur Hälfte.',
+    },
     profile: { type: 'string', enum: LOAD_PROFILES, default: 'household' },
     supply_price_ct: n(0, 60, null, 'Verkaufspreis an den Nutzer, brutto.'),
+    feed_in_after_exit_ct: n(0, 20, 3, 'Erlös nach Vermarktungskosten, wenn der Kunde wegfällt.'),
+    customer_exit_pct_year: n(
+      0,
+      50,
+      5,
+      'Jährliche Wahrscheinlichkeit, dass der Kunde schließt, umzieht oder kündigt.',
+    ),
     feed_in_ct: n(
       0,
       30,
@@ -252,6 +270,7 @@ function roofRun(o, s = {}) {
     capexMult = 1,
     opexMult = 1,
     customerYears = 99,
+    exitPct = 0,
   } = s;
   const spec = (o.yield_kwh_kwp || planningYield(o.latitude, o.azimuth)) * yieldMult;
   const sim = (consumption, battery) =>
@@ -282,10 +301,13 @@ function roofRun(o, s = {}) {
   for (let y = 1; y <= o.years; y++) {
     const r = y > customerYears ? noCustomer : y > o.battery_life_years ? noBattery : withBattery;
     const age = (1 - o.degradation_pct / 100) ** (y - 1);
-    const revenue =
-      age *
-      (r.sold_to_occupier_kwh * (o.supply_price_ct / 100) * priceMult +
-        r.fed_in_kwh * (o.feed_in_ct / 100));
+    const supplied =
+      r.sold_to_occupier_kwh * (o.supply_price_ct / 100) * priceMult +
+      r.fed_in_kwh * (o.feed_in_ct / 100);
+    // Without a customer the power goes to the grid at market value less handling.
+    const alone = noCustomer.fed_in_kwh * (o.feed_in_after_exit_ct / 100);
+    const stays = (1 - exitPct / 100) ** (y - 0.5);
+    const revenue = age * (y > customerYears ? alone : stays * supplied + (1 - stays) * alone);
     const costs = (o.opex_eur_year + o.roof_rent_eur_year) * opexMult * 1.015 ** (y - 1);
     const replace = y === o.inverter_replacement_year ? o.inverter_eur * 0.8 * capexMult : 0;
     const removal = y === o.years ? o.kwp * o.removal_eur_kwp : 0;
@@ -326,6 +348,14 @@ export function evaluateRooftopSupply(input) {
     reasons.push(
       `Stress-IRR ${stress.irr_after_labour_pct ?? 'n/a'} % unter ${DECISION_RULE.stress_irr_min_pct} %.`,
     );
+  const expected = o.customer_exit_pct_year
+    ? roofRun(o, { exitPct: o.customer_exit_pct_year })
+    : base;
+  // The average over customers that stay and customers that leave has to beat an ETF after tax.
+  if (!(expected.irr_after_labour_pct >= 6))
+    reasons.push(
+      `Mit ${o.customer_exit_pct_year} % Kundenausfall im Jahr nur ${expected.irr_after_labour_pct ?? 'n/a'} % (nötig 6 %).`,
+    );
   const customerLeaves = roofRun(o, { customerYears: 5 });
   const neverCustomer = roofRun(o, { customerYears: 0 });
   return {
@@ -338,6 +368,10 @@ export function evaluateRooftopSupply(input) {
     decision_rule: DECISION_RULE.text,
     base,
     stress,
+    expected_with_customer_exit: {
+      irr_after_labour_pct: expected.irr_after_labour_pct,
+      profit_eur: expected.profit_eur,
+    },
     customer_leaves_after_5_years: {
       irr_pct: customerLeaves.irr_pct,
       profit_eur: customerLeaves.profit_eur,

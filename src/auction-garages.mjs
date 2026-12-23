@@ -142,6 +142,14 @@ export const AUCTION_GARAGE_SCHEMA = {
     },
     repairs_eur_year: n(0, 2000, 30),
     court_registry_eur: n(0, 2000, 160, 'Zuschlagsgebühr und Grundbuch je Einheit.'),
+    commission_pct: n(0, 20, 0),
+    leased_land: {
+      type: 'boolean',
+      default: false,
+      description:
+        'Garage auf Pachtland: keine Grunderwerbsteuer, aber das Pachtende trägt das Risiko.',
+    },
+    exit_value_pct: n(0, 200, 100, 'Wert am Ende in Prozent des Kaufpreises.'),
     preparation_eur: n(0, 10000, 150, 'Schloss, Dichtung, Farbe je Einheit.'),
     preparation_hours: n(0, 200, 6),
     search_hours: n(0, 200, 20, 'Akteneinsicht, Ortstermin, Gerichtstermine für das ganze Paket.'),
@@ -174,8 +182,8 @@ const BASE = { rent: 1, cost: 1, prepare: 1, vacancy: 0, letting: 0, levy: 0, ex
 
 function run(o, bid, s) {
   // The 2,500 € exemption is only used for a single unit; a package may count as one purchase.
-  const tax = bid <= 2500 && o.units === 1 ? 0 : (TAX[o.state] ?? 0.065);
-  const acquisition = o.units * (bid * (1 + tax) + o.court_registry_eur);
+  const tax = o.leased_land || (bid <= 2500 && o.units === 1) ? 0 : (TAX[o.state] ?? 0.065);
+  const acquisition = o.units * (bid * (1 + tax + o.commission_pct / 100) + o.court_registry_eur);
   const preparation = o.units * o.preparation_eur * s.prepare;
   const hours = o.units * o.preparation_hours + o.search_hours;
   const capital = acquisition + preparation;
@@ -196,7 +204,10 @@ function run(o, bid, s) {
     const taxable = gross - running - levy - depreciation - (y === 1 ? preparation : 0);
     const net = gross - running - levy - (taxable * o.income_tax_percent) / 100;
     if (y === 2) first = net;
-    const exit = y === o.holding_years ? o.units * bid * s.exit * (1 - o.exit_cost_pct / 100) : 0;
+    const exit =
+      y === o.holding_years
+        ? o.units * bid * s.exit * (o.exit_value_pct / 100) * (1 - o.exit_cost_pct / 100)
+        : 0;
     cash.push({ t: y, amount: round2(net + exit) });
     paid.push({ t: y, amount: round2(net + exit - yearlyHours * o.hourly_rate_eur) });
   }

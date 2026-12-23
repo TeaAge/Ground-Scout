@@ -51,6 +51,11 @@ export const HUNT_SCHEMA = {
     },
     heat_pump_kwh: { type: 'number', minimum: 0, maximum: 30000, default: 0 },
     car_kwh: { type: 'number', minimum: 0, maximum: 30000, default: 0 },
+    eeg_approved: {
+      type: 'boolean',
+      default: false,
+      description: 'EU-Genehmigung des EEG 2027 liegt vor.',
+    },
     power_price_ct: {
       type: 'number',
       minimum: 5,
@@ -356,6 +361,7 @@ async function huntOwnSolar(p, ctx) {
       heat_pump_kwh: heatPump,
       car_kwh: car,
       price_ct: p.power_price_ct,
+      eeg_approved: p.eeg_approved,
       budget_eur: p.budget_eur,
       ...prices,
     });
@@ -370,6 +376,9 @@ async function huntOwnSolar(p, ctx) {
       reasons: [
         ...model.reasons,
         `Beste Größe: ${model.kwp} kWp mit ${model.battery_kwh} kWh Speicher, ${p.power_price_ct} ct Arbeitspreis.`,
+        model.required_price_ct
+          ? `Besteht die Regel ab ${model.required_price_ct} ct Arbeitspreis (nur der Preis je kWh, ohne Grundpreis).`
+          : 'Besteht die Regel bei keinem realistischen Strompreis.',
         `Ohne jede Einspeisevergütung: ${model.without_feed_in.profit_eur} € Ergebnis über 20 Jahre.`,
       ],
       model,
@@ -392,27 +401,43 @@ async function huntOwnSolar(p, ctx) {
 // No advert states the occupier's consumption, so this strategy yields a threshold, not an offer.
 function rooftopThresholds(p) {
   return [20000, 30000, 45000, 60000].flatMap((consumption) =>
-    [19, 22].map((price) => {
-      const m = evaluateRooftopSupply({
-        consumption_kwh: consumption,
-        profile: 'commerce',
-        supply_price_ct: price,
-        feed_in_ct: 0,
-        budget_eur: p.budget_eur,
-      });
+    [19, 22, 25].map((price) => {
+      const [m] = [19.8, 29.9]
+        .map((kwp) =>
+          evaluateRooftopSupply({
+            kwp,
+            battery_kwh: 14,
+            inverter_eur: kwp * 130,
+            electrician_eur: kwp > 20 ? 6000 : 4500,
+            opex_eur_year: 500,
+            consumption_kwh: consumption,
+            profile: 'commerce',
+            supply_price_ct: price,
+            feed_in_ct: 0,
+            budget_eur: p.budget_eur,
+          }),
+        )
+        .sort(
+          (a, b) =>
+            RANK[a.verdict] - RANK[b.verdict] ||
+            (b.stress.irr_after_labour_pct ?? -99) - (a.stress.irr_after_labour_pct ?? -99),
+        );
       return {
         consumption_kwh: consumption,
         supply_price_ct: price,
+        kwp: m.assumptions.kwp,
         verdict: m.verdict,
         base_irr_pct: m.base.irr_after_labour_pct,
         stress_irr_pct: m.stress.irr_after_labour_pct,
+        expected_irr_pct: m.expected_with_customer_exit.irr_after_labour_pct,
+        customer_leaves_profit_eur: m.customer_leaves_after_5_years.profit_eur,
         capital_eur: m.base.capital_eur,
       };
     }),
   );
 }
 
-const RANK = { PASS: 0, BID_LIMIT: 1, MARGINAL: 2, REJECT: 3, UNKNOWN: 4 };
+const RANK = { PASS: 0, AFTER_APPROVAL: 0.5, BID_LIMIT: 1, MARGINAL: 2, REJECT: 3, UNKNOWN: 4 };
 export async function huntInvestments(
   input = {},
   { fetcher = fetchPublic, auctionSearch = auctions, pauseMs = 250, workers = 4 } = {},
@@ -436,6 +461,7 @@ export async function huntInvestments(
     decision_rule: DECISION_RULE.text,
     summary: {
       pass: count('PASS'),
+      after_approval: count('AFTER_APPROVAL'),
       bid_limit: count('BID_LIMIT'),
       marginal: count('MARGINAL'),
       reject: count('REJECT'),
@@ -470,6 +496,7 @@ const loss = (x) => (x == null ? 'Verlust' : pct(x));
 const pct = (x) => (x == null ? '–' : `${String(x).replace('.', ',')} %`);
 const LABEL = {
   PASS: 'besteht',
+  AFTER_APPROVAL: 'besteht nach EU-Genehmigung',
   BID_LIMIT: 'nur bis Höchstgebot',
   MARGINAL: 'knapp',
   REJECT: 'abgelehnt',
@@ -483,7 +510,7 @@ export function huntMarkdown(r) {
     '',
     `Regel: ${r.decision_rule}`,
     '',
-    '| Urteil | Objekt | Ort | Preis oder Verkehrswert | Höchstpreis | Basis-IRR | Stress-IRR | Kapital | gerechnet zum |',
+    '| Urteil | Objekt | Ort | Preis oder Verkehrswert | Höchstpreis oder nötiger Strompreis | Basis-IRR | Stress-IRR | Kapital | gerechnet zum |',
     '|---|---|---|---|---|---|---|---|---|',
   ];
   for (const c of r.candidates) {
@@ -491,7 +518,7 @@ export function huntMarkdown(r) {
     const limited = c.verdict === 'BID_LIMIT' && c.model.at_max_bid;
     const m = limited || c.model;
     lines.push(
-      `| ${LABEL[c.verdict]} | [${cell(c.title).replace(/[[\]]/g, '').slice(0, 75)}](${c.url}) | ${cell(c.location)} | ${eur(c.price_eur)} | ${eur(c.max_price_eur)} | ${pct(m?.base.irr_after_labour_pct)} | ${m ? loss(m.stress.irr_after_labour_pct) : '–'} | ${eur(m?.base.capital_eur)} | ${limited ? 'Höchstpreis' : c.price_kind.split(' ')[0]} |`,
+      `| ${LABEL[c.verdict]} | [${cell(c.title).replace(/[[\]]/g, '').slice(0, 75)}](${c.url}) | ${cell(c.location)} | ${eur(c.price_eur)} | ${c.model?.required_price_ct ? `ab ${c.model.required_price_ct.toLocaleString('de-DE')} ct` : eur(c.max_price_eur)} | ${pct(m?.base.irr_after_labour_pct)} | ${m ? loss(m.stress.irr_after_labour_pct) : '–'} | ${eur(m?.base.capital_eur)} | ${limited ? 'Höchstpreis' : c.price_kind.split(' ')[0]} |`,
     );
   }
   const best = r.candidates.filter((c) => RANK[c.verdict] <= 1);
@@ -525,16 +552,16 @@ export function huntMarkdown(r) {
   if (r.rooftop_thresholds) {
     lines.push(
       '',
-      '## Dachanlage (19,8 kWp, 14 kWh Speicher) mit Stromverkauf an einen Betrieb, ohne EEG-Vergütung gerechnet',
+      '## Dachanlage mit 14 kWh Speicher und Stromverkauf an einen Betrieb, ohne EEG-Vergütung gerechnet',
       '',
       'Kein konkretes Angebot, sondern die Schwelle, ab der sich ein Betrieb mit passendem Dach lohnt.',
       '',
-      '| Jahresverbrauch | Preis | Urteil | Basis-IRR | Stress-IRR | Kapital |',
-      '|---|---|---|---|---|---|',
+      '| Jahresverbrauch | Preis netto | Anlage | Urteil | Basis-IRR | Stress-IRR | mit 5 % Kundenausfall im Jahr | Ergebnis, wenn der Kunde nach 5 Jahren geht | Kapital |',
+      '|---|---|---|---|---|---|---|---|---|',
     );
     for (const x of r.rooftop_thresholds)
       lines.push(
-        `| ${x.consumption_kwh.toLocaleString('de-DE')} kWh | ${x.supply_price_ct} ct | ${LABEL[x.verdict]} | ${pct(x.base_irr_pct)} | ${loss(x.stress_irr_pct)} | ${eur(x.capital_eur)} |`,
+        `| ${x.consumption_kwh.toLocaleString('de-DE')} kWh | ${x.supply_price_ct} ct | ${x.kwp.toLocaleString('de-DE')} kWp | ${LABEL[x.verdict]} | ${pct(x.base_irr_pct)} | ${loss(x.stress_irr_pct)} | ${loss(x.expected_irr_pct)} | ${eur(x.customer_leaves_profit_eur)} | ${eur(x.capital_eur)} |`,
       );
   }
   lines.push('', ...r.limits.map((x) => `- ${x}`));

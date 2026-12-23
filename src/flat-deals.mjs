@@ -279,6 +279,15 @@ export const FLAT_MODEL_SCHEMA = {
     building_share_pct: n(0, 100, 85),
     depreciation_pct: n(0, 10, 2),
     income_tax_percent: n(0, 60, 30),
+    loan_pct: n(
+      0,
+      80,
+      0,
+      'Bankdarlehen in Prozent des Kaufpreises; Nebenkosten zahlt das Eigenkapital.',
+    ),
+    interest_pct: n(0, 15, 4.8, 'Zehn Jahre fest, Kapitalanlage: Marktzins plus Aufschlag.'),
+    repayment_pct: n(0, 10, 2, 'Anfängliche Tilgung.'),
+    reserve_eur: n(0, 50000, 0, 'Barreserve, die nur auf das Budget angerechnet wird.'),
     holding_years: { type: 'integer', minimum: 3, maximum: 30, default: 11 },
     admin_hours_year: n(0, 200, 8),
     hourly_rate_eur: n(0, 500, 25),
@@ -298,6 +307,8 @@ function flatRun(o, s = {}) {
     multiple = o.exit_rent_multiple,
     extraMonths = 0,
     compMult = 1,
+    rateAdd = 0,
+    refinanceAdd = 0,
   } = s;
   const vacant = !o.current_rent_eur_month;
   const market = o.market_rent_eur_m2 * o.area_m2 * rentMult;
@@ -307,7 +318,12 @@ function flatRun(o, s = {}) {
     o.broker_eur;
   const renovation = vacant ? o.renovation_eur_m2 * o.area_m2 * renoMult : 0;
   const labour = vacant ? o.diy_hours_m2 * o.area_m2 * o.hourly_rate_eur : 0;
-  const capex = acquisition + renovation;
+  const loan = (o.price_eur * o.loan_pct) / 100;
+  // Land charge, bank valuation and handling.
+  const loanCost = loan ? 400 + loan * 0.006 : 0;
+  const annuity = (loan * (o.interest_pct + rateAdd + o.repayment_pct)) / 100;
+  let debt = loan;
+  const capex = acquisition + renovation - loan + loanCost;
   const ownerCost = o.owner_cost_eur_month || 1.45 * o.area_m2;
   // The administration part is deductible at once, the reserve only when spent.
   const deductible = Math.max(0.35 * ownerCost, 0);
@@ -336,10 +352,14 @@ function flatRun(o, s = {}) {
       empty * 2.6 * o.area_m2;
     const reserveYear = (ownerCost - deductible) * 12 * costMult;
     const levy = y === 3 ? levyEurM2 * o.area_m2 : 0;
-    const taxable = gross - running - depreciation - levy;
+    const rate = o.interest_pct + rateAdd + (y > 10 ? refinanceAdd : 0);
+    const interest = (debt * rate) / 100;
+    const repaid = Math.min(debt, Math.max(0, annuity - interest));
+    debt -= repaid;
+    const taxable = gross - running - depreciation - levy - interest - (y === 1 ? loanCost : 0);
     const tax = (taxable * o.income_tax_percent) / 100;
-    const net = gross - running - reserveYear - levy - tax;
-    const exit = y === o.holding_years ? resale(rent, y) * (1 - o.exit_cost_pct / 100) : 0;
+    const net = gross - running - reserveYear - levy - tax - interest - repaid;
+    const exit = y === o.holding_years ? resale(rent, y) * (1 - o.exit_cost_pct / 100) - debt : 0;
     cash.push({ t: y, amount: round2(net + exit) });
     paid.push({ t: y, amount: round2(net + exit - o.admin_hours_year * o.hourly_rate_eur) });
     years.push({ year: y, rent_eur_month: round2(rent), net_eur: round2(net) });
@@ -350,6 +370,10 @@ function flatRun(o, s = {}) {
     renovation_eur: round2(renovation),
     own_labour_eur: round2(labour),
     exit_value_eur: round2(resale(rent, o.holding_years)),
+    loan_eur: round2(loan),
+    debt_at_exit_eur: round2(debt),
+    // Money that has to be added in bad years, on top of the capital at the start.
+    top_up_eur: round2(years.reduce((a, x) => a + Math.max(0, -x.net_eur), 0)),
     irr_pct: calculateIRR(cash),
     irr_after_labour_pct: calculateIRR(paid),
     excess_vs_etf_after_labour_eur: presentValue(paid, o.etf_benchmark_pct),
@@ -367,7 +391,15 @@ const baseFor = (o) => ({
 });
 const stressFor = (o) => {
   const multiple = baseFor(o).multiple * 0.8;
-  const common = { steps: false, costMult: 1.25, extraVacancy: 6, levyEurM2: 50, multiple };
+  const common = {
+    steps: false,
+    costMult: 1.25,
+    extraVacancy: 6,
+    levyEurM2: 50,
+    multiple,
+    rateAdd: 0.4,
+    refinanceAdd: 2,
+  };
   return o.current_rent_eur_month
     ? common
     : { ...common, rentMult: 0.92, renoMult: 1.35, extraMonths: 3, compMult: 0.8 };
@@ -394,8 +426,8 @@ export function evaluateFlat(input) {
   const base = flatRun(o, baseFor(o));
   const stress = flatRun(o, stressFor(o));
   const reasons = [];
-  if (stress.capital_eur > o.budget_eur)
-    reasons.push(`Kapitalbedarf ${stress.capital_eur} € über Budget.`);
+  const need = round2(stress.capital_eur + o.reserve_eur);
+  if (need > o.budget_eur) reasons.push(`Kapitalbedarf ${need} € über Budget.`);
   if (!(base.irr_after_labour_pct >= DECISION_RULE.base_irr_min_pct))
     reasons.push(
       `Basis-IRR ${base.irr_after_labour_pct ?? 'n/a'} % unter ${DECISION_RULE.base_irr_min_pct} %.`,
@@ -405,7 +437,7 @@ export function evaluateFlat(input) {
       `Stress-IRR ${stress.irr_after_labour_pct ?? 'n/a'} % unter ${DECISION_RULE.stress_irr_min_pct} %.`,
     );
   let lo = 1000;
-  let hi = o.budget_eur;
+  let hi = o.budget_eur / (1 - o.loan_pct / 100);
   const good = (price) => {
     const p = { ...o, price_eur: price };
     const b = flatRun(p, baseFor(p));
@@ -413,7 +445,7 @@ export function evaluateFlat(input) {
     return (
       b.irr_after_labour_pct >= DECISION_RULE.base_irr_min_pct &&
       s.irr_after_labour_pct >= DECISION_RULE.stress_irr_min_pct &&
-      s.capital_eur <= o.budget_eur
+      s.capital_eur + o.reserve_eur <= o.budget_eur
     );
   };
   let maxPrice = null;
