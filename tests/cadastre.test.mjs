@@ -40,6 +40,8 @@ test('a lot is found by number and area, and an uncertain match says nothing', (
   // Two parcels have this area and the catalogue names none.
   assert.deepEqual(lotParcels(parcels, { area_m2: 10000 }), []);
   assert.deepEqual(lotParcels(parcels, { area_m2: 7777, description: 'Flurstück 144' }), []);
+  const other = { area_m2: 500, description: 'Flurstück 999' };
+  assert.deepEqual(lotParcels(parcels, other), []);
   assert.deepEqual(
     lotParcels(parcels, { area_m2: 20000 }).map((p) => p.number),
     ['144', '145'],
@@ -57,6 +59,15 @@ test('missing access and forest are noticed', async () => {
     ['145'],
   );
   assert.equal((await look(field, next, track)).road_access, true);
+  // Thuringia writes the same use without the letter ß.
+  const street = parcel(146, 500, 'Strassenverkehr;500', [0, -5, 100, 5]);
+  assert.equal((await look(field, next, street)).road_access, true);
+  const [thuringian] = readParcels(
+    map(
+      '<ave:Flurstueck gml:id="x"><ave:flur>Flur 1</ave:flur><ave:flurstnr>29/1</ave:flurstnr></ave:Flurstueck>',
+    ),
+  );
+  assert.deepEqual([thuringian.number, thuringian.section], ['29/1', '1']);
   const point = lotPoint(locked.parcels, 'br');
   const [x, y] = toUTM33(point);
   const middle = centre(locked.parcels);

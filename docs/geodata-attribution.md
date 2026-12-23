@@ -11,3 +11,7 @@ Die Zuordnung ist eine geografische Referenz, keine amtliche Flurstücksauskunft
 # Baumkarten
 
 `npm run forest` liest zur Laufzeit Baumhöhe, Biomasse und Baumarten aus dem [EOC Geoservice](https://geoservice.dlr.de/) des Deutschen Zentrums für Luft- und Raumfahrt (DLR), Lizenz CC BY 4.0. Es werden keine Kartendaten im Repo gespeichert.
+
+# Bodenrichtwerte Sachsen
+
+`npm run invest` fragt zur Laufzeit den Kartendienst BORIS.Sachsen des Landesamts für Geobasisinformation Sachsen ([GeoSN](https://www.landesvermessung.sachsen.de/)) ab. Es werden keine Werte im Repo gespeichert.

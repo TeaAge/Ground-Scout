@@ -58,6 +58,12 @@ Ein Waldstück messen (Baumhöhe, Masse, Arten, Höchstpreis; Sachsen, Thüringe
 npm run forest -- --state sn --lat 51.4583 --lon 14.2858 --area 20778 --price 11550
 ```
 
+Erst Baurecht, dann Kauf (billige Gärten und Wiesen neben Bauplätzen, etwa 10 Minuten, höchstens einmal am Tag):
+
+```bash
+npm run option -- --budget 30000
+```
+
 Jede Suche schreibt in ihren eigenen Ordner. Unabhängige Suchen können gleichzeitig laufen.
 
 ## Prüfliste je Grundstück
@@ -88,7 +94,9 @@ Bestanden heißt: am Angebotspreis NICHT SCHLECHT oder GUT.
 - Übernahmen: Kundendaten gehen beim Kauf einzelner Vermögenswerte nicht ohne Weiteres mit über, bei Gesundheits- oder Intimartikeln nur mit Einwilligung. Außerdem auf Mietpflichten, einen einzigen Großkunden und Verkäufe ohne Einarbeitung achten. Ein nach Bezahlung der Arbeit tragbarer Preis liegt oft weit unter dem, was Verkäufer annehmen.
 - Kleine Waldstücke (1 bis 3 ha) kosten in Ostdeutschland rund 0,6 €/m², egal wie viel Holz darauf steht. Trotzdem lohnt es nicht: Unter 500 Festmetern frisst die Ernte den Erlös, tragbar sind nur 0,04 bis 0,16 €/m². Teurer verkaufen in kleinen Stücken klappt nur im Berliner Umland; die Berichte für Prignitz, Elbe-Elster und Ostprignitz-Ruppin finden keinen Größeneffekt. Auf Kampfmittel achten.
 - Garagen brachten netto 1 bis 5 % im Jahr, Wiesen im Landschaftsschutzgebiet rund 1 €/m².
-- Automatische Bodenrichtwerte gibt es für Brandenburg (Bauland, Acker) und Mecklenburg-Vorpommern (Acker). Andere Länder erscheinen als `nicht prüfbar`; dort lohnt Handarbeit, besonders bei auffällig niedrigem Preis je m².
+- Erst Baurecht, dann Kauf: Der sofortige Kauf einer Wiese neben Häusern galt einem Prüfer als `SCHLECHTES INVESTMENT`; nur mit formloser Anfrage bei der Gemeinde, dann Bauvoranfrage und Kaufvertrag unter aufschiebender Bedingung als `NICHT SCHLECHT` (55 %), Erwartungswert nahe null. Besser sind Flächen, die im Flächennutzungsplan als Wohn- oder Mischfläche stehen, mit Häusern auf beiden Seiten, unter 10 % Hang, Bauland ab 80 €/m², ohne FFH, Biotop, Hochwasser und Provision. § 246e BauGB gilt bis Ende 2030.
+- Kleine Gartenstücke im Raum Stuttgart: Einzeln mit rund 700 € erwartetem Gewinn `NICHT SCHLECHT`, als Serie `SCHLECHTES INVESTMENT` (gewerblicher Handel, zu wenige Objekte). Im Landschaftsschutzgebiet zählt eine Wiese als Grünland, nicht als Garten. Bezahlte Preise stehen im Bericht des Gutachterausschusses, immer den neuesten nehmen.
+- Automatische Bodenrichtwerte gibt es für Brandenburg und Sachsen (Bauland, Acker) und Mecklenburg-Vorpommern (Acker). Wo sie fehlen, nennt der Bericht den nötigen Richtwert. Andere Länder erscheinen als `nicht prüfbar`; dort lohnt Handarbeit, besonders bei auffällig niedrigem Preis je m².
 
 ## Regeln
 

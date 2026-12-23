@@ -1,5 +1,6 @@
 import { getDocumentProxy } from 'unpdf';
 import { TAX, deNumber as number } from './core.mjs';
+import { toUTM33 } from './cadastre.mjs';
 import { validate } from './finance.mjs';
 import { DECISION_RULE, calculateIRR } from './investment-models.mjs';
 
@@ -207,6 +208,47 @@ export async function brandenburgValue({ lat, lon }, fetcher, kind, year = 2026)
   return zones[0] ?? null;
 }
 
+// Saxony answers per kind of land with plain text, one line per attribute.
+const SAXONY_VALUES = 'https://www.landesvermessung.sachsen.de/fp/httpproxy/svcdep/wms/boris_';
+export async function saxonyValue({ lat, lon }, fetcher, kind, year = 2026) {
+  const [x, y] = toUTM33({ lat, lon });
+  const layer = `brw_${kind === 'building' ? 'bauland' : 'land_acker'}_${year}`;
+  const query = new URLSearchParams({
+    SERVICE: 'WMS',
+    VERSION: '1.3.0',
+    REQUEST: 'GetFeatureInfo',
+    LAYERS: layer,
+    QUERY_LAYERS: layer,
+    STYLES: '',
+    CRS: 'EPSG:25833',
+    BBOX: [x - 50, y - 50, x + 50, y + 50].map((n) => n.toFixed(0)).join(','),
+    WIDTH: '101',
+    HEIGHT: '101',
+    I: '50',
+    J: '50',
+    FORMAT: 'image/png',
+    INFO_FORMAT: 'text/plain',
+    FEATURE_COUNT: '10',
+  });
+  const { text: answer } = await fetcher(`${SAXONY_VALUES}${year}?${query}`);
+  if (/ServiceException/.test(answer ?? '')) throw new Error('Richtwerte nicht lesbar');
+  const zones = String(answer ?? '')
+    .split(/(?=^\s*Feature \d)/m)
+    .map((zone) => {
+      const get = (name) => new RegExp(`^\\s*${name} = '([^']*)'`, 'm').exec(zone)?.[1] || null;
+      return {
+        eur_m2: number(get('BODENRICHTWERT_TEXT') ?? ''),
+        date: get('STICHTAG_TXT'),
+        use: get('NUTZUNG_TEXT'),
+        state: get('ENTWICKLUNGSZUSTAND_TEXT'),
+      };
+    })
+    // Land that is only expected to become a building plot must not count as one.
+    .filter((z) => z.eur_m2 > 0 && (kind !== 'building' || /baureif/i.test(z.state ?? '')))
+    .sort((a, b) => a.eur_m2 - b.eur_m2);
+  return zones[0] ?? null;
+}
+
 // Registered archaeological areas in Brandenburg. Digging there needs a permit and the builder
 // pays for the excavation; the auction catalogues do not mention it.
 export async function monumentAt({ lat, lon }, fetcher) {
@@ -330,23 +372,42 @@ function landCase(o, { discount, months, resale }) {
   };
 }
 
+function landCases(o) {
+  return {
+    base: landCase(o, { discount: o.base_discount_pct, months: o.months_to_sale }),
+    stress: landCase(o, { discount: o.stress_discount_pct, months: o.stress_months }),
+    // Nobody pays more than the reserve price that failed at the auction.
+    severe: landCase(o, { resale: o.price_eur, months: o.stress_months }),
+    // Kept for ten years, the gain is free of tax.
+    ten_years: landCase(o, { discount: o.base_discount_pct, months: 120 }),
+  };
+}
+const landPasses = (o, { base, stress }) =>
+  base.irr_after_labour_pct >= DECISION_RULE.base_irr_min_pct &&
+  stress.irr_after_labour_pct >= DECISION_RULE.stress_irr_min_pct &&
+  base.capital_eur <= o.budget_eur;
+
+// Where no official value can be read: the value per square metre from which the reserve price pays.
+export function neededValue(input) {
+  const o = validate(LAND_SCHEMA, { ...input, value_eur_m2: 1 });
+  const pays = (cent) => {
+    const x = { ...o, value_eur_m2: cent / 100 };
+    return landPasses(x, landCases(x));
+  };
+  let [low, high] = [1, 2000];
+  if (!pays(high)) return null;
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    if (pays(middle)) high = middle;
+    else low = middle + 1;
+  }
+  return high / 100;
+}
+
 export function evaluateLand(input) {
   const o = validate(LAND_SCHEMA, input);
-  const at = (price) => {
-    const x = { ...o, price_eur: price };
-    return {
-      base: landCase(x, { discount: o.base_discount_pct, months: o.months_to_sale }),
-      stress: landCase(x, { discount: o.stress_discount_pct, months: o.stress_months }),
-      // Nobody pays more than the reserve price that failed at the auction.
-      severe: landCase(x, { resale: price, months: o.stress_months }),
-      // Kept for ten years, the gain is free of tax.
-      ten_years: landCase(x, { discount: o.base_discount_pct, months: 120 }),
-    };
-  };
-  const passes = ({ base, stress }) =>
-    base.irr_after_labour_pct >= DECISION_RULE.base_irr_min_pct &&
-    stress.irr_after_labour_pct >= DECISION_RULE.stress_irr_min_pct &&
-    base.capital_eur <= o.budget_eur;
+  const at = (price) => landCases({ ...o, price_eur: price });
+  const passes = (cases) => landPasses(o, cases);
   const now = at(o.price_eur);
   let max = null;
   for (let p = Math.floor((o.value_eur_m2 * o.area_m2) / 100) * 100; p >= 500; p -= 100)

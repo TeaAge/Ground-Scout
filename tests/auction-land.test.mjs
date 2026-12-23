@@ -4,6 +4,8 @@ import {
   brandenburgValue,
   evaluateLand,
   farmlandValue,
+  neededValue,
+  saxonyValue,
   joinLots,
   landKind,
   monumentAt,
@@ -152,4 +154,28 @@ test('a source that cannot be read is not reported as an empty market', async ()
   const page = huntMarkdown(report);
   assert.match(page, /Nicht geprüft, weil die Quelle nicht lesbar war: auction_land/);
   assert.doesNotMatch(page, /Kein Angebot besteht/);
+});
+
+test('Saxony: only ready building land counts and a service error is no empty answer', async () => {
+  const zone = (id, value, state) =>
+    `  Feature ${id}:\n    BODENRICHTWERT_TEXT = '${value}'\n    ENTWICKLUNGSZUSTAND_TEXT = '${state}'\n    NUTZUNG_TEXT = 'Wohnbaufläche'\n    STICHTAG_TXT = '01.01.2026'\n`;
+  const at = { lat: 50.83, lon: 12.92 };
+  const look = (text) => saxonyValue(at, async () => ({ text }), 'building');
+  const text = `Layer 'x'\n${zone(1, '8,50', 'Bauerwartungsland')}${zone(2, '45', 'Baureifes Land')}`;
+  assert.deepEqual(await look(text), {
+    eur_m2: 45,
+    date: '01.01.2026',
+    use: 'Wohnbaufläche',
+    state: 'Baureifes Land',
+  });
+  assert.equal(await look('Search returned no results.'), null);
+  await assert.rejects(look('<ServiceException>'));
+});
+
+test('without an official value the break-even land value is named', () => {
+  const lot = { price_eur: 20000, area_m2: 69360, rent_eur_year: 912, state: 'st' };
+  const v = neededValue(lot);
+  assert.equal(evaluateLand({ ...lot, value_eur_m2: v }).verdict, 'PASS');
+  assert.notEqual(evaluateLand({ ...lot, value_eur_m2: v - 0.01 }).verdict, 'PASS');
+  assert.equal(neededValue({ ...lot, price_eur: 90000 }), null);
 });

@@ -28,6 +28,8 @@ import {
   cataloguePages,
   evaluateLand,
   farmlandValue,
+  neededValue,
+  saxonyValue,
   joinLots,
   landKind,
   landListURL,
@@ -612,16 +614,33 @@ async function huntAuctionLand(p, { read }) {
     }
     try {
       if (state === 'br') value = await brandenburgValue(spot, read.fetcher, kind);
+      if (state === 'sn') value = await saxonyValue(spot, read.fetcher, kind);
       if (kind === 'farmland' && state === 'mv') value = await farmlandValue(spot, read.fetcher);
     } catch (e) {
       errors.push({ url: lot.url, error: `Bodenrichtwert: ${String(e.message || e)}` });
     }
     if (!value) {
+      const needed =
+        kind === 'farmland' &&
+        neededValue({
+          price_eur: lot.limit_eur,
+          area_m2: lot.area_m2,
+          rent_eur_year: lot.rent_eur_year ?? 0,
+          state,
+          income_tax_percent: p.income_tax_percent,
+          budget_eur: p.budget_eur,
+        });
       candidates.push({
         ...common,
         verdict: 'UNKNOWN',
         reasons: [
           `${(lot.limit_eur / lot.area_m2).toFixed(2).replace('.', ',')} €/m²; amtlicher Bodenrichtwert nicht automatisch abrufbar, im Portal des Landes nachsehen.`,
+          ...(needed
+            ? [
+                `Lohnt zu diesem Preis erst ab einem Richtwert von ${needed.toFixed(2).replace('.', ',')} €/m².`,
+              ]
+            : []),
+          ...cadastreNotes(land, evidence, state),
         ],
       });
       continue;
@@ -1862,6 +1881,17 @@ export function huntMarkdown(r) {
       ...(c.checks || []).map((x) => `- [ ] ${x}`),
     );
   }
+  const open = r.candidates.filter((c) => c.strategy === 'auction_land' && c.verdict === 'UNKNOWN');
+  if (open.length)
+    lines.push(
+      '',
+      '## Bodenrichtwert von Hand nachsehen',
+      '',
+      ...open.map(
+        (c) =>
+          `- [${cell(c.title).replace(/[[\]]/g, '')}](${c.url}), ${cell(c.location)}: ${c.reasons.map(cell).join(' ')}`,
+      ),
+    );
   if (r.rooftop_thresholds) {
     lines.push(
       '',

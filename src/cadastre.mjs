@@ -17,7 +17,7 @@ export const CADASTRE = {
   },
   th: {
     parcels: 'https://www.geoproxy.geoportal-th.de/geoproxy/services/adv_alkis_wfs',
-    picture: ['https://www.geoproxy.geoportal-th.de/geoproxy/services/DOP', 'th_dop20rgb'],
+    picture: ['https://www.geoproxy.geoportal-th.de/geoproxy/services/DOP', 'th_dop'],
     zone: 32,
   },
 };
@@ -73,9 +73,10 @@ export function readParcels(xml) {
       const get = (name) => new RegExp(`<(?:\\w+:)?${name}>([^<]*)`).exec(part)?.[1].trim() ?? '';
       const below = get('flstnrnen');
       return {
-        number: get('flstnrzae') + (below ? `/${below}` : ''),
+        // Thuringia gives the number in one piece and calls the section "Flur 1".
+        number: get('flurstnr') || get('flstnrzae') + (below ? `/${below}` : ''),
         district: get('gemarkung'),
-        section: get('flur').replace(/^0+/, ''),
+        section: get('flur').replace(/^(?:Flur )?0*(?=\d)/, ''),
         area_m2: Number(get('flaeche')) || 0,
         name: get('lagebeztxt'),
         uses: get('tntxt')
@@ -102,7 +103,8 @@ export function lotParcels(parcels, { area_m2, description = '' }) {
   for (const list of [byNumber, ...groups.values()]) if (fits(list)) return list;
   for (const gap of [1, area_m2 * 0.01]) {
     const byArea = parcels.filter((p) => Math.abs(p.area_m2 - area_m2) <= gap);
-    if (byArea.length === 1) return byArea;
+    // A parcel of the right size whose number the catalogue does not name is another one.
+    if (byArea.length === 1) return named.size && !named.has(byArea[0].number) ? [] : byArea;
     if (byArea.length) return [];
   }
   // Two neighbouring parcels that add up to the square metre, if there is only one such pair.
@@ -139,7 +141,7 @@ const share = (list, pattern) => {
 };
 // A village street often shares its parcel with greenery, a track inside a field does not count.
 const isRoad = (p) =>
-  share([p], /^Straßenverkehr/) > 0 || share([p], /^(?:Fahrweg|Weg|Platz)/) >= 0.5;
+  share([p], /^Stra(?:ß|ss)enverkehr/) > 0 || share([p], /^(?:Fahrweg|Weg|Platz)/) >= 0.5;
 
 export function describeLot(own, parcels) {
   const neighbours = parcels.filter((p) => !own.includes(p) && own.some((o) => touches(o, p)));
@@ -147,7 +149,7 @@ export function describeLot(own, parcels) {
     parcels: own,
     neighbours,
     road_access: neighbours.some(isRoad),
-    forest_pct: Math.round(share(own, /Wald|Gehölz/) * 100),
+    forest_pct: Math.round(share(own, /Wald|Geh(?:ö|oe)lz/) * 100),
   };
 }
 
