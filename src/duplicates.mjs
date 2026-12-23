@@ -45,6 +45,11 @@ const STOP_WORDS = new Set([
   'kleines',
   'provisionsfrei',
   'provision',
+  'zwangsversteigerung',
+  'verkehrswert',
+  'amtsgericht',
+  'garage',
+  'stellplatz',
 ]);
 
 function postalOf(r) {
@@ -52,6 +57,24 @@ function postalOf(r) {
   if (direct && /^\d{5}$/.test(String(direct))) return String(direct);
   const m = String(r?.location || '').match(/\b(\d{5})\b/);
   return m ? m[1] : null;
+}
+
+function caseNumbersOf(r) {
+  const text = [r?.case_number, r?.title, r?.location, r?.description, r?.source_text]
+    .filter(Boolean)
+    .join('\n');
+  const out = new Set();
+  for (const m of text.matchAll(/\b0*(\d{1,4})\s*K\s*0*(\d{1,5})\s*\/\s*(\d{2,4})\b/gi)) {
+    const dept = String(Number(m[1]));
+    const num = String(Number(m[2]));
+    let year = m[3];
+    if (year.length === 2) {
+      const y = Number(year);
+      year = String(y >= 70 ? 1900 + y : 2000 + y);
+    }
+    out.add(`${dept}K${num}/${year}`);
+  }
+  return out;
 }
 
 function tokenize(text) {
@@ -131,6 +154,7 @@ export function duplicatesForRecord(target, peers, options = {}) {
     typeof target.area_m2 === 'number' && target.area_m2 > 0 ? target.area_m2 : null;
   const targetTokens = tokenize(`${target.title || ''} ${target.location || ''}`);
   const targetParcels = parcelKeysOf(target);
+  const targetCases = caseNumbersOf(target);
   const targetBroker = !!target.intermediation?.broker_indicated;
   const targetHost = hostOf(target.source_url);
   const maxMatches = options.max_matches || 10;
@@ -154,9 +178,16 @@ export function duplicatesForRecord(target, peers, options = {}) {
 
     const peerParcels = parcelKeysOf(peer);
     const sharedParcels = [...targetParcels].filter((k) => peerParcels.has(k));
+    const peerCases = caseNumbersOf(peer);
+    const sharedCases = [...targetCases].filter((k) => peerCases.has(k));
     const titleSim = jaccard(targetTokens, tokenize(`${peer.title || ''} ${peer.location || ''}`));
 
     const reasons = [];
+    if (sharedCases.length) {
+      reasons.push(
+        `Gleiche PLZ ${targetPostal} + übereinstimmendes Aktenzeichen (${sharedCases[0]})`,
+      );
+    }
     if (sharedParcels.length && (!targetArea || !peerArea || areaMatch)) {
       reasons.push(`Gleiche PLZ ${targetPostal} + übereinstimmende Flurstücks-/Gemarkungsangabe`);
     }

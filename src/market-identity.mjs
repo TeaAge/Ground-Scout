@@ -40,6 +40,8 @@ export async function recordKey(r) {
     return textHash('diia:' + new URL(r.source_url).searchParams.get('loadObjectId'));
   if (host === 'www.bahnliegenschaften.de' && /\/detailseite\/\d+-/.test(path))
     return textHash('db:' + path.match(/\/detailseite\/(\d+)-/)[1]);
+  if (/(?:^|\.)zoll-auktion\.de$/.test(host) && /\/auktion\/produkt\/.+\/(\d+)/.test(path))
+    return textHash('zoll:' + path.match(/\/auktion\/produkt\/.+\/(\d+)/)[1]);
   if (/^zvg:/.test(r.id || '')) return textHash(r.id);
   const u = new URL(canonicalURL(r.source_url)),
     fid = u.searchParams.get('FID') || u.searchParams.get('fid');
@@ -97,7 +99,13 @@ export function mergeListing(old, incoming) {
         (r.object_selection_required ||
           r.price_unit_ambiguous ||
           r.price_review_required ||
-          ['minimum', 'range', 'conflicting', 'selection_required'].includes(r.area_kind))
+          [
+            'minimum',
+            'range',
+            'conflicting',
+            'selection_required',
+            'ambiguous_numeric_format',
+          ].includes(r.area_kind))
       )
     )
       merged[field] = old[field];
@@ -111,7 +119,11 @@ export function mergeListing(old, incoming) {
       old.price_eur ?? old.previous_price_claim_eur ?? r.previous_price_claim_eur ?? null;
     merged.price_eur = null;
   }
-  if (['minimum', 'range', 'conflicting', 'selection_required'].includes(r.area_kind))
+  if (
+    ['minimum', 'range', 'conflicting', 'selection_required', 'ambiguous_numeric_format'].includes(
+      r.area_kind,
+    )
+  )
     merged.area_m2 = null;
   if (r.object_selection_required) {
     merged.price_eur = null;

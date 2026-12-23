@@ -569,6 +569,23 @@ try {
   await call('get_land_watchlist', { use: 'all', limit: 20 });
   await call('get_land_source_health', { job_id: job, limit: 20 });
   await call('export_land_diligence_brief', { job_id: job, listing_key: key });
+  await call(
+    'evaluate_diy_investment',
+    {
+      model: 'equipment_refurb_flip',
+      parameters: {
+        purchase_bid_eur: 1500,
+        vat_mode: 'none',
+        refurb_parts_eur: 250,
+        transport_eur: 150,
+        expected_resale_gross_eur: 3500,
+        resale_tax_mode: 'kleinunternehmer_19_ustg',
+        holding_days: 45,
+        diy_hours: 12,
+      },
+    },
+    'hypothetical_explicit_schema_example',
+  );
   if (offline)
     await call('search_oparl_leads', {
       endpoint_url: 'https://www.uedem.de/oparl/v1.1/papers',
@@ -601,6 +618,11 @@ try {
         : { ...p, ...(['index', 'export'].includes(a) ? { limit: 20, max_chars: 100000 } : {}) },
     );
   await facade('diligence_brief', { ...p, listing_key: key });
+  await facade(
+    'investment_model',
+    { model: 'diy_pv_roof_lease', parameters: {} },
+    'actual_missing_inputs',
+  );
   if (offline)
     await facade('oparl_leads', {
       endpoint_url: 'https://www.uedem.de/oparl/v1.1/papers',

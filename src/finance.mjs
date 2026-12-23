@@ -49,7 +49,11 @@ export function validate(schema, input = {}) {
       throw validationError('Ungültiger Wahrheitswert: ' + k);
     if (
       s.type === 'array' &&
-      (!Array.isArray(v) || v.length > (s.maxItems ?? 100) || v.length < (s.minItems ?? 0))
+      (!Array.isArray(v) ||
+        v.length > (s.maxItems ?? 100) ||
+        v.length < (s.minItems ?? 0) ||
+        (s.items?.enum && v.some((item) => !s.items.enum.includes(item))) ||
+        (s.items?.type === 'string' && v.some((item) => typeof item !== 'string')))
     )
       throw validationError('Ungültige Liste: ' + k);
     if (s.type === 'object' && (!v || typeof v !== 'object' || Array.isArray(v)))

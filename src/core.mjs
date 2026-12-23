@@ -1,8 +1,14 @@
-import { unitPriceIndicated, germanAmount, areaUnitDivisor } from './prices.mjs';
+import { unitPriceIndicated, germanAmount, areaUnitDivisor, sumParcelAreas } from './prices.mjs';
 import { parseHTML } from 'linkedom';
 import { postalLocation, postalCenter, distanceKm } from './geography.mjs';
 import { withMediation } from './intermediation.mjs';
 import { SOURCE_CATALOG } from './source-catalog.mjs';
+import {
+  developerPackageEvidence,
+  ddrOwnershipTrapEvidence,
+  DDR_TRAP_ISSUE,
+} from './offer-semantics.mjs';
+export { sumParcelAreas } from './prices.mjs';
 
 export const STATES = {
   bw: 'Baden-Württemberg',
@@ -318,6 +324,13 @@ export function classify(text) {
     ) ||
     (/photovoltaik|pv[- ]?anlage/.test(t) &&
       !/doppelhaus|einfamilienhaus|hauspaket|hausbau|dachanlage/.test(t));
+  const ddrTrap = ddrOwnershipTrapEvidence(text);
+  if (ddrTrap) issues.push(DDR_TRAP_ISSUE);
+  const devPackage = developerPackageEvidence('', text);
+  if (devPackage)
+    issues.push(
+      'Bauträger-Lockangebot / Hauspaket (projektiertes Objekt statt reinem Grundstückskauf)',
+    );
   const land = /grundstück|grundstueck|bauland|acker|grünland|gruenland|wiese|freifläche/.test(t);
   return {
     permission_verified: false,
@@ -333,6 +346,7 @@ export function classify(text) {
         : land && !negative && !issues.some((x) => /wege|wald|anteil/i.test(x))
           ? 'needs_review'
           : 'unsuitable',
+    ...(ddrTrap ? { land_ownership_trap: true } : {}),
     issues,
     evidence: clean(text).slice(0, 200),
   };
@@ -372,8 +386,18 @@ export function germanDate(s) {
   return n ? validDate(n[3], n[2], n[1]) : null;
 }
 export function parseAuctions(html, state, now = new Date()) {
-  const blocks = html.split(/<!--Aktenzeichen-+>/i).slice(1);
+  const normalizedHtml = String(html || '').replace(/&#128;|&#x0*80;|\u0080/gi, '€');
+  const blocks = normalizedHtml.split(/<!--Aktenzeichen-+>/i).slice(1);
   const out = [];
+  const cellText = (cell) => {
+    const copy = cell.cloneNode(true);
+    for (const n of copy.querySelectorAll('p,br,div,li'))
+      n.appendChild(copy.ownerDocument.createTextNode(' '));
+    return clean(copy.textContent);
+  };
+  const fieldVal = (fields, prefix) =>
+    Object.entries(fields).find(([k]) => new RegExp('^' + prefix + '\\s*:*$', 'i').test(k))?.[1] ||
+    '';
   for (const b of blocks) {
     const { document } = parseHTML('<html><body><table>' + b + '</table></body></html>');
     const link = [...document.querySelectorAll('a')].find((x) =>
@@ -389,16 +413,18 @@ export function parseAuctions(html, state, now = new Date()) {
     const fields = {};
     for (const tr of document.querySelectorAll('tr')) {
       const cells = tr.querySelectorAll('td');
-      if (cells.length >= 2) fields[clean(cells[0].textContent)] = clean(cells[1].textContent);
+      if (cells.length >= 2) fields[cellText(cells[0])] = cellText(cells[1]);
     }
-    const location = fields['Objekt/Lage'] || '';
+    const location = fieldVal(fields, 'Objekt\\/Lage') || '';
+    const grundbuch = fieldVal(fields, 'Grundbuch') || '';
+    const beschreibung = fieldVal(fields, 'Beschreibung') || '';
     const title = location.split(':')[0] || 'Grundstück';
-    const valueText = Object.entries(fields).find(([k]) => k.startsWith('Verkehrswert'))?.[1] || '';
+    const valueText = Object.entries(fields).find(([k]) => /^Verkehrswert/i.test(k))?.[1] || '';
     const nums = [...valueText.matchAll(/(?:\d{1,3}(?:[. ]\d{3})+|\d+)(?:,\d{1,2}|,-)?/g)]
       .map((x) => deNumber(x[0]))
       .filter(Boolean);
     const value = nums.length === 1 ? nums[0] : null;
-    const date = fields.Termin || '';
+    const date = fieldVal(fields, 'Termin') || '';
     const auctionDate = germanDate(date);
     const canceled = /aufgehoben|eingestellt|abgesetzt/i.test(date + ' ' + location);
     const links = [...document.querySelectorAll('a')]
@@ -412,6 +438,9 @@ export function parseAuctions(html, state, now = new Date()) {
         .map(([k, v]) => k + ': ' + v)
         .join('\n'),
     );
+    const areaSource = [grundbuch, beschreibung, location].filter(Boolean).join(' ');
+    const parcelAreas = sumParcelAreas(areaSource);
+    const area = parcelAreas.area_m2 ?? areaFromText(areaSource);
     out.push({
       id: `zvg:${state}:${id}`,
       title,
@@ -425,7 +454,10 @@ export function parseAuctions(html, state, now = new Date()) {
       valuation_eur: value,
       price_kind: 'court_valuation',
       valuation_raw: valueText,
-      area_m2: areaFromText(location),
+      area_m2: area,
+      ...(parcelAreas.area_observations.length
+        ? { area_observations: parcelAreas.area_observations }
+        : {}),
       auction_date: auctionDate,
       auction_label: date,
       canceled,
@@ -436,17 +468,30 @@ export function parseAuctions(html, state, now = new Date()) {
       source_text_complete: sourceText.length <= 64000,
       source_text_basis: 'normalized_zvg_search_fields',
       fetched_at: now.toISOString(),
-      ...classify(location),
+      ...classify([location, grundbuch, beschreibung].filter(Boolean).join(' ')),
     });
   }
   return out.map(withMediation);
 }
 export function isWantedOrRental(title) {
-  return /^(?:suche|gesucht|gesuch|wir suchen|ich suche)\b|(?:\bgesuch\b|\bgesucht\b|suche.{0,60}(?:grundstück|grundstueck|wiese|weide)|zu vermieten|zur (?:miete|pacht)|zu verpachten|zum anpachten|mietgarten|pachtgarten|tausche)/i.test(
+  return /^(?:suche|gesucht|gesuch|wir suchen|ich suche)\b|(?:\bgesuch\b|\bgesucht\b|suche.{0,60}(?:grundstück|grundstueck|wiese|weide)|zu vermieten|zur (?:miete|pacht)|zu verpachten|zum anpachten|\bverpachte(?:n)?\b|\bvermiete(?:n)?\b|pachtgrundst(?:ück|ueck)|pachtfl[äa]che|pachtland|pachtwiese|pachteinnahmen|\bpacht\s*\/\s*ha\b|mietgrundst(?:ück|ueck)|mietgarten|pachtgarten|tausche)/i.test(
     title,
   );
 }
-export function parseSales(html, now = new Date()) {
+const SALES_ASSET_RE = {
+  land: /grundstück|grundstueck|bauland|bauplatz|bauplätze|baugebiet|acker|grünland|wiese|freifläche|\bwald\b|forst/i,
+  garage_parking:
+    /garage|stellplatz|tiefgarage|duplex|garagenhof|garagenkomplex|lagerraum|self[-\s]?storage/i,
+  commercial: /gewerbe|halle|lager|werkstatt|büro|laden|praxis|objekt/i,
+  equipment:
+    /anhänger|anhaenger|tieflader|kofferanhänger|autotransporter|kipper|minibagger|radlader|arbeitsbühne|rüttelplatte|seecontainer|bürocontainer|werkstatt/i,
+  equipment_rental:
+    /anhänger|anhaenger|tieflader|kofferanhänger|autotransporter|kipper|minibagger|radlader|arbeitsbühne|rüttelplatte|seecontainer|bürocontainer|werkstatt/i,
+};
+export function parseSales(html, now = new Date(), options = {}) {
+  const assetClass = options?.asset_class || 'land';
+  const subjectRe = SALES_ASSET_RE[assetClass] || SALES_ASSET_RE.land;
+  const allowRental = assetClass === 'equipment_rental';
   const { document } = parseHTML(html);
   const out = [];
   for (const el of document.querySelectorAll('article[data-adid]')) {
@@ -467,7 +512,20 @@ export function parseSales(html, now = new Date()) {
     for (const n of el.querySelectorAll('script,style,svg')) n.remove();
     const text = clean(el.textContent),
       description = clean(data.description || '');
-    if (isWantedOrRental(title)) continue;
+    const wantedOrSwap =
+      /^(?:suche|gesucht|gesuch|wir suchen|ich suche)\b|\b(?:gesuch|gesucht|tausche)\b/i.test(
+        title,
+      ) || /(?:Angebotsart|Art)\s*:?\s*(?:Gesuch|Tausch)\b/i.test(description + ' ' + text);
+    if (wantedOrSwap) continue;
+    const isRental =
+      isWantedOrRental(title) ||
+      (/(?:Angebotsart|Art)\s*:?\s*(?:Mieten|Miete|Pacht)\b|\b(?:zu vermieten|zu verpachten|zur (?:miete|pacht)|zum anpachten|verpachte(?:n)?|vermiete(?:n)?)\b/i.test(
+        description + ' ' + text,
+      ) &&
+        !/\b(?:kauf|verkauf|kaufen|verkaufen|kaufpreis)\b/i.test(
+          title + ' ' + description + ' ' + text,
+        ));
+    if (isRental && !allowRental) continue;
     const priceNodes = [...el.querySelectorAll('p,span')]
       .map((n) => clean(n.textContent))
       .filter((t) => t.length < 55 && /\d.*(?:€|EUR)/i.test(t));
@@ -475,19 +533,23 @@ export function parseSales(html, now = new Date()) {
     const price = priceFromText(priceText),
       placeholder = price !== null && price < 100 && /VB|verhandel|Symbol|Platzhalter/i.test(text);
     const c = classify(title + ' ' + description);
-    if (
-      !/grundstück|grundstueck|bauland|bauplatz|bauplätze|baugebiet|acker|grünland|wiese|freifläche|\bwald\b|forst/i.test(
-        title + ' ' + description,
-      )
-    )
-      continue;
+    if (!subjectRe.test(title + ' ' + description)) continue;
     const loc = [...el.querySelectorAll('span')]
       .map((n) => clean(n.textContent))
       .find((t) => /^\d{5}\s+/.test(t));
     const areaNode = [...el.querySelectorAll('p,span')]
       .map((n) => clean(n.textContent))
       .find((t) => /^\d[\d., ]*\s*(?:m²|m2|qm)$/.test(t));
-    const area = areaFromText(areaNode || '');
+    const ambiguousArea = /\b\d{1,3},\d{3}\s*(?:m²|m2|qm)(?![\p{L}\p{N}])/iu.test(areaNode || '');
+    const area = ambiguousArea ? null : areaFromText(areaNode || '');
+    if (ambiguousArea) {
+      c.issues = [
+        ...new Set([
+          ...c.issues,
+          'Mehrdeutiges Zahlenformat bei Flächenangabe (Komma mit drei Nachkommastellen): Fläche ungeklärt',
+        ]),
+      ];
+    }
     const perSq = unitPriceIndicated(priceText, price, description + ' ' + title),
       ambiguousUnit =
         !perSq &&
@@ -501,6 +563,8 @@ export function parseSales(html, now = new Date()) {
       state_basis: postalLocation(loc) ? 'postal_reference' : null,
       geo: postalLocation(loc),
       source: auctionAd ? 'auction' : 'sale',
+      ...(assetClass !== 'land' ? { asset_class: assetClass } : {}),
+      ...(allowRental && isRental ? { transaction_type: 'rental' } : {}),
       provider: auctionAd ? 'Kleinanzeigen · Versteigerungsanzeige' : 'Kleinanzeigen',
       source_url: 'https://www.kleinanzeigen.de' + href,
       price_eur:
@@ -530,6 +594,7 @@ export function parseSales(html, now = new Date()) {
               ? Math.round((price / area) * 100) / 100
               : null,
       area_m2: area,
+      ...(ambiguousArea ? { area_status: 'ambiguous_numeric_format' } : {}),
       auction_date: auctionAd ? germanDate(description) : null,
       auction_label: auctionAd ? 'Termin in der Originalquelle prüfen' : null,
       documents: [],

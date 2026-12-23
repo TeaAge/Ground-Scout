@@ -77,11 +77,25 @@ function absolute(href, base) {
     return null;
   }
 }
+const ASSET_MATCHERS = {
+  land: LAND,
+  garage_parking:
+    /garage|stellplatz|tiefgarage|duplex|garagenhof|garagenkomplex|lagerraum|self[-\s]?storage/i,
+  commercial: /gewerbe|halle|lager|werkstatt|büro|laden|praxis|objekt/i,
+  equipment:
+    /anhänger|anhaenger|tieflader|kofferanhänger|autotransporter|kipper|minibagger|radlader|arbeitsbühne|rüttelplatte|seecontainer|bürocontainer|werkstatt/i,
+  equipment_rental:
+    /anhänger|anhaenger|tieflader|kofferanhänger|autotransporter|kipper|minibagger|radlader|arbeitsbühne|rüttelplatte|seecontainer|bürocontainer|werkstatt/i,
+};
 export function landCandidate(text, title, url, profile, now, _index = 0, explicit = {}) {
+  const assetClass = explicit.asset_class || profile?.asset_class || 'land';
+  const subjectRe = ASSET_MATCHERS[assetClass] || LAND;
+  const allowRental = assetClass === 'equipment_rental';
   if (
-    !LAND.test(title + ' ' + text) ||
+    !subjectRe.test(title + ' ' + text) ||
     !OFFER.test(text) ||
-    /\b(?:gesuch|suche grundstück|zu vermieten|zu verpachten)\b/i.test(title)
+    /\b(?:gesuch|suche\s+(?:grundstück|garage|stellplatz|halle|anhänger|bagger))\b/i.test(title) ||
+    (!allowRental && /\b(?:zu vermieten|zu verpachten)\b/i.test(title))
   )
     return null;
   if (
@@ -95,11 +109,13 @@ export function landCandidate(text, title, url, profile, now, _index = 0, explic
           'db_property_marker',
           'diia_live_auction_card',
           'diia_object_detail',
-        ].includes(explicit.extractor) || explicit.object_evidence,
+        ].includes(explicit.extractor) ||
+        explicit.object_evidence ||
+        assetClass !== 'land',
     }) !== 'object'
   )
     return null;
-  const ambiguousArea = /\d+,\d{3}\s*(?:m²|m2|qm)/i.test(text),
+  const ambiguousArea = /\b\d{1,3},\d{3}\s*(?:m²|m2|qm)(?![\p{L}\p{N}])/iu.test(text),
     areaM2 = ambiguousArea
       ? null
       : Object.hasOwn(explicit, 'area_m2')
@@ -138,6 +154,15 @@ export function landCandidate(text, title, url, profile, now, _index = 0, explic
       price_observations: explicit.price_observations || [],
     });
   const sourceText = explicit.source_text || text;
+  const classified = classify(title + ' ' + text);
+  if (ambiguousArea) {
+    classified.issues = [
+      ...new Set([
+        ...classified.issues,
+        'Mehrdeutiges Zahlenformat bei Flächenangabe (Komma mit drei Nachkommastellen): Fläche ungeklärt',
+      ]),
+    ];
+  }
   return {
     id: 'web:' + profile.id + ':' + digest(url + '|' + (explicit.property_key || title)),
     title: clean(title).slice(0, 250) || 'Grundstücksangebot',
@@ -151,6 +176,7 @@ export function landCandidate(text, title, url, profile, now, _index = 0, explic
           : 'unknown',
     geo,
     source: /zwangsversteigerung/i.test(title + ' ' + text) ? 'auction' : 'sale',
+    ...(assetClass !== 'land' ? { asset_class: assetClass } : {}),
     provider: profile.name,
     source_url: url,
     area_m2: areaM2,
@@ -164,7 +190,7 @@ export function landCandidate(text, title, url, profile, now, _index = 0, explic
     source_text_complete: sourceText.length <= 64000,
     source_text_basis:
       explicit.extractor === 'json_ld_offer' ? 'normalized_json_ld' : 'normalized_listing_block',
-    ...classify(title + ' ' + text),
+    ...classified,
     source_category: profile.category,
     source_type_origin: profile.curated
       ? 'curated_catalog'
@@ -473,6 +499,10 @@ export async function readDocument(url, options = {}) {
     });
     text = pageTexts.join('\n\n');
     title = new URL(r.url).pathname.split('/').pop() || 'PDF';
+    const puaCount = (text.match(/[\uE000-\uF8FF]/g) || []).length;
+    const nonWsCount = text.replace(/\s/g, '').length;
+    const puaRatio = nonWsCount > 0 ? Math.round((puaCount / nonWsCount) * 10000) / 10000 : 0;
+    const encodingCorrupted = puaCount >= 10 || puaRatio > 0.02;
     metadata = {
       ...metadata,
       total_pages: doc.numPages,
@@ -483,7 +513,10 @@ export async function readDocument(url, options = {}) {
       next_pdf_page: !outOfRange && limit < doc.numPages ? limit + 1 : null,
       out_of_range: outOfRange,
       complete: !outOfRange && start === 1 && limit === doc.numPages,
-      ocr_required: !outOfRange && text.length < 20,
+      pua_glyph_count: puaCount,
+      pua_glyph_ratio: puaRatio,
+      encoding_corrupted: encodingCorrupted,
+      ocr_required: (!outOfRange && text.length < 20) || encodingCorrupted,
     };
   } else {
     const { parseOfferPage } = await import('./page-router.mjs'),

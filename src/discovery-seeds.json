@@ -178,7 +178,7 @@
   {
     "title": "Detailseite | DB Immobilien (Neuenhagen bei Berlin)",
     "url": "https://www.bahnliegenschaften.de/detailseite/6721-baugrundstueck-in-neuenhagen-bei-berlin/",
-    "state": "bb",
+    "state": "br",
     "discovered_at": "2026-10-08",
     "basis": "retrieved_web_search_lead",
     "authority_verified": false
@@ -226,7 +226,7 @@
   {
     "title": "Grundstück kaufen im Landkreis Teltow-Fläming | KIP",
     "url": "https://www.kip.net/brandenburg/teltow-flaeming/bauen/grundstuecke/1",
-    "state": "bb",
+    "state": "br",
     "discovered_at": "2026-10-08",
     "basis": "retrieved_web_search_lead",
     "authority_verified": false
@@ -250,7 +250,7 @@
   {
     "title": "Grundstück kaufen im Landkreis Potsdam-Mittelmark | KIP",
     "url": "https://www.kip.net/brandenburg/potsdam-mittelmark/bauen/grundstuecke/1",
-    "state": "bb",
+    "state": "br",
     "discovered_at": "2026-10-08",
     "basis": "retrieved_web_search_lead",
     "authority_verified": false
@@ -258,7 +258,7 @@
   {
     "title": "Grundstück kaufen im Landkreis Oder-Spree | KIP",
     "url": "https://www.kip.net/brandenburg/landkreis-oder-spree/bauen/grundstuecke",
-    "state": "bb",
+    "state": "br",
     "discovered_at": "2026-10-08",
     "basis": "retrieved_web_search_lead",
     "authority_verified": false

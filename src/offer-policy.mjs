@@ -16,7 +16,15 @@ import {
   transactionEvidence,
   propertyGeography,
   objectPageURL,
+  developerPackageEvidence,
 } from './offer-semantics.mjs';
+const MULTI_ASSET_CLASSES = new Set([
+  'garage_parking',
+  'commercial',
+  'equipment',
+  'equipment_rental',
+  'movable_equipment',
+]);
 // Retrieval policy, not investment or legal verification.
 export function offerQuality(r) {
   const title = String(r.title || ''),
@@ -25,10 +33,13 @@ export function offerQuality(r) {
   const tx = transactionEvidence(r, text),
     rental = tx.transaction_type === 'rental',
     geography = propertyGeography(r, text),
+    devPackage = !MULTI_ASSET_CLASSES.has(r.asset_class) && developerPackageEvidence(title, text),
     role = pageRole(title, r.source_url, text, {
       objectEvidence:
         r.listing_identity === 'dataset_feature' ||
+        r.listing_identity === 'object_url' ||
         r.source_text_basis === 'public_bima_json_attributes' ||
+        MULTI_ASSET_CLASSES.has(r.asset_class) ||
         objectPageURL(r.source_url),
     });
   const symbolicAmount = r.price_eur ?? r.display_price_eur_claim;
@@ -45,11 +56,13 @@ export function offerQuality(r) {
         ? 'Erbbaurecht / Erbpacht, kein Grundstückseigentum'
         : geography.germany_scope_status === 'outside_germany_claim'
           ? 'Objektlage laut Text außerhalb Deutschlands'
-          : role === 'information'
-            ? 'Informationsseite ohne Grundstücksangebot'
-            : role === 'index'
-              ? 'Angebotsübersicht, kein eigenständiges Grundstück'
-              : null;
+          : devPackage
+            ? 'Bauträger-Lockangebot / Hauspaket, kein reiner Grundstückskauf'
+            : role === 'information'
+              ? 'Informationsseite ohne Grundstücksangebot'
+              : role === 'index'
+                ? 'Angebotsübersicht, kein eigenständiges Grundstück'
+                : null;
   return {
     version: NORMALIZATION_VERSION,
     kind: wanted
@@ -60,11 +73,13 @@ export function offerQuality(r) {
           ? 'leasehold'
           : geography.germany_scope_status === 'outside_germany_claim'
             ? 'foreign_object'
-            : role === 'information'
-              ? 'information'
-              : role === 'index'
-                ? 'index'
-                : 'candidate',
+            : devPackage
+              ? 'developer_package'
+              : role === 'information'
+                ? 'information'
+                : role === 'index'
+                  ? 'index'
+                  : 'candidate',
     excluded_from_sale_views: !!reason,
     reason,
     symbolic_price: symbolic,
@@ -86,20 +101,32 @@ export function normalizeOffer(r) {
       page_role: pageRole(r.title, r.source_url, text, {
         objectEvidence:
           r.listing_identity === 'dataset_feature' ||
+          r.listing_identity === 'object_url' ||
           r.source_text_basis === 'public_bima_json_attributes' ||
+          MULTI_ASSET_CLASSES.has(r.asset_class) ||
           objectPageURL(r.source_url),
       }),
       issues: [
         ...new Set([
           ...(r.issues || []).filter((i) => i !== 'Wald / Forst'),
           ...reclassified.issues,
+          ...(facts.area_status === 'ambiguous_numeric_format'
+            ? [
+                'Mehrdeutiges Zahlenformat bei Flächenangabe (Komma mit drei Nachkommastellen): Fläche ungeklärt',
+              ]
+            : []),
         ]),
       ],
       offer_quality: quality,
-      ...(['minimum', 'range', 'conflicting'].includes(facts.area_kind) ? facts : {}),
+      ...(['minimum', 'range', 'conflicting', 'ambiguous_numeric_format'].includes(facts.area_kind)
+        ? facts
+        : {}),
       ...selection,
     };
-  if (['minimum', 'range', 'conflicting'].includes(facts.area_kind) && r.area_m2 != null)
+  if (
+    ['minimum', 'range', 'conflicting', 'ambiguous_numeric_format'].includes(facts.area_kind) &&
+    r.area_m2 != null
+  )
     out.advertised_area_m2_claim = r.advertised_area_m2_claim ?? r.area_m2;
   if (r.listing_identity === 'dataset_feature' && !r.source_feed?.profile?.layer_name) {
     const u = new URL(r.source_url),

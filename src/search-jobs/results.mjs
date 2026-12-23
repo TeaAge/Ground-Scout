@@ -135,8 +135,8 @@ function resultWhere(o, ctx, filters) {
   // Coarse SQL budget filter is followed by the existing state-tax/cost model. All records remain in storage.
   if (o.selection === 'budget') {
     where +=
-      " AND asking_price IS NOT NULL AND source=? AND asking_price<=? AND COALESCE(json_extract(payload,'$.price_unit_ambiguous'),0)=0 AND COALESCE(json_extract(payload,'$.price_review_required'),0)=0 AND COALESCE(json_extract(payload,'$.price_refresh_required'),0)=0 AND COALESCE(json_extract(payload,'$.object_selection_required'),0)=0 AND COALESCE(json_extract(payload,'$.reserved'),0)=0";
-    args.push('sale', filters.budget_eur);
+      " AND ((source=? AND asking_price IS NOT NULL AND asking_price<=?) OR (source=? AND COALESCE(json_extract(payload,'$.valuation_eur'),0)>0 AND json_extract(payload,'$.valuation_eur')<=?)) AND COALESCE(json_extract(payload,'$.price_unit_ambiguous'),0)=0 AND COALESCE(json_extract(payload,'$.price_review_required'),0)=0 AND COALESCE(json_extract(payload,'$.price_refresh_required'),0)=0 AND COALESCE(json_extract(payload,'$.object_selection_required'),0)=0 AND COALESCE(json_extract(payload,'$.reserved'),0)=0";
+    args.push('sale', filters.budget_eur, 'auction', filters.budget_eur);
   }
   return { where, args };
 }

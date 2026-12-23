@@ -8,6 +8,7 @@ import { portalPage } from '../src/portal-adapters.mjs';
 import { salesPage } from '../src/adapters.mjs';
 import { classifiedDetail } from '../src/adapters.mjs';
 import { parseSales } from '../src/core.mjs';
+import { allowedByRobots } from '../src/network.mjs';
 import { recordKey, canonicalURL } from '../src/market-identity.mjs';
 import { normalizeOffer, documentPurpose } from '../src/offer-policy.mjs';
 import { prepareListing, renderContext, projectPacket } from '../src/llm-context.mjs';
@@ -136,13 +137,47 @@ test('Real DB map markers provide unique detail URLs and never merge the map int
 test('Real Kleinanzeigen card fixture excludes sought properties while retaining price and unit uncertainty', () => {
   const p = salesPage(
     html('ka_sale'),
-    'https://www.kleinanzeigen.de/s-grundstuecke-garten/anzeige:angebote/preis:0:20000/c207+grundstuecke_garten.art_s:kaufen',
+    'https://www.kleinanzeigen.de/s-grundstuecke-garten/c207',
     profile,
     now,
   );
   assert.ok(p.candidates.length >= 5);
   assert.ok(p.candidates.every((r) => !/gesucht|suche /i.test(r.title)));
   assert.equal(p.total_available_records, 4058);
+});
+test('salesPage drops robots-disallowed pagination/filter links and parseSales excludes leases/rentals without dropping leased sales', () => {
+  const listHtml = `
+    <html><body>
+      <article data-adid="101" data-href="/s-anzeige/acker-verpachtet/101-207-1">
+        <h3>Ackerland (verpachtet) zu verkaufen</h3>
+        <span>14467 Potsdam</span><p>5.000 m²</p><p>15.000 €</p>
+      </article>
+      <article data-adid="102" data-href="/s-anzeige/flaeche-verpachten/102-207-1">
+        <h3>Pachteinnahmen sichern – Fläche für Photovoltaik verpachten</h3>
+        <span>14467 Potsdam</span><p>10.000 m²</p><p>3.900 € VB</p>
+      </article>
+      <article data-adid="103" data-href="/s-anzeige/wiese-mieten/103-207-1">
+        <h3>Wiese in Stadtrandlage</h3>
+        <script type="application/ld+json">{"title":"Wiese in Stadtrandlage","description":"Ich möchte meine Wiese verpachten."}</script>
+        <span>14467 Potsdam</span><p>1.000 m²</p><p>200 €</p>
+      </article>
+      <a rel="next" href="/s-grundstuecke-garten/seite:2/c207">Nächste</a>
+      <a href="/s-grundstuecke-garten/seite:6/c207">6</a>
+      <a href="/s-grundstuecke-garten/anzeige:angebote/seite:3/c207+grundstuecke_garten.art_s:kaufen">3</a>
+      <a href="/s-grundstuecke-garten/preis:0:20000/seite:4/c207">4</a>
+    </body></html>`;
+  const parsed = salesPage(
+    listHtml,
+    'https://www.kleinanzeigen.de/s-grundstuecke-garten/c207',
+    profile,
+    now,
+  );
+  assert.equal(parsed.candidates.length, 1);
+  assert.equal(parsed.candidates[0].id, 'ka:101');
+  assert.deepEqual(
+    parsed.next.map((n) => n.url),
+    ['https://www.kleinanzeigen.de/s-grundstuecke-garten/seite:2/c207'],
+  );
 });
 test('Stable object IDs unify changing slugs and titles without merging different properties', async () => {
   const r = raw(123456789);
@@ -159,17 +194,30 @@ test('Stable object IDs unify changing slugs and titles without merging differen
     b = 'https://www.zvg-portal.de/index.php?land_abk=be&file_id=22&button=showAnhang';
   assert.equal(canonicalURL(a), canonicalURL(b));
 });
-test('Default search partitions all 16 states, has no keyword dependency, and does not fetch search-engine tasks without an API', async () =>
+test('Default search partitions all 16 states, has no keyword dependency, uses robots-allowed Kleinanzeigen URLs, and does not fetch search-engine tasks without an API', async () =>
   fixture(async (ctx) => {
     const j = await createSearchJob(
       { ...empty, include_classifieds: true, include_discovery: true },
       ctx,
     );
     const r = await getSearchTasks({ job_id: j.job_id, kind: 'classifieds', limit: 100 }, ctx);
-    assert.equal(r.total, 18);
+    const kaRobots = [
+      'User-agent: *',
+      'Disallow: /*/anzeige:angebote',
+      'Disallow: /*/s-anzeige:angebote',
+      'Disallow: /*/preis:*',
+      'Disallow: /*grundstuecke_garten.art_s*',
+      'Disallow: /*seite:6*',
+    ].join('\n');
+    assert.equal(r.total, 17);
     assert.ok(r.tasks.every((t) => !t.url.includes('k0c207')));
-    assert.equal(r.tasks.filter((t) => t.url.includes('preis:0:20000')).length, 17);
-    assert.ok(r.tasks.every((t) => t.url.includes('anzeige:angebote')));
+    assert.ok(
+      r.tasks.every(
+        (t) =>
+          !/anzeige:angebote|\/preis:|grundstuecke_garten\.art_s/i.test(t.url) &&
+          allowedByRobots(kaRobots, new URL(t.url).pathname),
+      ),
+    );
     assert.equal(j.document_policy, 'on_demand');
     const q = await scout({ action: 'discovery', parameters: { job_id: j.job_id } }, ctx);
     assert.equal(q.tasks.length, 4);

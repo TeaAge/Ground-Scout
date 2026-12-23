@@ -5,16 +5,31 @@ import {
   monetaryObservations,
   areaUnitDivisor,
   explicitTotalPrice,
+  sumParcelAreas,
 } from './prices.mjs';
 import { parseHTML } from 'linkedom';
 import { clean, classify, parseSales, STATES, isWantedOrRental, germanDate } from './core.mjs';
 import { landCandidate, landArea, parsePublicPage } from './crawler.mjs';
+import { postalLocation } from './geography.mjs';
 import { mediation } from './intermediation.mjs';
 import { publicURL } from './network.mjs';
+export { sumParcelAreas } from './prices.mjs';
 export const BIMA_API =
   'https://apis.bundesimmobilien.de/immo/real_estate_offers/search?q=*&page_size=100&offset=0';
 const land =
   /grundst|bauland|bauplatz|acker|grünland|forst|wald|freifl|land_plot|landplot|land_property|commercial_land/i;
+function inferAssetClassFromUrl(url) {
+  const path = String(url || '');
+  if (/\/s-garage-lagerraum\//i.test(path)) return 'garage_parking';
+  if (/\/s-gewerbeimmobilien\//i.test(path)) return 'commercial';
+  if (
+    /\/s-nutzfahrzeuge-anhaenger\/|\/s-anhaenger\/|\/s-baumaschinen\/|\/s-seecontainer\//i.test(
+      path,
+    )
+  )
+    return 'equipment';
+  return 'land';
+}
 export function bimaPage(json, url, profile, now) {
   if (!Array.isArray(json.data) || !Number.isFinite(json.meta?.total))
     throw new Error('BImA-Schnittstelle: Liste/Gesamtzahl fehlen.');
@@ -37,10 +52,20 @@ export function bimaPage(json, url, profile, now) {
     const source_url = 'https://apis.bundesimmobilien.de/immo/real_estate_offers/' + item.id,
       source_text = JSON.stringify(a),
       isPrice =
-        /purchase|buy|sale|selling|price/i.test(a.display_price_attribute_name || '') &&
-        !/rent/i.test(a.display_price_attribute_name || '');
+        /purchase|buy|sale|selling|price|minimum|bid|start|limit|auction/i.test(
+          a.display_price_attribute_name || '',
+        ) && !/rent/i.test(a.display_price_attribute_name || '');
     const rawPrice = typeof a.display_price === 'number' ? a.display_price : null,
-      price_eur = isPrice && !a.price_on_application && rawPrice >= 100 ? rawPrice : null;
+      validPrice = isPrice && !a.price_on_application && rawPrice >= 100 ? rawPrice : null;
+    const combinedText = title + ' ' + text;
+    const nonFixed =
+      /Kaufpreisvorstellung|wirtschaftlichsten Angebot|Bieterverfahren|Auktion(?:slimit)?|Startpreis|Mindestgebot|Versteigerung|diia\.de|dga-ag\.de/i.test(
+        combinedText,
+      );
+    const minOffer =
+      /Auktion(?:slimit)?|Startpreis|Mindestgebot|Versteigerung|diia\.de|dga-ag\.de/i.test(
+        combinedText,
+      );
     const area =
       /plot|land|grund|total_area/i.test(a.display_area_attribute_name || '') &&
       typeof a.display_area === 'number'
@@ -72,6 +97,25 @@ export function bimaPage(json, url, profile, now) {
         // Skip document links without a valid public URL.
       }
     }
+    const classified = classify(text);
+    if (nonFixed) {
+      classified.issues = [
+        ...new Set([
+          ...classified.issues,
+          minOffer
+            ? 'Kein Festpreis: Auktions-/Mindestgebot oder Versteigerungshinweis (Zuschlag/Endpreis offen)'
+            : 'Kein Festpreis: Kaufpreisvorstellung / Bieterverfahren',
+        ]),
+      ];
+    }
+    const priceKind =
+      validPrice && nonFixed
+        ? minOffer
+          ? 'minimum_offer'
+          : 'guide_value'
+        : validPrice
+          ? 'asking_price'
+          : 'unknown';
     candidates.push({
       id: 'bima:' + item.id,
       title,
@@ -82,30 +126,19 @@ export function bimaPage(json, url, profile, now) {
       source_url,
       listing_identity: 'object_url',
       property_key: a.offer_id,
+      duplicate_family_key: a.offer_id ? String(a.offer_id).replace(/\.GG\d*$/i, '') : null,
       location: clean((a.postcode || '') + ' ' + (a.city || '')),
       state,
-      price_eur:
-        price_eur && /Kaufpreisvorstellung|wirtschaftlichsten Angebot|Bieterverfahren/i.test(text)
-          ? null
-          : price_eur,
-      reference_value_eur:
-        price_eur && /Kaufpreisvorstellung|wirtschaftlichsten Angebot|Bieterverfahren/i.test(text)
-          ? price_eur
-          : null,
-      price_kind:
-        price_eur && /Kaufpreisvorstellung|wirtschaftlichsten Angebot|Bieterverfahren/i.test(text)
-          ? 'guide_value'
-          : price_eur
-            ? 'asking_price'
-            : 'unknown',
+      price_eur: validPrice && nonFixed ? null : validPrice,
+      minimum_offer_eur: validPrice && nonFixed && minOffer ? validPrice : null,
+      reference_value_eur: validPrice && nonFixed && !minOffer ? validPrice : null,
+      price_kind: priceKind,
       price_verified: false,
-      price_observations: price_eur
+      price_observations: validPrice
         ? [
             {
-              kind: /Kaufpreisvorstellung|wirtschaftlichsten Angebot|Bieterverfahren/i.test(text)
-                ? 'guide_value'
-                : 'asking_price',
-              amount: price_eur,
+              kind: priceKind,
+              amount: validPrice,
               currency: 'EUR',
               unit: 'object',
               json_pointer: '/attributes/' + a.display_price_attribute_name,
@@ -114,7 +147,7 @@ export function bimaPage(json, url, profile, now) {
         : [],
       area_m2: area,
       valuation_eur: null,
-      ...classify(text),
+      ...classified,
       documents,
       intermediation: mediation(
         text +
@@ -170,13 +203,20 @@ export function bimaPage(json, url, profile, now) {
   };
 }
 export function auctionDetail(html, old, url, now) {
-  const { document } = parseHTML(html),
+  const normalizedHtml = String(html || '').replace(/&#128;|&#x0*80;|\u0080/gi, '€');
+  const { document } = parseHTML(normalizedHtml),
     fields = {};
+  const cellText = (cell) => {
+    const copy = cell.cloneNode(true);
+    for (const n of copy.querySelectorAll('p,br,div,li'))
+      n.appendChild(copy.ownerDocument.createTextNode(' '));
+    return clean(copy.textContent);
+  };
   for (const tr of document.querySelectorAll('tr')) {
     const cells = tr.querySelectorAll('td');
     if (cells.length === 2) {
-      const k = clean(cells[0].textContent),
-        v = clean(cells[1].textContent);
+      const k = cellText(cells[0]),
+        v = cellText(cells[1]);
       if (
         k.length < 70 &&
         v &&
@@ -185,10 +225,13 @@ export function auctionDetail(html, old, url, now) {
         fields[k] = v;
     }
   }
-  if (!Object.keys(fields).length || /ERROR: Ungültiger|ungültige Anfrage/i.test(html))
+  if (!Object.keys(fields).length || /ERROR: Ungültiger|ungültige Anfrage/i.test(normalizedHtml))
     throw new Error('ZVG-Detailseite enthält keine lesbaren Objektfelder.');
+  const fieldVal = (prefix) =>
+    Object.entries(fields).find(([k]) => new RegExp('^' + prefix + '\\s*:*$', 'i').test(k))?.[1] ||
+    '';
   const parsed = parsePublicPage(
-      html,
+      normalizedHtml,
       url,
       { id: 'zvg', name: 'ZVG-Portal · Justiz', category: 'court' },
       now,
@@ -198,25 +241,46 @@ export function auctionDetail(html, old, url, now) {
         .map(([k, v]) => k + ': ' + v)
         .join(' '),
     ),
-    areaText = fields.Beschreibung || fields['Objekt/Lage'] || '',
-    area = landArea(areaText),
-    valueText = Object.entries(fields).find(([k]) => /^Verkehrswert/i.test(k))?.[1],
+    beschreibung = fieldVal('Beschreibung'),
+    grundbuch = fieldVal('Grundbuch'),
+    objektLage = fieldVal('Objekt\\/Lage'),
+    termin = fieldVal('Termin'),
+    aktenzeichen = fieldVal('Aktenzeichen'),
+    areaText = [beschreibung, grundbuch, objektLage].filter(Boolean).join(' '),
+    parcelAreas = sumParcelAreas(areaText),
+    area = parcelAreas.area_m2 ?? landArea(areaText),
+    valueEntry = Object.entries(fields).find(([k]) => /^Verkehrswert/i.test(k)),
+    valueKey = valueEntry?.[0] || '',
+    valueText = valueEntry?.[1] || '',
+    hasCurrency = /(?:€|EUR|Euro)/i.test(valueText),
+    currencyInKey = /^Verkehrswert\s+in\s*(?:€|EUR)/i.test(valueKey),
     value = valueText
-      ? priceEvidence('Verkehrswert: ' + valueText, area).reference_value_eur
+      ? priceEvidence(
+          'Verkehrswert: ' + valueText + (!hasCurrency && currencyInKey ? ' EUR' : ''),
+          area,
+        ).reference_value_eur
       : null,
-    title = fields['Objekt/Lage']?.split(':')[0] || old.title;
-  const auctionDate = germanDate(fields.Termin || '') || old.auction_date || null;
+    title = objektLage ? objektLage.split(':')[0] : old.title;
+  const auctionDate = germanDate(termin) || old.auction_date || null;
+  const geo = postalLocation(objektLage) || old.geo || null;
   return {
     ...old,
     title,
+    location: objektLage ? clean(objektLage.replace(title + ':', '')) : old.location || null,
+    geo,
+    state: old.state && old.state !== 'unknown' ? old.state : (geo?.state ?? old.state ?? null),
+    case_number: aktenzeichen || old.case_number || null,
     ...classify(title + ' ' + text),
     valuation_eur: value ?? old.valuation_eur ?? null,
     valuation_raw: valueText || old.valuation_raw || null,
     auction_date: auctionDate,
-    auction_label: fields.Termin || old.auction_label || null,
-    canceled: /aufgehoben|eingestellt|abgesetzt/i.test(fields.Termin || '') || !!old.canceled,
+    auction_label: termin || old.auction_label || null,
+    canceled: /aufgehoben|eingestellt|abgesetzt/i.test(termin) || !!old.canceled,
     expired: !!auctionDate && auctionDate < new Date(now).toISOString().slice(0, 10),
     area_m2: area || old.area_m2,
+    ...(parcelAreas.area_observations.length
+      ? { area_observations: parcelAreas.area_observations }
+      : {}),
     documents: [
       ...new Map([...(old.documents || []), ...parsed.documents].map((d) => [d.url, d])).values(),
     ],
@@ -234,7 +298,9 @@ export function auctionDetail(html, old, url, now) {
   };
 }
 export function salesPage(html, url, profile, now) {
-  const candidates = parseSales(html, new Date(now)).map((r) => ({
+  const assetClass = profile?.asset_class || inferAssetClassFromUrl(url);
+  const nextProfile = profile ? { ...profile, asset_class: assetClass } : profile;
+  const candidates = parseSales(html, new Date(now), { asset_class: assetClass }).map((r) => ({
     ...r,
     listing_identity: 'object_url',
     extraction_stage: 'index',
@@ -248,9 +314,17 @@ export function salesPage(html, url, profile, now) {
         /seite:\d+/.test(a.getAttribute('href') || ''))
     )
       try {
-        const u = publicURL(new URL(a.getAttribute('href'), url).href);
-        if (u.hostname === 'www.kleinanzeigen.de')
-          next.push({ url: u.href, kind: 'classifieds', profile, priority: 12 });
+        const u = publicURL(new URL(a.getAttribute('href'), url).href),
+          targetPath = u.pathname + u.search,
+          pageNum = Number(u.pathname.match(/\/seite:(\d+)(?:\/|$)/i)?.[1] || 0);
+        if (
+          u.hostname === 'www.kleinanzeigen.de' &&
+          pageNum <= 5 &&
+          !/\/(?:s-)?(?:anzeige:(?:angebote|gesuche)|direktkaufen:aktiv|paketdienst:)|\/(?:preis|anbieter|sortierung):|\+options:|grundstuecke_garten\.(?:art_s|type_s|provision_s)|(?:^|\/)topAds(?:\/|$)|[?&]view=karte\b|\.json(?:$|\?)/i.test(
+            targetPath,
+          )
+        )
+          next.push({ url: u.href, kind: 'classifieds', profile: nextProfile, priority: 12 });
       } catch {
         // Skip entries without a valid public URL; other entries continue.
       }
@@ -276,14 +350,21 @@ export function salesPage(html, url, profile, now) {
   };
 }
 export function classifiedDetail(html, url, profile, now) {
+  const assetClass = profile?.asset_class || inferAssetClassFromUrl(url);
   const { document } = parseHTML(html),
     h = document.querySelector('#viewad-title,h1'),
     title = clean(h?.textContent);
   const section = document.querySelector('#viewad-description-text,#viewad-description'),
     info = document.querySelector('#viewad-main-info'),
     priceNode = document.querySelector('#viewad-price,.ad-price'),
-    address = document.querySelector('#viewad-locality');
-  if (!h || !section || /^(?:suche|gesucht|gesuch|wir suchen|ich suche)\b|\bgesucht\b/i.test(title))
+    address = document.querySelector('#viewad-locality'),
+    detailsText = clean(document.querySelector('#viewad-details')?.textContent);
+  if (
+    !h ||
+    !section ||
+    /^(?:suche|gesucht|gesuch|wir suchen|ich suche)\b|\bgesucht\b/i.test(title) ||
+    /(?:Art|Angebotsart)\s*:?\s*(?:Gesuch|Tausch)\b/i.test(detailsText)
+  )
     return null;
   const sellerText = clean(
     [
@@ -295,13 +376,7 @@ export function classifiedDetail(html, url, profile, now) {
       .join(' '),
   );
   const text = clean(
-    [
-      title,
-      info?.textContent,
-      section.textContent,
-      document.querySelector('#viewad-details')?.textContent,
-      sellerText,
-    ]
+    [title, info?.textContent, section.textContent, detailsText, sellerText]
       .filter(Boolean)
       .join(' '),
   );
@@ -320,9 +395,9 @@ export function classifiedDetail(html, url, profile, now) {
           (o) => o.unit !== 'object' && o.amount === amount,
         )?.unit || (unitPriceIndicated(priceText, amount, text) ? 'm2' : 'object'),
     unit = pricedUnit !== 'object';
-  const structuredArea = landArea(
-      clean(document.querySelector('#viewad-details')?.textContent || ''),
-    ),
+  const rawStructuredArea = landArea(detailsText),
+    ambiguousDetailsArea = /\b\d{1,3},\d{3}\s*(?:m²|m2|qm)(?![\p{L}\p{N}])/iu.test(detailsText),
+    structuredArea = ambiguousDetailsArea ? null : rawStructuredArea,
     areaFacts = areaEvidence(text, structuredArea),
     area = areaFacts.area_m2;
   const ambiguous =
@@ -341,20 +416,19 @@ export function classifiedDetail(html, url, profile, now) {
         : amount;
   const rental =
     isWantedOrRental(title) ||
-    /(?:Art|Angebotsart)\s*:?\s*(?:Mieten|Miete|Pacht)\b/i.test(
-      clean(document.querySelector('#viewad-details')?.textContent),
-    );
+    /(?:Art|Angebotsart)\s*:?\s*(?:Mieten|Miete|Pacht)\b/i.test(detailsText);
   const priceObservation = monetaryObservations(text).find(
     (o) => o.amount === amount && o.unit === pricedUnit,
   );
   const r = landCandidate(
     text + ' Kaufangebot',
-    rental ? 'Grundstück Angebot' : title,
+    rental && assetClass === 'land' ? 'Grundstück Angebot' : title,
     url,
     profile,
     now,
     0,
     {
+      asset_class: assetClass,
       source_text: text,
       price_eur: total,
       price_kind:
@@ -373,6 +447,20 @@ export function classifiedDetail(html, url, profile, now) {
   if (!r) return null;
   r.title = title;
   Object.assign(r, areaFacts);
+  if (areaFacts.area_status === 'ambiguous_numeric_format' || ambiguousDetailsArea) {
+    r.area_m2 = null;
+    r.area_status = 'ambiguous_numeric_format';
+    r.issues = [
+      ...new Set([
+        ...(r.issues || []),
+        'Mehrdeutiges Zahlenformat bei Flächenangabe (Komma mit drei Nachkommastellen): Fläche ungeklärt',
+      ]),
+    ];
+    if (unit) {
+      r.price_eur = null;
+      r.price_unit_ambiguous = true;
+    }
+  }
   if (rental) {
     r.price_eur = null;
     r.price_kind = 'not_for_sale';
@@ -380,7 +468,7 @@ export function classifiedDetail(html, url, profile, now) {
   }
   r.listing_identity = 'object_url';
   r.extraction_stage = 'detail';
-  r.price_unit_ambiguous = ambiguous || areaFacts.area_conflict;
+  r.price_unit_ambiguous = r.price_unit_ambiguous || ambiguous || areaFacts.area_conflict;
   r.display_price_eur_claim = amount;
   if (unit && areaFacts.area_min_m2)
     r.minimum_total_price_claim_eur =

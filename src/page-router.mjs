@@ -5,6 +5,8 @@ import { portalPage } from './portal-adapters.mjs';
 import { normalizeOffer } from './offer-policy.mjs';
 import { pageRole } from './offer-semantics.mjs';
 import { clean, parseAuctions } from './core.mjs';
+import { zollCategoryPage, zollDetailPage } from './zoll-adapter.mjs';
+import { vebegListPage, vebegAwardedPricesPage } from './vebeg-adapter.mjs';
 
 // Every entry point uses the same domain-specific parser. Related ads never become main-object facts.
 export function parseOfferPage(
@@ -38,6 +40,46 @@ export function parseOfferPage(
         title: clean(document.querySelector('h1')?.textContent),
         text: '',
       };
+  }
+  if (/(?:^|\.)zoll-auktion\.de$/.test(u.hostname)) {
+    if (
+      /\/auktion\/produkt\//i.test(u.pathname) ||
+      document.querySelector('#ueberschrift_auktion')
+    ) {
+      parsed = zollDetailPage(html, url, profile, now);
+    } else if (document.querySelector('#za-search-result-list, ul.auktionen_kachel_list')) {
+      parsed = {
+        ...zollCategoryPage(html, url, profile, now),
+        title: clean(document.querySelector('h1,title')?.textContent),
+        text: '',
+      };
+    }
+  }
+  if (/(?:^|\.)vebeg\.de$/.test(u.hostname)) {
+    if (/zuschlagspreise\.htm/i.test(u.pathname)) {
+      const awarded = vebegAwardedPricesPage(html, url, now);
+      parsed = {
+        candidates: [],
+        awarded_prices: awarded.records,
+        links: [],
+        documents: [],
+        next: [],
+        parser: awarded.parser,
+        title: clean(document.querySelector('h1,title')?.textContent) || 'VEBEG Zuschlagspreise',
+        text: awarded.records
+          .map(
+            (r) =>
+              `${r.lot_number} | ${r.awarded_date_raw} | ${r.description} | Netto: ${r.net_eur} EUR | Brutto: ${r.gross_eur} EUR`,
+          )
+          .join('\n'),
+      };
+    } else if (document.querySelector('.los_listrow')) {
+      parsed = {
+        ...vebegListPage(html, url, profile, now),
+        title: clean(document.querySelector('h1,title')?.textContent),
+        text: '',
+      };
+    }
   }
   if (/(?:^|\.)zvg-portal\.de$/.test(u.hostname) && u.searchParams.get('button') === 'showZvg') {
     const state = u.searchParams.get('land_abk') || profile.state || parent?.state || 'unknown',

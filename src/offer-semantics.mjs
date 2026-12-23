@@ -6,11 +6,12 @@ export function objectPageURL(raw) {
   try {
     const u = new URL(raw);
     return (
-      /\/s-anzeige\/|\/objekt\/|\/expose\/|\/(?:detailseite|grundstueckdetailseite)\/|_G\d+/i.test(
+      /\/s-anzeige\/|\/objekt\/|\/objekte\/(?!page(?:\/|$))[^/?#]+|\/expose\/|\/(?:detailseite|grundstueckdetailseite)\/|_G\d+|\/auktion\/produkt\//i.test(
         u.pathname,
       ) ||
       u.searchParams.get('button') === 'showZvg' ||
-      u.searchParams.has('loadObjectId')
+      u.searchParams.has('loadObjectId') ||
+      u.searchParams.has('SHOW_AUS')
     );
   } catch {
     return false;
@@ -77,6 +78,7 @@ const FOREIGN = [
   ['HR', /\bKroatien\b/gi],
   ['HU', /\bUngarn\b/gi],
   ['SE', /\bSchweden\b/gi],
+  ['NO', /\bNorwegen\b/gi],
   ['CY', /\bZypern\b/gi],
   ['AT', /\bÖsterreich\b/gi],
   ['CH', /\bSchweiz\b/gi],
@@ -89,9 +91,49 @@ const FOREIGN = [
   ['LU', /\bLuxemburg\b/gi],
   ['US', /\b(?:USA|Florida)\b/gi],
 ];
+const ISO_PAREN_RE =
+  /\(\s*(DK|AT|CH|NL|PL|CZ|FR|BE|LU|ES|PT|IT|GR|HR|HU|SE|NO|TR|BG|RO|AL|XK)\s*\)/gi;
+const DANISH_RESORT_RE =
+  /\b(?:Henne[-\s]Strand|Blåvand|Blaavand|Fanø|Fanoe|Rømø|Roemoe|Løkken|Loekken|Søndervig|Soendervig|Klitmøller|Klitmoeller)\b/giu;
+
 export function propertyGeography(r, text) {
   // Publisher addresses are not parcel coordinates. Foreign names need an object-location context.
   const rawText = String(text || '');
+  const titleAndLoc = [r?.title, r?.location].filter(Boolean).join(' ');
+  const combined = [r?.title, r?.location, rawText].filter(Boolean).join(' ');
+
+  for (const sourceStr of [titleAndLoc, rawText]) {
+    for (const m of sourceStr.matchAll(ISO_PAREN_RE)) {
+      const before = sourceStr.slice(Math.max(0, m.index - 60), m.index);
+      if (
+        /(?:nahe|Nähe|Grenze|Richtung)\s*(?:zu|zur|der|den|an|nach)?\s*[\p{L}\s]{0,20}$/iu.test(
+          before,
+        )
+      )
+        continue;
+      const country = m[1].toUpperCase();
+      return {
+        property_country_claim: country,
+        property_location_claim: m[0],
+        publisher_location_claim: r.publisher_location_claim || r.location || null,
+        property_location_basis: 'listing_location_statement',
+        germany_scope_status: 'outside_germany_claim',
+        property_location_verified: false,
+      };
+    }
+  }
+  const resortMatch = combined.match(DANISH_RESORT_RE);
+  if (resortMatch) {
+    return {
+      property_country_claim: 'DK',
+      property_location_claim: resortMatch[0],
+      publisher_location_claim: r.publisher_location_claim || r.location || null,
+      property_location_basis: 'listing_location_statement',
+      germany_scope_status: 'outside_germany_claim',
+      property_location_verified: false,
+    };
+  }
+
   for (const [country, re] of FOREIGN) {
     const bordering = BORDER_COUNTRIES.has(country);
     const noun = '(?:Grundstück(?:e|s)?|Grundstueck|Land|Fläche(?:n)?|Parzelle(?:n)?|Objekt)',
@@ -149,6 +191,61 @@ export function propertyGeography(r, text) {
       country && country !== 'DE' ? 'outside_germany_claim' : 'not_independently_verified',
     property_location_verified: false,
   };
+}
+
+const DEVELOPER_STRONG_RE =
+  /\b(?:projektiert(?:e[rns]?)?|inkl\.?\s*grundst(?:ück|ueck)|hauspaket|ausbauhaus|bausatzhaus|traumhaus\s+(?:auf|inkl)|in\s+kommission)\b/gi;
+const DEVELOPER_CONTEXT_RE = /\b(?:hausbau|fertighaus|massivhaus|schlüsselfertig(?:e[rns]?)?)\b/gi;
+
+export function developerPackageEvidence(title = '', text = '') {
+  const combined = [title, text].filter(Boolean).join(' ');
+  if (!combined) return false;
+  for (const m of combined.matchAll(DEVELOPER_STRONG_RE)) {
+    const before = combined.slice(Math.max(0, m.index - 25), m.index);
+    if (/(?:kein(?:e[rns]?)?|nicht|ohne)\s*$/i.test(before)) continue;
+    return true;
+  }
+  const hasIsolatedLandPrice =
+    /\b(?:grundstückspreis|grundstück\s+(?:allein|separat|ohne\s+haus)|nur\s+(?:das\s+)?grundstück|kein\s+bauträger(?:zwang|bindung)?)\b/i.test(
+      combined,
+    );
+  for (const m of combined.matchAll(DEVELOPER_CONTEXT_RE)) {
+    const before = combined.slice(Math.max(0, m.index - 45), m.index);
+    if (
+      /(?:ideal|geeignet|perfekt|optimal|passend|bebaubar|platz)\s+(?:für|fuer|mit)\s*(?:ein(?:em)?\s+)?$/i.test(
+        before,
+      ) ||
+      /(?:kein(?:e[rns]?)?|nicht|ohne)\s*(?:bauträger\w*\s+|ein(?:em)?\s+)?$/i.test(before)
+    )
+      continue;
+    if (!hasIsolatedLandPrice) return true;
+  }
+  return false;
+}
+
+const DDR_TRAP_RE =
+  /\b(?:schuldrechtsanpassungsgesetz|schuldranpg|fremdeigentum|auf\s+pachtland|ddr[-\s]?garage|garagenkomplex.{0,30}(?:pacht|fremd)|eigentum\s+(?:nur\s+)?(?:an\s+der|am)\s+(?:garage|gebäude)|nutzungsvertrag\s+mit\s+der\s+stadt)\b/gi;
+
+export const DDR_TRAP_ISSUE =
+  'WARNUNG: Gebäude auf Fremdeigentum / DDR-Pachtland (SchuldRAnpG): Kündigungs-, Abriss- & Pachtsprungrisiko (ab 2027 USt auf Kommunalpacht)!';
+
+export function ddrOwnershipTrapEvidence(text = '') {
+  const src = String(text || '');
+  if (!src) return false;
+  for (const m of src.matchAll(DDR_TRAP_RE)) {
+    const before = src.slice(Math.max(0, m.index - 35), m.index);
+    if (/(?:kein(?:e[rns]?)?|nicht|ohne)\s*(?:gepachtetes?\s+|auf\s+)?$/i.test(before)) continue;
+    if (
+      /^ddr[-\s]?garage/i.test(m[0]) &&
+      /\b(?:eigentumsland|eigentumsgrundstück|mit\s+grund\s+und\s+boden|inkl\.?\s+grundstück)\b/i.test(
+        src,
+      ) &&
+      /(?:kein(?:e[rns]?)?|nicht)\s+(?:pachtland|fremdeigentum)/i.test(src)
+    )
+      continue;
+    return true;
+  }
+  return false;
 }
 export function transactionEvidence(r, text) {
   const observations = monetaryObservations(text),

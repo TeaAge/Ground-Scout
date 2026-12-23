@@ -16,6 +16,7 @@ import { WATCHLIST_SCHEMA, marketWatchlist } from './watchlist.mjs';
 import { OPARL_SCHEMA, searchOparlLeads } from './oparl.mjs';
 import { SOURCE_HEALTH_SCHEMA, sourceHealth } from './source-health.mjs';
 import { DILIGENCE_BRIEF_SCHEMA, exportDiligenceBrief } from './diligence-brief.mjs';
+import { INVESTMENT_MODEL_SCHEMA, evaluateInvestmentModel } from './investment-models.mjs';
 import { SCOUT_SCHEMA, scout } from './scout.mjs';
 import {
   REPAIR_SCHEMA,
@@ -242,6 +243,13 @@ const definitions = [
     'Erstellt aus offenen Pflichtprüfungen, Risikohinweisen, ungelesenen Anlagen und amtlichen Geoportalen eine objektbezogene Checkliste und kopierbare Anfrageentwürfe (Gemeinde/Bauamt/Verkäufer) als Offline-Markdown. Rein menschliche Aktion (manual_human_action_only: true); keinerlei Versand.',
     DILIGENCE_BRIEF_SCHEMA,
     exportDiligenceBrief,
+  ],
+  [
+    'evaluate_diy_investment',
+    'DIY- & Multi-Asset-Wirtschaftlichkeitsrechner',
+    'Deterministischer IRR-, Stress-, ETF-Benchmark- (7,5 % p.a.) und Eigenarbeitsrechner für diy_pv_roof_lease, garage_parking_hold, equipment_refurb_flip und equipment_rental. Erkennt Hard-Traps (DDR-Pachtland/SchuldRAnpG, § 25a UStG, 60-%-Abregelung); investment_ready: false, tax_advice: false, tax_verified: false.',
+    INVESTMENT_MODEL_SCHEMA,
+    evaluateInvestmentModel,
   ],
   [
     'repair_land_search_job',

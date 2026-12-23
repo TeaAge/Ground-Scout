@@ -117,7 +117,7 @@ const STATE_PORTALS = {
       category: 'boris',
     },
   ],
-  bb: [
+  br: [
     {
       id: 'brandenburgviewer',
       label: 'Brandenburgviewer (ALKIS / Geobasisdaten)',
@@ -323,7 +323,8 @@ const FEDERAL_PORTALS = [
 ];
 
 export function officialGeoportalLinks({ state = null, postal_code = null, location = null } = {}) {
-  const code = typeof state === 'string' ? state.trim().toLowerCase() : null;
+  const rawCode = typeof state === 'string' ? state.trim().toLowerCase() : null;
+  const code = rawCode === 'bb' ? 'br' : rawCode;
   const specific = code && STATE_PORTALS[code] ? STATE_PORTALS[code] : [];
   const links = [...specific, ...FEDERAL_PORTALS].map((p) => ({
     ...p,

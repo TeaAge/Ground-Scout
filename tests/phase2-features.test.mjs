@@ -859,6 +859,7 @@ test('F4: Parcel extractor handles single and multiple Flurstücke as unverified
 
 test('F4: Official geoportal links include state-specific portals + federal portals with read_only=true', () => {
   const expectedByState = {
+    br: 'brandenburgviewer',
     by: 'bayernatlas',
     nw: 'tim_online_nrw',
     sn: 'sachsen_atlas',
@@ -877,6 +878,10 @@ test('F4: Official geoportal links include state-specific portals + federal port
       assert.equal(link.query_hint, '12345 Musterort');
     }
   }
+  const bbAliasLinks = officialGeoportalLinks({ state: 'bb', location: 'Potsdam' });
+  assert.ok(bbAliasLinks.some((l) => l.id === 'brandenburgviewer' && l.state === 'br'));
+  assert.ok(bbAliasLinks.some((l) => l.id === 'boris_bb' && l.state === 'br'));
+  assert.ok(!bbAliasLinks.some((l) => l.state === 'bb'));
 
   const refs = buildParcelReferences({
     state: 'by',

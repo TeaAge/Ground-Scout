@@ -35,11 +35,66 @@ export function germanAmount(value) {
   const n = Number(s);
   return Number.isFinite(n) && n > 0 ? n : null;
 }
+export function sumParcelAreas(text) {
+  const src = String(text || '');
+  if (!src) return { area_m2: null, area_observations: [] };
+  const toM2 = (numStr, unitStr) => {
+    const val = germanAmount(numStr);
+    return val === null ? null : Math.round(val * areaUnitDivisor(unitOf(unitStr)) * 100) / 100;
+  };
+  const observations = [];
+  const colonRe =
+    /(m²|m2|qm|ha|Hektar|Ar(?:e|i)?)\s*:\s*((?:\d{1,3}(?:[.\u00a0]\d{3})+|\d+)(?:,\d{1,6})?)/giu;
+  let masked = src;
+  for (const m of src.matchAll(colonRe)) {
+    const area_m2 = toM2(m[2], m[1]);
+    if (area_m2 !== null) {
+      observations.push({
+        kind: 'parcel_area',
+        area_m2,
+        quote: m[0],
+        start: m.index,
+      });
+    }
+    masked =
+      masked.slice(0, m.index) + ' '.repeat(m[0].length) + masked.slice(m.index + m[0].length);
+  }
+  const stdRe =
+    /(?<![\p{L}\p{N}.,])((?:\d{1,3}(?:[.\u00a0]\d{3})+|\d+)(?:,\d{1,6})?)\s*(ha|Hektar|m²|m2|qm|Ar|Are|Ari)(?![\p{L}\p{N}])/giu;
+  for (const m of masked.matchAll(stdRe)) {
+    const area_m2 = toM2(m[1], m[2]);
+    if (area_m2 !== null) {
+      observations.push({
+        kind: 'parcel_area',
+        area_m2,
+        quote: m[0],
+        start: m.index,
+      });
+    }
+  }
+  observations.sort((a, b) => a.start - b.start);
+  const uniqueValues = [...new Set(observations.map((o) => o.area_m2))];
+  if (!uniqueValues.length) return { area_m2: null, area_observations: [] };
+  if (uniqueValues.length === 1) {
+    return { area_m2: uniqueValues[0], area_observations: observations };
+  }
+  const maxVal = Math.max(...uniqueValues);
+  const restSum =
+    Math.round(uniqueValues.filter((v) => v !== maxVal).reduce((a, b) => a + b, 0) * 100) / 100;
+  if (uniqueValues.length >= 3 && Math.abs(maxVal - restSum) < 0.5) {
+    return { area_m2: maxVal, area_observations: observations };
+  }
+  const sum = Math.round(uniqueValues.reduce((a, b) => a + b, 0) * 100) / 100;
+  return { area_m2: sum, area_observations: observations };
+}
 export function areaEvidence(text, structuredArea = null) {
   const toM2 = (numStr, unitStr) => {
     const val = germanAmount(numStr);
     return val === null ? null : Math.round(val * areaUnitDivisor(unitOf(unitStr)) * 100) / 100;
   };
+  const ambiguousNumericMatch = /\b\d{1,3},\d{3}\s*(?:m²|m2|qm)(?![\p{L}\p{N}])/iu.exec(
+    String(text || ''),
+  );
   const minimum = new RegExp(
     '(?:\\bab|mindestens|Mindest(?:fläche|größe)\\s*:?)\\s*(?:(?:ca\\.?|circa|etwa|ungefähr)\\s*)?(' +
       NUMBER +
@@ -76,9 +131,16 @@ export function areaEvidence(text, structuredArea = null) {
       quote: range[0],
       start: range.index,
     });
+  if (ambiguousNumericMatch)
+    observations.push({
+      kind: 'ambiguous_numeric_format',
+      quote: ambiguousNumericMatch[0],
+      start: ambiguousNumericMatch.index,
+    });
   if (structuredArea != null)
     observations.push({ kind: 'structured_area_claim', area_m2: structuredArea });
   const conflict = min != null && structuredArea != null && structuredArea < min;
+  const ambiguousNumeric = !!ambiguousNumericMatch && !conflict && !minimum && !range;
   return {
     area_kind: conflict
       ? 'conflicting'
@@ -86,14 +148,19 @@ export function areaEvidence(text, structuredArea = null) {
         ? 'minimum'
         : range
           ? 'range'
-          : structuredArea
-            ? 'specific_claim'
-            : 'unknown',
+          : ambiguousNumericMatch
+            ? 'ambiguous_numeric_format'
+            : structuredArea
+              ? 'specific_claim'
+              : 'unknown',
+    ...(ambiguousNumeric || ambiguousNumericMatch
+      ? { area_status: 'ambiguous_numeric_format' }
+      : {}),
     area_conflict: conflict,
     area_min_m2: min ?? low,
     area_max_m2: high,
     area_observations: observations,
-    area_m2: conflict || minimum || range ? null : structuredArea,
+    area_m2: conflict || minimum || range || ambiguousNumericMatch ? null : structuredArea,
   };
 }
 export function monetaryObservations(text) {

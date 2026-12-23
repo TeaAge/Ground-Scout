@@ -30,7 +30,7 @@ export function rankTasks(rows, stats, requestNumber, mode = 'adaptive') {
     ],
     preferred = cycle[requestNumber % cycle.length];
   const exploration =
-    mode === 'breadth' || ['directory', 'discovery', 'catalogue'].includes(preferred);
+    mode === 'breadth' || ['index', 'directory', 'discovery', 'catalogue'].includes(preferred);
   const ranked = parsed.map((r) => {
     const s = stats.get(r.host) || { requests: 0, unique: 0, qualified: 0 },
       role = taskRole({ ...r.t, kind: r.kind }),
@@ -49,11 +49,11 @@ export function rankTasks(rows, stats, requestNumber, mode = 'adaptive') {
         catalogue: 40,
         index: 35,
         discovery: 30,
-        directory: 8,
+        directory: 2,
         document: r.t.explicit_document_request ? 80 : 0,
       }[role] || 10;
     const yieldBonus = 18 * Math.log1p((s.unique + 3 * s.qualified) / (s.requests + 1)),
-      crowding = 4 * Math.log1p(s.requests);
+      crowding = 8 * Math.log1p(s.requests);
     const score =
       (role === 'document' && r.t.explicit_document_request ? 10000 : 0) +
       (role === preferred ? 2000 : 0) +

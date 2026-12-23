@@ -1133,7 +1133,7 @@ test('I2: discovery-seeds.json has valid https URLs, valid state codes, and no t
     readFileSync(new URL('../src/discovery-seeds.json', import.meta.url), 'utf8'),
   );
   assert.ok(Array.isArray(seeds) && seeds.length > 0);
-  const validStates = new Set([...Object.keys(STATES), 'bb', 'all']);
+  const validStates = new Set([...Object.keys(STATES), 'all']);
   const bannedHosts = new Set(['w-ww.diia.de', 'select-smart.de']);
   for (const [idx, seed] of seeds.entries()) {
     assert.equal(typeof seed.title, 'string', `seed[${idx}] title`);
@@ -1145,4 +1145,31 @@ test('I2: discovery-seeds.json has valid https URLs, valid state codes, and no t
     assert.ok(validStates.has(seed.state), `seed[${idx}] valid state: ${seed.state}`);
     assert.equal(canonicalURL(seed.url), u.href.replace(/([^?])$/, '$1'));
   }
+});
+
+test('BVVG /objekte/<slug>/ detail pages extract object candidates while /objekte/ and /objekte/page/2/ stay index pages', async () => {
+  const { parseOfferPage } = await import('../src/page-router.mjs');
+  const { objectPageURL } = await import('../src/offer-semantics.mjs');
+  assert.equal(objectPageURL('https://www.bvvg.de/objekte/'), false);
+  assert.equal(objectPageURL('https://www.bvvg.de/objekte/page/2/'), false);
+  assert.equal(objectPageURL('https://www.bvvg.de/objekte/flaechen-in-zoehda/'), true);
+
+  const detailHtml = `
+    <html><body><main>
+      <h1>Flächen in Zöhda</h1>
+      <p>Bundesland Sachsen, Gemeinde 04687 Trebsen/Mulde, Gemarkung Zöhda</p>
+      <p>Objektart Grundstück, Größe 48.826 m², Orientierungswert (Kauf) 3.260 EUR</p>
+      <p>Ausschreibung endet am 18.02.2027, um 08:00 Uhr. Zum Kauf werden zwei Flurstücke angeboten.</p>
+    </main></body></html>`;
+  const parsed = parseOfferPage(
+    detailHtml,
+    'https://www.bvvg.de/objekte/flaechen-in-zoehda/',
+    { id: 'bvvg', name: 'BVVG', category: 'public_seller' },
+    NOW,
+  );
+  assert.equal(parsed.candidates.length, 1);
+  assert.equal(parsed.candidates[0].title, 'Flächen in Zöhda');
+  assert.equal(parsed.candidates[0].area_m2, 48826);
+  assert.equal(parsed.candidates[0].reference_value_eur, 3260);
+  assert.equal(parsed.candidates[0].state, 'sn');
 });

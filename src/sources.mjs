@@ -35,14 +35,18 @@ async function pool(values, fn, concurrency = 3) {
   );
   return results;
 }
-export async function auctions(state, options) {
+export async function auctions(state, options = {}) {
   const body = new URLSearchParams({
     land_abk: state,
     ger_id: '0',
     order_by: '2',
     vtermin: new Date().toISOString().slice(0, 10),
   });
-  for (const x of ['14', '15', '16', '17']) body.append('obj_arr[]', x);
+  const objTypes =
+    Array.isArray(options?.zvg_obj_types) && options.zvg_obj_types.length
+      ? options.zvg_obj_types.map(String)
+      : ['14', '15', '16', '17'];
+  for (const x of objTypes) body.append('obj_arr[]', x);
   const r = await fetchPublic('https://www.zvg-portal.de/index.php?button=Suchen&all=1', {
     method: 'POST',
     headers: { 'content-type': 'application/x-www-form-urlencoded' },
@@ -50,7 +54,20 @@ export async function auctions(state, options) {
     refresh: options.refresh,
     robots_policy: options.robots_policy,
   });
-  const items = parseAuctions(r.text || '', state, new Date(r.fetched_at));
+  const hasGarageTypes = objTypes.some((t) => ['9', '10', '11', '12'].includes(t));
+  const onlyGarageTypes =
+    objTypes.length > 0 && objTypes.every((t) => ['9', '10', '11', '12'].includes(t));
+  const items = parseAuctions(r.text || '', state, new Date(r.fetched_at)).map((item) => {
+    if (!hasGarageTypes) return item;
+    const isMainBuilding =
+      /Einfamilienhaus|Eigentumswohnung|Zweifamilienhaus|Doppelhaushälfte/i.test(item.title || '');
+    const hasGarageCue = /garage|stellplatz|tiefgarage|parkplatz|carport|parkhaus|garagen/i.test(
+      (item.title || '') + ' ' + (item.location || ''),
+    );
+    if (!isMainBuilding && (onlyGarageTypes || hasGarageCue))
+      return { ...item, asset_class: 'garage_parking' };
+    return item;
+  });
   if (
     !items.length &&
     !/keine[\s\S]{0,100}(?:termine|objekte|ergebnisse|gefunden)|0 Treffer|keine Einträge|Insgesamt\s*(?:<[^>]*>\s*)*0\b/i.test(
@@ -101,13 +118,16 @@ async function sales(options) {
   const batches = await pool(
     jobs,
     async ({ term, page }) => {
-      const url = `https://www.kleinanzeigen.de/s-grundstuecke-garten/${page > 1 ? 'seite:' + page + '/' : ''}preis:0:${Math.floor(options.budget_eur)}/${term}/k0c207+grundstuecke_garten.art_s:kaufen`;
+      const url = `https://www.kleinanzeigen.de/s-grundstuecke-garten/${page > 1 ? 'seite:' + page + '/' : ''}${term}/k0c207`;
       const r = await fetchPublic(url, {
         refresh: options.refresh,
         robots_policy: options.robots_policy,
       });
       const items = parseSales(r.text || '', new Date(r.fetched_at));
-      if (!items.length && !/keine (?:Anzeigen|Ergebnisse)|0 Ergebnisse/i.test(r.text || ''))
+      if (
+        !items.length &&
+        !/keine (?:Anzeigen|Ergebnisse)|0 Ergebnisse|Noch keine Anzeigen/i.test(r.text || '')
+      )
         throw new Error(
           'Keine direkten Verkaufsangebote lesbar; Suchseite, Anbieter und Format prüfen.',
         );

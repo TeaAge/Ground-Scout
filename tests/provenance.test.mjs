@@ -355,13 +355,17 @@ test('Discovery persists actual parsed observations and reports limited coverage
   const DB = localDatabase(),
     ctx = { userId: 'alice', env: { DB } },
     original = globalThis.fetch;
-  globalThis.fetch = async (u) =>
-    new Response(
-      String(u).endsWith('/robots.txt')
-        ? 'User-agent: *\nAllow: /'
+  const fetchedURLs = [];
+  globalThis.fetch = async (u) => {
+    const rawUrl = String(u);
+    if (!rawUrl.endsWith('/robots.txt')) fetchedURLs.push(rawUrl);
+    return new Response(
+      rawUrl.endsWith('/robots.txt')
+        ? 'User-agent: *\nDisallow: /*/anzeige:angebote\nDisallow: /*/preis:*\nDisallow: /*grundstuecke_garten.art_s*\nAllow: /'
         : '<html><body><article data-adid="987654321" data-href="/s-anzeige/grund/987654321-207-1"><h3>Baugrundstück</h3><span>10115 Berlin</span><p>500 m²</p><p>10.000 €</p></article></body></html>',
       { headers: { 'content-type': 'text/html' } },
     );
+  };
   try {
     const args = {
       include_public_sources: false,
@@ -374,6 +378,14 @@ test('Discovery persists actual parsed observations and reports limited coverage
     };
     const x = await searchLand(args, ctx);
     assert.equal(x.results.length, 1);
+    assert.ok(
+      fetchedURLs.length > 0 &&
+        fetchedURLs.every(
+          (u) =>
+            !/anzeige:angebote|\/preis:|grundstuecke_garten\.art_s/i.test(u) &&
+            u.includes('/s-grundstuecke-garten/bauplatz/k0c207'),
+        ),
+    );
     assert.equal(x.history.saved, 1);
     assert.equal(x.confirmed_deals, 0);
     assert.equal(x.sources[0].coverage.completeness, 'bounded_sample');

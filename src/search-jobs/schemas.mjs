@@ -19,6 +19,21 @@ export const JOB_CREATE_SCHEMA = obj({
   include_discovery: { type: 'boolean', default: true },
   include_auctions: { type: 'boolean', default: true },
   include_classifieds: { type: 'boolean', default: true },
+  zvg_obj_types: {
+    type: 'array',
+    items: { type: 'string', enum: Array.from({ length: 19 }, (_, i) => String(i + 1)) },
+    maxItems: 19,
+    default: ['14', '15', '16', '17'],
+  },
+  classified_categories: {
+    type: 'array',
+    items: {
+      type: 'string',
+      enum: ['land', 'garage_buy', 'commercial', 'equipment', 'equipment_rental'],
+    },
+    maxItems: 5,
+    default: ['land'],
+  },
   source_ids: {
     type: 'array',
     items: { type: 'string', maxLength: 120 },

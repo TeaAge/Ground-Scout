@@ -17,6 +17,7 @@ export const OPARL_SCHEMA = object(
   {
     endpoint_url: { type: 'string', minLength: 10, maxLength: 600 },
     use: { type: 'string', enum: ['all', 'building', 'solar'], default: 'all' },
+    modified_since: { type: 'string', pattern: '^(?:|\\d{4}-\\d{2}-\\d{2})$', default: '' },
     max_pages: { type: 'integer', minimum: 1, maximum: 10, default: 3 },
     limit: { type: 'integer', minimum: 1, maximum: 100, default: 30 },
     robots_policy: { type: 'string', enum: ['respect', 'observe'], default: 'respect' },
@@ -29,7 +30,7 @@ const SOLAR_SIGNAL_RE =
   /\b(?:freiflächen[-\s]?pv|freiflaechen[-\s]?pv|freiflächenphotovoltaik|photovoltaik[-\s]?freiflächen|solarpark|agri[-\s]?pv|agri[-\s]?photovoltaik|sondergebiet\s+(?:photovoltaik|solar|pv)|pv[-\s]?freiflächenanlage)\b/iu;
 
 const BUILDING_SIGNAL_RE =
-  /\b(?:grundstücksverkauf|grundstuecksverkauf|grundstücksveräußerung|baugrundstück|baugrundstueck|baugebiet|bebauungsplan|b-plan|flächennutzungsplan|flaechennutzungsplan|wohnbauland|wohnbaufläche|baulandbeschluss|grundstücksvergabe|vergabe\s+von\s+baugrundstücken|grundstücksangelegenheit(?:en)?|erbbaurecht|gemeindeeigene(?:s|r|n)?\s+grundstück)\b/iu;
+  /\b(?:grundstücksverkauf(?:s|es)?|grundstuecksverkauf(?:s|es)?|grundstücksveräußerung(?:en)?|baugrundstück(?:s|es|e|en)?|baugrundstueck(?:s|es|e|en)?|baugebiet(?:s|es|e)?|bebauungsplan(?:s|es)?|bebauungspl[äa]ne(?:n)?|b-plan(?:s|es)?|flächennutzungsplan(?:s|es)?|flaechennutzungsplan(?:s|es)?|wohnbauland(?:s|es)?|wohnbaufläche(?:n)?|baulandbeschluss|grundstücksvergabe|vergabe\s+von\s+baugrundstücken|grundstücksangelegenheit(?:en)?|erbbaurecht(?:s|es)?|gemeindeeigene(?:s|r|n)?\s+grundstück(?:e|es)?|garagen(?:h[öo]fe?s?|hofs?|anlage(?:n)?|grundst[üu]ck(?:s|es|e|en)?)?)\b/iu;
 
 const clean = (s) =>
   String(s ?? '')
@@ -151,9 +152,19 @@ export function parseOparlPayload(json, sourceEndpoint = null, { use = 'all' } =
   const nextUrl =
     typeof json?.links?.next === 'string' && /^https?:\/\//i.test(json.links.next)
       ? json.links.next
-      : typeof json?.body === 'string' && /^https?:\/\//i.test(json.body)
-        ? json.body
-        : null;
+      : typeof json?.paper === 'string' && /^https?:\/\//i.test(json.paper)
+        ? json.paper
+        : typeof json?.body === 'string' && /^https?:\/\//i.test(json.body)
+          ? json.body
+          : Array.isArray(json?.body) &&
+              typeof json.body[0] === 'string' &&
+              /^https?:\/\//i.test(json.body[0])
+            ? json.body[0]
+            : Array.isArray(json?.data) &&
+                typeof json.data.find((d) => typeof d?.paper === 'string')?.paper === 'string' &&
+                /^https?:\/\//i.test(json.data.find((d) => typeof d?.paper === 'string').paper)
+              ? json.data.find((d) => typeof d?.paper === 'string').paper
+              : null;
 
   return {
     leads,
@@ -189,6 +200,15 @@ function renderOparlMarkdown(result) {
 
 export async function searchOparlLeads(input) {
   const o = validate(OPARL_SCHEMA, input || {});
+  if (o.modified_since) {
+    const parsedDate = Date.parse(o.modified_since + 'T00:00:00Z');
+    if (
+      !Number.isFinite(parsedDate) ||
+      new Date(parsedDate).toISOString().slice(0, 10) !== o.modified_since
+    ) {
+      throw new Error('Ungültiges modified_since-Datum.');
+    }
+  }
   const start = publicURL(o.endpoint_url);
   const startHost = start.hostname.replace(/^www\./, '').toLowerCase();
 
@@ -200,9 +220,16 @@ export async function searchOparlLeads(input) {
   const fetchNotes = [];
 
   while (current && pagesFetched < o.max_pages && allLeads.length < o.limit) {
-    if (visited.has(current)) break;
-    visited.add(current);
     const targetUrl = publicURL(current);
+    if (
+      o.modified_since &&
+      /\/papers?(?:\/|$)/i.test(targetUrl.pathname) &&
+      !targetUrl.searchParams.has('modified_since')
+    ) {
+      targetUrl.searchParams.set('modified_since', o.modified_since);
+    }
+    if (visited.has(targetUrl.href)) break;
+    visited.add(targetUrl.href);
     if (targetUrl.hostname.replace(/^www\./, '').toLowerCase() !== startHost) {
       fetchNotes.push(
         'Cross-Host-Folgelink in OParl-Antwort nicht automatisch verfolgt: ' + current,
@@ -242,6 +269,7 @@ export async function searchOparlLeads(input) {
     endpoint_url: start.href,
     filters: {
       use: o.use,
+      modified_since: o.modified_since || null,
       max_pages: o.max_pages,
       limit: o.limit,
       robots_policy: o.robots_policy,

@@ -247,13 +247,21 @@ async function rawRead(raw, options = {}) {
       )
     )
       throw new Error('Inhalt ist keine unterstützte HTML-, Text-, XML-, JSON- oder PDF-Quelle.');
-    let encoding = /charset=([\w-]+)/i.exec(contentType)?.[1] || 'utf-8';
-    if (/iso-8859-15/i.test(encoding)) encoding = 'iso-8859-15';
+    let encoding = /charset=([\w-]+)/i.exec(contentType)?.[1] || null;
+    const isPDF =
+      /application\/pdf/i.test(contentType) ||
+      /^%PDF/.test(new TextDecoder('ascii').decode(bytes.subarray(0, 5)));
     let text = null;
-    if (
-      !/application\/pdf/i.test(contentType) &&
-      !/^%PDF/.test(new TextDecoder().decode(bytes.subarray(0, 5)))
-    ) {
+    if (!isPDF) {
+      if (!encoding) {
+        const head = new TextDecoder('ascii').decode(bytes.subarray(0, 2048));
+        encoding =
+          /<meta[^>]+charset=["']?([\w-]+)/i.exec(head)?.[1] ||
+          /<meta[^>]+content=["'][^"']*charset=([\w-]+)/i.exec(head)?.[1] ||
+          'utf-8';
+      }
+      if (/^iso-?8859-1$/i.test(encoding)) encoding = 'windows-1252';
+      else if (/^iso-?8859-15$/i.test(encoding)) encoding = 'iso-8859-15';
       try {
         text = new TextDecoder(encoding).decode(bytes);
       } catch {

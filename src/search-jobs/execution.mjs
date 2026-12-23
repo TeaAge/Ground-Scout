@@ -121,7 +121,10 @@ async function executeTask(task, job, ctx) {
       },
     };
   if (task.kind === 'zvg') {
-    const result = await auctions(t.state, baseOptions),
+    const result = await auctions(t.state, {
+        ...baseOptions,
+        zvg_obj_types: t.zvg_obj_types || o.zvg_obj_types,
+      }),
       details = await planDetails(result.items, null, job, ctx),
       items = await applyHydrated(result.items, details.hydrated);
     return {
@@ -166,18 +169,21 @@ async function executeTask(task, job, ctx) {
       : [];
     // A PDF can contain several unrelated objects; it is evidence material, never a synthetic combined plot.
     return {
-      records: t.parent_key ? [] : pdfOfferCandidates(d, t.profile),
+      records:
+        t.parent_key || d.metadata.encoding_corrupted ? [] : pdfOfferCandidates(d, t.profile),
       next,
       report: {
         status: d.metadata.ocr_required || d.metadata.text_truncated ? 'review' : 'ok',
         document_key: key,
         ...meta,
         characters: d.text.length,
-        reason: d.metadata.ocr_required
-          ? 'ocr_required'
-          : d.metadata.text_truncated
-            ? 'text_limit_requires_review'
-            : null,
+        reason: d.metadata.encoding_corrupted
+          ? 'pdf_font_encoding_corrupted_ocr_required'
+          : d.metadata.ocr_required
+            ? 'ocr_required'
+            : d.metadata.text_truncated
+              ? 'text_limit_requires_review'
+              : null,
       },
     };
   }

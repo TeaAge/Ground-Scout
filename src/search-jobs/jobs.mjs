@@ -70,12 +70,18 @@ export async function createSearchJob(input, ctx) {
           kind: 'zvg',
           url: 'https://www.zvg-portal.de/index.php?button=Suchen&all=1',
           state,
-          priority: 0,
+          zvg_obj_types: o.zvg_obj_types,
+          priority: 10,
         });
     if (o.include_catalog) {
-      let sources = [...SOURCE_CATALOG, ...(await ownSources(ctx))];
-      if (o.source_ids.length) sources = sources.filter((p) => o.source_ids.includes(p.id));
-      sources = sources.filter(
+      const explicitIds = new Set(o.source_ids);
+      const catalogSources = explicitIds.size
+        ? SOURCE_CATALOG.filter((p) => explicitIds.has(p.id))
+        : SOURCE_CATALOG.filter((p) => p.default_enabled !== false && p.enabled !== false);
+      const userSources = (await ownSources(ctx)).filter(
+        (p) => p.enabled !== false && (!explicitIds.size || explicitIds.has(p.id)),
+      );
+      const sources = [...catalogSources, ...userSources].filter(
         (p) => p.state === 'all' || filters.state === 'all' || p.state === filters.state,
       );
       for (const p of sources)
@@ -88,7 +94,7 @@ export async function createSearchJob(input, ctx) {
         });
     }
     if (o.include_classifieds && filters.source !== 'auction') {
-      const p = {
+      const baseProfile = {
         id: 'classifieds',
         name: 'Kleinanzeigen',
         category: 'marketplace',
@@ -98,34 +104,51 @@ export async function createSearchJob(input, ctx) {
         filters.state === 'all'
           ? ['/s-grundstuecke-garten/c207', ...REGIONS.map((r) => r.path)]
           : REGIONS.filter((r) => r.state === filters.state).map((r) => r.path);
-      for (const path of regionPaths)
-        tasks.push({
-          kind: 'classifieds',
-          url:
-            'https://www.kleinanzeigen.de' +
-            path.replace(
-              /\/(c207[^/]*)$/,
-              '/anzeige:angebote/preis:0:' + Math.ceil(filters.budget_eur) + '/$1',
-            ) +
-            '+grundstuecke_garten.art_s:kaufen',
-          profile: p,
-          priority: 10,
-          seed: true,
-        });
-      // Full category pagination also observes offers above budget. No keyword-dependent selection.
-      for (const path of filters.state === 'all' ? ['/s-grundstuecke-garten/c207'] : regionPaths)
-        tasks.push({
-          kind: 'classifieds',
-          url:
-            'https://www.kleinanzeigen.de' +
-            path.replace(/\/(c207[^/]*)$/, '/anzeige:angebote/$1') +
-            '+grundstuecke_garten.art_s:kaufen',
-          profile: p,
-          priority: 35,
-          seed: true,
-        });
+      const categoryMap = {
+        land: { paths: regionPaths, asset_class: 'land' },
+        garage_buy: {
+          paths: [
+            '/s-garage-lagerraum/garage-kaufen/k0c197',
+            '/s-garage-lagerraum/stellplatz-kaufen/k0c197',
+          ],
+          asset_class: 'garage_parking',
+        },
+        commercial: { paths: ['/s-gewerbeimmobilien/c277'], asset_class: 'commercial' },
+        equipment: {
+          paths: [
+            '/s-nutzfahrzeuge-anhaenger/minibagger/k0c276',
+            '/s-anhaenger/k0',
+            '/s-baumaschinen/k0',
+            '/s-seecontainer/k0',
+          ],
+          asset_class: 'equipment',
+        },
+        equipment_rental: {
+          paths: [
+            '/s-nutzfahrzeuge-anhaenger/minibagger/k0c276',
+            '/s-anhaenger/k0',
+            '/s-baumaschinen/k0',
+            '/s-seecontainer/k0',
+          ],
+          asset_class: 'equipment_rental',
+        },
+      };
+      // Use only robots.txt-allowed category/region paths (no /anzeige:angebote/, /preis:, or art_s filters).
+      for (const category of o.classified_categories || ['land']) {
+        const spec = categoryMap[category];
+        if (!spec) continue;
+        const p = { ...baseProfile, asset_class: spec.asset_class };
+        for (const path of spec.paths)
+          tasks.push({
+            kind: 'classifieds',
+            url: 'https://www.kleinanzeigen.de' + path,
+            profile: p,
+            priority: 10,
+            seed: true,
+          });
+      }
     }
-    if (o.include_catalog && (!o.source_ids.length || o.source_ids.includes('kip')))
+    if (o.include_catalog && o.source_ids.includes('kip'))
       for (const region of [
         'baden-wuerttemberg',
         'bayern',
@@ -459,6 +482,9 @@ export function searchCapabilities(input = {}, ctx = {}) {
       'public_json_ld_offers',
       'sitemap_indexes',
       'pdf_page_windows',
+      'zoll_category_and_detail',
+      'vebeg_list_and_awarded_prices',
+      'kleinanzeigen_multi_asset',
     ],
     rendered_html:
       'Companion browser capture plus import_land_rendered_page; submitted DOM remains unverified. Hosted HTTP crawler does not execute arbitrary JavaScript.',
