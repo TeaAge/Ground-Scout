@@ -168,6 +168,28 @@ export function parcelsURL(state, [x, y], half = 700) {
   return `${CADASTRE[state].parcels}?${query}`;
 }
 
+// A parcel by its official name, for offers that give no position.
+export function parcelURL(state, { district, number }) {
+  const [above, below] = number.split('/');
+  const is = (name, value, tag = 'PropertyIsEqualTo', more = '') =>
+    `<fes:${tag}${more}><fes:ValueReference>ave:${name}</fes:ValueReference><fes:Literal>${value.replace(/[<>&*]/g, '')}${more && '*'}</fes:Literal></fes:${tag}>`;
+  const parts = [
+    is('gemarkung', district, 'PropertyIsLike', ' wildCard="*" singleChar="." escapeChar="!"'),
+    is('flstnrzae', above),
+    ...(below ? [is('flstnrnen', below)] : []),
+  ];
+  const query = new URLSearchParams({
+    SERVICE: 'WFS',
+    VERSION: '2.0.0',
+    REQUEST: 'GetFeature',
+    TYPENAMES: 'ave:Flurstueck',
+    NAMESPACES: 'xmlns(ave,http://repository.gdi-de.org/schemas/adv/produkt/alkis-vereinfacht/2.0)',
+    COUNT: '50',
+    FILTER: `<fes:Filter xmlns:fes="http://www.opengis.net/fes/2.0" xmlns:ave="http://repository.gdi-de.org/schemas/adv/produkt/alkis-vereinfacht/2.0"><fes:And>${parts.join('')}</fes:And></fes:Filter>`,
+  });
+  return `${CADASTRE[state].parcels}?${query}`;
+}
+
 // Null means that the lot could not be found on the map, not that everything is fine.
 export async function cadastreLot(lot, state, fetcher) {
   if (!CADASTRE[state]) return null;

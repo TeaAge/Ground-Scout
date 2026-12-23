@@ -333,12 +333,14 @@ export const LAND_SCHEMA = {
     hourly_rate_eur: range(0, 100, 25),
     income_tax_percent: range(0, 50, 35),
     budget_eur: range(1000, 500000, 30000),
+    // Only for sales without the buyer's premium of the auction houses.
+    premium_pct: range(0, 30),
   },
 };
 const cents = (x) => Math.round(x * 100) / 100;
 
 function landCase(o, { discount, months, resale }) {
-  const premium = (o.price_eur * premiumPct(o.price_eur)) / 100;
+  const premium = (o.price_eur * (o.premium_pct ?? premiumPct(o.price_eur))) / 100;
   const transfer = o.price_eur > 2500 ? o.price_eur * (TAX[o.state] ?? 0.065) : 0;
   const notary = Math.max(450, o.price_eur * 0.025);
   const capital = o.price_eur + premium + transfer + notary;
@@ -410,7 +412,8 @@ export function evaluateLand(input) {
   const passes = (cases) => landPasses(o, cases);
   const now = at(o.price_eur);
   let max = null;
-  for (let p = Math.floor((o.value_eur_m2 * o.area_m2) / 100) * 100; p >= 500; p -= 100)
+  const worth = Math.min(o.value_eur_m2 * o.area_m2, o.budget_eur);
+  for (let p = Math.floor(worth / 100) * 100; p >= 500; p -= 100)
     if (passes(at(p))) {
       max = p;
       break;

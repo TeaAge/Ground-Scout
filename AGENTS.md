@@ -64,6 +64,12 @@ Erst Baurecht, dann Kauf (billige Gärten und Wiesen neben Bauplätzen, etwa 10 
 npm run option -- --budget 30000
 ```
 
+Flächen, die der Bund in Ostdeutschland nach Gebot verkauft (BVVG, ohne Aufgeld, mit Höchstgebot; rund 2 Minuten, höchstens einmal am Tag):
+
+```bash
+npm run tenders -- --budget 30000
+```
+
 Jede Suche schreibt in ihren eigenen Ordner. Unabhängige Suchen können gleichzeitig laufen.
 
 ## Prüfliste je Grundstück
@@ -96,6 +102,8 @@ Bestanden heißt: am Angebotspreis NICHT SCHLECHT oder GUT.
 - Garagen brachten netto 1 bis 5 % im Jahr, Wiesen im Landschaftsschutzgebiet rund 1 €/m².
 - Erst Baurecht, dann Kauf: Der sofortige Kauf einer Wiese neben Häusern galt einem Prüfer als `SCHLECHTES INVESTMENT`; nur mit formloser Anfrage bei der Gemeinde, dann Bauvoranfrage und Kaufvertrag unter aufschiebender Bedingung als `NICHT SCHLECHT` (55 %), Erwartungswert nahe null. Besser sind Flächen, die im Flächennutzungsplan als Wohn- oder Mischfläche stehen, mit Häusern auf beiden Seiten, unter 10 % Hang, Bauland ab 80 €/m², ohne FFH, Biotop, Hochwasser und Provision. § 246e BauGB gilt bis Ende 2030.
 - Kleine Gartenstücke im Raum Stuttgart: Einzeln mit rund 700 € erwartetem Gewinn `NICHT SCHLECHT`, als Serie `SCHLECHTES INVESTMENT` (gewerblicher Handel, zu wenige Objekte). Im Landschaftsschutzgebiet zählt eine Wiese als Grünland, nicht als Garten. Bezahlte Preise stehen im Bericht des Gutachterausschusses, immer den neuesten nehmen.
+- Verkäufer nennen Flächen gern „Bauland laut Flächennutzungsplan“. Immer prüfen, ob der Punkt in einer Bauland-Zone der Bodenrichtwerte liegt: In einem Fall umfasste die Zone beide Nachbarn und sparte genau das angebotene Grundstück aus. Der Prüfer vertrat dann nur einen Preis nahe am Ackerwert.
+- Die BVVG verkauft zum Verkehrswert. Ein Höchstgebot unter der Hälfte des Richtwerts gewinnt dort selten.
 - Automatische Bodenrichtwerte gibt es für Brandenburg und Sachsen (Bauland, Acker) und Mecklenburg-Vorpommern (Acker). Wo sie fehlen, nennt der Bericht den nötigen Richtwert. Andere Länder erscheinen als `nicht prüfbar`; dort lohnt Handarbeit, besonders bei auffällig niedrigem Preis je m².
 
 ## Regeln
