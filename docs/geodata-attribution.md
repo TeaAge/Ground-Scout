@@ -7,3 +7,7 @@ Die [Dataset-README](https://download.geonames.org/export/zip/readme.txt) nennt 
 Bearbeitung: Nur deutsche Siedlungseinträge mit Bundesland, plausiblen Koordinaten und numerischem Genauigkeitsfeld; Durchschnittskoordinate je PLZ. 8.161 eindeutig zuordenbare PLZ wurden übernommen, 11 bundeslandübergreifende PLZ ausgeschlossen. Besondere Firmenpostleitzahlen ohne Genauigkeitsfeld und unbekannte Einträge werden nicht genutzt.
 
 Die Zuordnung ist eine geografische Referenz, keine amtliche Flurstücksauskunft. Entfernungen verwenden PLZ-Mittelpunkte. Fehler, nicht erfasste PLZ und örtliche Abweichungen sind möglich. Es werden keine Grundstückskoordinaten behauptet.
+
+# Baumkarten
+
+`npm run forest` liest zur Laufzeit Baumhöhe, Biomasse und Baumarten aus dem [EOC Geoservice](https://geoservice.dlr.de/) des Deutschen Zentrums für Luft- und Raumfahrt (DLR), Lizenz CC BY 4.0. Es werden keine Kartendaten im Repo gespeichert.

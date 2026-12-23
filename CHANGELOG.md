@@ -5,6 +5,7 @@ Neueste Änderungen zuerst. Ältere Prüfberichte liegen in [docs/archiv](docs/a
 ## Investitionssuche für kleine Budgets
 
 - Kleine Firmen (`npm run business`): acht Ideen mit Eigenarbeit im Vergleich, mit bezahlter Arbeitszeit, Bürostunden, Anlaufzeit und Verlust bei Abbruch (`src/service-business.mjs`). Mit `--offers` zusätzlich Firmen aus der öffentlichen Nachfolgebörse nexxt-change mit Höchstpreis aus Gewinn und Arbeitszeit (`src/firm-offers.mjs`).
+- Waldstücke messen (`npm run forest`, `src/forest.mjs`): findet das Flurstück im Kataster, liest Baumhöhe, Holzmasse und Baumarten aus den freien Satellitenkarten des DLR und nennt den Höchstpreis. Kataster und Luftbild jetzt auch für Sachsen und Thüringen.
 - Neuer Suchlauf `scripts/find-investments.mjs` und MCP-Aktion `investment_hunt`: suchen, bewerten, in eine Rangfolge bringen. Ausgabe als Markdown oder JSON.
 - Unverkaufte Auktionsgrundstücke (`auction_land`, `src/auction-land.mjs`): Grundstücke von fünf Auktionshäusern, die kein Gebot bekamen und im Nachverkauf zum festen Limit zu haben sind. Liest Liste und Kataloge, trennt Bauplätze und Äcker, fragt in Brandenburg und Mecklenburg-Vorpommern den amtlichen Bodenrichtwert ab und rechnet Aufgeld, Steuer, Notar, Pacht und drei Verkaufsszenarien. Bauplätze in eingetragenen Bodendenkmalen fallen in Brandenburg heraus; bei Äckern nennt es einen Angebotspreis unter dem Limit, wenn der höchstens 15 % darunter liegt. In Brandenburg und Mecklenburg-Vorpommern findet die Suche das Flurstück im Kataster und meldet fehlende Zufahrt, Waldanteil und (Brandenburg) Schutzgebiete. `npm run invest` startet alles mit einem Befehl und legt ein Luftbild mit Grundstücksgrenze ab; `AGENTS.md` beschreibt Ablauf und Gegenprüfung für Agenten.
 - Zins- und Prämienplan (`src/bank-offers.mjs`): Festgeld oder wechselnde Neukundenzinsen (die bessere Variante gewinnt) und Kontoprämien für ein Jahr, mit Steuergrenze von 256 €, bezahlter Arbeitszeit, Ausfall der Prämien und dem besten Dauerzins als Vergleich. Eigene Regel, weil das Kapital gesichert ist.
@@ -26,7 +27,7 @@ Neueste Änderungen zuerst. Ältere Prüfberichte liegen in [docs/archiv](docs/a
 - Dachanlage mit Stromverkauf an den Gebäudenutzer, standardmäßig ohne EEG-Vergütung gerechnet (`src/rooftop-supply.mjs`).
 - Einheitliche Regel `DECISION_RULE`: mindestens 9 % Basis-IRR nach Steuern und bezahlter Eigenarbeit, mindestens 2 % im Stressfall, Kapital im Budget.
 - Stromverkauf an Betriebe: Lastprofile für Restaurant und Bäckerei, Ersparnis des Kunden als Bedingung, schlechter Fall zusammen mit Kundenausfall.
-- Geprüft und verworfen: Containerhof, Lagerhof, versetzte Altanlagen, Gerätevermietung, vermietete Wohnungen und Garagen zum Angebotspreis, Hundewiese im Außenbereich, Erbbaugrundstücke und verpachtete Kleingärten.
+- Geprüft und verworfen: Brennholzhandel, Wald kaufen und in kleinen Stücken verkaufen, Containerhof, Lagerhof, versetzte Altanlagen, Gerätevermietung, vermietete Wohnungen und Garagen zum Angebotspreis, Hundewiese im Außenbereich, Erbbaugrundstücke und verpachtete Kleingärten.
 
 ## Unveröffentlicht
 

@@ -52,6 +52,12 @@ npm run business -- --offers --budget 30000   # dazu Firmen mit Kundenstamm von 
 
 Verkäuferzahlen sind ungeprüft; deshalb gibt es bei Übernahmen höchstens `nur bis Höchstpreis`.
 
+Ein Waldstück messen (Baumhöhe, Masse, Arten, Höchstpreis; Sachsen, Thüringen, Brandenburg, Mecklenburg-Vorpommern; wenige Sekunden):
+
+```bash
+npm run forest -- --state sn --lat 51.4583 --lon 14.2858 --area 20778 --price 11550
+```
+
 Jede Suche schreibt in ihren eigenen Ordner. Unabhängige Suchen können gleichzeitig laufen.
 
 ## Prüfliste je Grundstück
@@ -78,6 +84,7 @@ Bestanden heißt: am Angebotspreis NICHT SCHLECHT oder GUT.
 - Auktionen in Ostdeutschland bringen für Bauplätze meist 47 bis 80 % des Richtwerts, für abgelegene Äcker oft nur rund 1 €/m².
 - Kleine Firmen: Der Engpass sind die Kunden, nicht das Gerät. Steinreinigung und Hausverwaltung für kleine Gemeinschaften galten Prüfern als `NICHT SCHLECHT`, bringen aber realistisch nur rund 11 € je Stunde. Vergessen werden leicht Bürostunden, der späte erste Umsatz und Kündigungen.
 - Übernahmen: Kundendaten gehen beim Kauf einzelner Vermögenswerte nicht ohne Weiteres mit über, bei Gesundheits- oder Intimartikeln nur mit Einwilligung. Außerdem auf Mietpflichten, einen einzigen Großkunden und Verkäufe ohne Einarbeitung achten. Ein nach Bezahlung der Arbeit tragbarer Preis liegt oft weit unter dem, was Verkäufer annehmen.
+- Kleine Waldstücke (1 bis 3 ha) kosten in Ostdeutschland rund 0,6 €/m², egal wie viel Holz darauf steht. Trotzdem lohnt es nicht: Unter 500 Festmetern frisst die Ernte den Erlös, tragbar sind nur 0,04 bis 0,16 €/m². Teurer verkaufen in kleinen Stücken klappt nur im Berliner Umland; die Berichte für Prignitz, Elbe-Elster und Ostprignitz-Ruppin finden keinen Größeneffekt. Auf Kampfmittel achten.
 - Garagen brachten netto 1 bis 5 % im Jahr, Wiesen im Landschaftsschutzgebiet rund 1 €/m².
 - Automatische Bodenrichtwerte gibt es für Brandenburg (Bauland, Acker) und Mecklenburg-Vorpommern (Acker). Andere Länder erscheinen als `nicht prüfbar`; dort lohnt Handarbeit, besonders bei auffällig niedrigem Preis je m².
 

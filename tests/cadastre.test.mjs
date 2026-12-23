@@ -7,6 +7,9 @@ import {
   lotPoint,
   protectedAreas,
   readParcels,
+  fromUTM,
+  parcelsURL,
+  toUTM,
   toUTM33,
 } from '../src/cadastre.mjs';
 
@@ -54,12 +57,12 @@ test('missing access and forest are noticed', async () => {
     ['145'],
   );
   assert.equal((await look(field, next, track)).road_access, true);
-  const point = lotPoint(lot, locked.parcels);
+  const point = lotPoint(locked.parcels, 'br');
   const [x, y] = toUTM33(point);
   const middle = centre(locked.parcels);
-  assert.ok(Math.hypot(x - middle[0], y - middle[1]) < 3);
+  assert.ok(Math.hypot(x - middle[0], y - middle[1]) < 0.01);
   await assert.rejects(cadastreLot(lot, 'br', async () => ({ text: 'Wartung' })));
-  assert.equal(await cadastreLot(lot, 'th', null), null);
+  assert.equal(await cadastreLot(lot, 'by', null), null);
 });
 
 test('protected areas are listed and a broken answer is no all-clear', async () => {
@@ -68,4 +71,13 @@ test('protected areas are listed and a broken answer is no all-clear', async () 
   });
   assert.deepEqual(await protectedAreas(origin, hit), ['Landschaftsschutzgebiet']);
   await assert.rejects(protectedAreas(origin, async () => ({ text: '<ServiceExceptionReport/>' })));
+});
+
+test('Thuringia uses its own grid zone and the way back is exact', () => {
+  const point = { lat: 50.49, lon: 11.7 };
+  assert.match(decodeURIComponent(parcelsURL('th', toUTM(point, 32))), /EPSG::25832/);
+  for (const zone of [32, 33]) {
+    const back = fromUTM(toUTM(point, zone), zone);
+    assert.ok(Math.abs(back.lat - point.lat) < 1e-7 && Math.abs(back.lon - point.lon) < 1e-7);
+  }
 });

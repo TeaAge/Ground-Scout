@@ -11,7 +11,17 @@ export const CADASTRE = {
     parcels: 'https://www.geodaten-mv.de/dienste/alkis_wfs_einfach',
     picture: ['https://www.geodaten-mv.de/dienste/adv_dop', 'mv_dop'],
   },
+  sn: {
+    parcels: 'https://geodienste.sachsen.de/aaa/public_alkis/vereinf/wfs',
+    picture: ['https://geodienste.sachsen.de/wms_geosn_dop-rgb/guest', 'sn_dop_020'],
+  },
+  th: {
+    parcels: 'https://www.geoproxy.geoportal-th.de/geoproxy/services/adv_alkis_wfs',
+    picture: ['https://www.geoproxy.geoportal-th.de/geoproxy/services/DOP', 'th_dop20rgb'],
+    zone: 32,
+  },
 };
+export const zoneOf = (state) => CADASTRE[state]?.zone ?? 33;
 const PROTECTED = {
   nsg: 'Naturschutzgebiet',
   ffh: 'FFH-Gebiet',
@@ -19,8 +29,8 @@ const PROTECTED = {
   lsg: 'Landschaftsschutzgebiet',
 };
 
-// ETRS89 / UTM zone 33, the grid of both services.
-export function toUTM33({ lat, lon }) {
+// ETRS89 / UTM, the grid of the services: zone 33 in the east, 32 in Thuringia.
+export function toUTM({ lat, lon }, zone = 33) {
   const a = 6378137;
   const f = 1 / 298.257222101;
   const k = 0.9996;
@@ -30,7 +40,7 @@ export function toUTM33({ lat, lon }) {
   const n = a / Math.sqrt(1 - e2 * Math.sin(la) ** 2);
   const t = Math.tan(la) ** 2;
   const c = ep * Math.cos(la) ** 2;
-  const x = (((lon - 15) * Math.PI) / 180) * Math.cos(la);
+  const x = (((lon - (zone * 6 - 183)) * Math.PI) / 180) * Math.cos(la);
   const m =
     a *
     ((1 - e2 / 4 - (3 * e2 ** 2) / 64 - (5 * e2 ** 3) / 256) * la -
@@ -41,6 +51,18 @@ export function toUTM33({ lat, lon }) {
     k * n * (x + ((1 - t + c) * x ** 3) / 6) + 500000,
     k * (m + n * Math.tan(la) * (x ** 2 / 2 + ((5 - t + 9 * c + 4 * c * c) * x ** 4) / 24)),
   ];
+}
+
+export const toUTM33 = (point) => toUTM(point);
+export function fromUTM([x, y], zone = 33) {
+  let lat = y / 111200;
+  let lon = zone * 6 - 183 + (x - 500000) / (111320 * Math.cos((lat * Math.PI) / 180));
+  for (let i = 0; i < 6; i++) {
+    const p = toUTM({ lat, lon }, zone);
+    lat += (y - p[1]) / 111230;
+    lon += (x - p[0]) / (111320 * Math.cos((lat * Math.PI) / 180));
+  }
+  return { lat, lon };
 }
 
 export function readParcels(xml) {
@@ -131,13 +153,14 @@ export function describeLot(own, parcels) {
 
 export function parcelsURL(state, [x, y], half = 700) {
   const box = [x - half, y - half, x + half, y + half].map((v) => v.toFixed(0));
+  const crs = `urn:ogc:def:crs:EPSG::258${zoneOf(state)}`;
   const query = new URLSearchParams({
     SERVICE: 'WFS',
     VERSION: '2.0.0',
     REQUEST: 'GetFeature',
     TYPENAMES: 'ave:Flurstueck',
-    SRSNAME: 'urn:ogc:def:crs:EPSG::25833',
-    BBOX: `${box.join(',')},urn:ogc:def:crs:EPSG::25833`,
+    SRSNAME: crs,
+    BBOX: `${box.join(',')},${crs}`,
     COUNT: '3000',
   });
   return `${CADASTRE[state].parcels}?${query}`;
@@ -146,7 +169,9 @@ export function parcelsURL(state, [x, y], half = 700) {
 // Null means that the lot could not be found on the map, not that everything is fine.
 export async function cadastreLot(lot, state, fetcher) {
   if (!CADASTRE[state]) return null;
-  const { text } = await fetcher(parcelsURL(state, toUTM33(lot)), { max_bytes: 20000000 });
+  const { text } = await fetcher(parcelsURL(state, toUTM(lot, zoneOf(state))), {
+    max_bytes: 20000000,
+  });
   if (!/FeatureCollection/.test(text ?? '')) throw new Error('Kataster nicht lesbar');
   const parcels = readParcels(text);
   const own = lotParcels(parcels, lot);
@@ -190,14 +215,7 @@ export function centre(own) {
 }
 
 // The geocoded address can be some hundred metres off; the parcel itself is the better point.
-export function lotPoint(lot, own) {
-  const from = toUTM33(lot);
-  const to = centre(own);
-  return {
-    lat: lot.lat + (to[1] - from[1]) / 111320,
-    lon: lot.lon + (to[0] - from[0]) / (111320 * Math.cos((lot.lat * Math.PI) / 180)),
-  };
-}
+export const lotPoint = (own, state) => fromUTM(centre(own), zoneOf(state));
 
 export function pictureURL(state, own, pixels = 1000) {
   const [x, y] = centre(own);
@@ -211,7 +229,7 @@ export function pictureURL(state, own, pixels = 1000) {
     REQUEST: 'GetMap',
     LAYERS: layer,
     STYLES: '',
-    CRS: 'EPSG:25833',
+    CRS: `EPSG:258${zoneOf(state)}`,
     BBOX: [x - half, y - half, x + half, y + half].map((v) => v.toFixed(1)).join(','),
     WIDTH: String(pixels),
     HEIGHT: String(pixels),

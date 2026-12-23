@@ -595,7 +595,7 @@ async function huntAuctionLand(p, { read }) {
     } catch (e) {
       errors.push({ url: lot.url, error: `Kataster: ${String(e.message || e)}` });
     }
-    const spot = land ? lotPoint(lot, land.parcels) : lot;
+    const spot = land ? lotPoint(land.parcels, state) : lot;
     if (land) {
       evidence.cadastre = {
         parcels: land.parcels.map(({ rings, ...p }) => p),

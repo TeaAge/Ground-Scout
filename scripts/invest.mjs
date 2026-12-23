@@ -25,7 +25,7 @@ const { values } = parseArgs({
 values.dir ??= join('ergebnis', values.only.replaceAll(',', '-'));
 const { huntInvestments, huntMarkdown } = await import('../src/investment-hunt.mjs');
 const { fetchPublic } = await import('../src/network.mjs');
-const { CADASTRE, parcelsURL, readParcels, toUTM33 } = await import('../src/cadastre.mjs');
+const { CADASTRE, parcelsURL, readParcels } = await import('../src/cadastre.mjs');
 
 const result = await huntInvestments({
   budget_eur: Number(values.budget),
@@ -52,11 +52,10 @@ for (const c of worth) {
     if (!/^image\//.test(picture.headers.get('content-type') ?? ''))
       throw new Error(`HTTP ${picture.status}, kein Bild`);
     const bytes = new Uint8Array(await picture.arrayBuffer());
-    const { text } = await fetchPublic(parcelsURL(state, toUTM33(c.offer)), {
-      max_bytes: 20000000,
-    });
-    const [x0, , , y1] = cadastre.picture.box;
-    const scale = cadastre.picture.pixels / (cadastre.picture.box[2] - x0);
+    const [x0, y0, x1, y1] = cadastre.picture.box;
+    const middle = [(x0 + x1) / 2, (y0 + y1) / 2];
+    const { text } = await fetchPublic(parcelsURL(state, middle), { max_bytes: 20000000 });
+    const scale = cadastre.picture.pixels / (x1 - x0);
     const own = new Set(cadastre.parcels.map(id));
     const lines = readParcels(text)
       .filter((p) => own.has(id(p)))
