@@ -9,8 +9,12 @@ import { quantile } from './live-offers.mjs';
 const round2 = (n) => Math.round(n * 100) / 100;
 const PLOT = /unbebaut|baugrundst|bauplatz|bauland|baulücke|baureif/i;
 const NOT_PLOT =
-  /erbbau|wohnhaus|familienhaus|doppelhaus|wohnung|teileigentum|wald(?!e)|forst|acker|garage|scheune|halle|landwirtschaft|grünland|wiesenfläche(?!\/brachland)|gemeinschaftsfläche|wegefläche|verkehrsfläche/i;
+  /erbbau|wohnhaus|familienhaus|doppelhaus|wohnung|teileigentum|wald(?!e)|forst|acker|garage|gaststätte|scheune|halle|landwirtschaft|grünland|wiesenfläche(?!\/brachland)|gemeinschaftsfläche|wegefläche|verkehrsfläche/i;
 const FAULTS = [
+  [
+    /lagerplatz|lagerfläche für|als lager/i,
+    'Derzeit als Lagerplatz genutzt: Nutzer, Vertrag und Bodenzustand klären.',
+  ],
   [/altlast|schrottplatz|kontaminier/i, 'Altlastenverdacht.'],
   [/rückübertragung|bauverpflichtung|wiederkaufsrecht/i, 'Rückkauf- oder Bauverpflichtung.'],
   [/stellplatzbaulast|stellplatzfläche/i, 'Fläche durch Baulast gebunden.'],
@@ -48,7 +52,7 @@ export function parsePlotLot(lot, appraisal = null) {
 }
 
 const NO_COMPARISON =
-  /suche|gesuch|gartengrund|gartenland|schrebergarten|freizeit|wald(?:stück|grund|fläche)|wiese|acker|erbbau|erbpacht|traumhaus|fertighaus|massivhaus|inkl(?:usive|\.)? haus|haus inkl|mit haus|town ?& ?country|reserviert|immobilieninteressenten|chance auf den immobilienkauf|verkehrswert|versteigerung/i;
+  /suche|gesuch|gartengrund|gartenland|schrebergarten|freizeit|wald(?:stück|grund|fläche)|wiese|acker|erbbau|erbpacht|traumhaus|fertighaus|massivhaus|inkl(?:usive|\.)? haus|haus inkl|mit haus|town ?& ?country|reserviert|immobilieninteressenten|chance auf den immobilienkauf|verkehrswert|versteigerung|gewerbe|industrie|mehrfamilien|doppelhaushälften|bauträgerprojekt/i;
 export function plotPriceLevel(cards, lot, { maxKm = 18, exclude = [] } = {}) {
   const offers = [];
   for (const c of cards) {
@@ -56,7 +60,11 @@ export function plotPriceLevel(cards, lot, { maxKm = 18, exclude = [] } = {}) {
     if (!(c.area_m2 >= 250 && c.area_m2 <= 2000)) continue;
     if (NO_COMPARISON.test(`${c.title} ${c.text}`)) continue;
     const perM2 = c.price_eur / c.area_m2;
+    // Elsewhere, more than four times the court value is another market.
+    const court = lot.valuation_eur && lot.land_m2 ? lot.valuation_eur / lot.land_m2 : null;
+    const sameTown = lot.postcode && String(c.location || '').startsWith(lot.postcode);
     if (perM2 < 15 || perM2 > 900) continue;
+    if (!sameTown && court && perM2 > court * 4) continue;
     const km = distanceKm(lot, c);
     if (km > maxKm) continue;
     offers.push({
@@ -91,24 +99,60 @@ export function plotPriceLevel(cards, lot, { maxKm = 18, exclude = [] } = {}) {
   };
 }
 
+// Lower Saxony answers with the zone's official land value at a point; other states are left to
+// the appraisal. Returns null when there is no building land there.
+export async function officialLandValue(lot, fetcher) {
+  if (lot.state !== 'ni' || lot.latitude == null) return null;
+  const d = 0.0004;
+  const { longitude: x, latitude: y } = lot;
+  const query = new URLSearchParams({
+    SERVICE: 'WMS',
+    VERSION: '1.1.1',
+    REQUEST: 'GetFeatureInfo',
+    SRS: 'EPSG:4326',
+    BBOX: [x - d, y - d, x + d, y + d].map((n) => n.toFixed(6)).join(','),
+    WIDTH: '101',
+    HEIGHT: '101',
+    X: '50',
+    Y: '50',
+    LAYERS: 'Bauland',
+    QUERY_LAYERS: 'Bauland',
+    STYLES: '',
+    FORMAT: 'image/png',
+    INFO_FORMAT: 'text/html',
+    FEATURE_COUNT: '5',
+  });
+  const { text } = await fetcher(
+    `https://opendata.lgln.niedersachsen.de/doorman/noauth/boris_wms?${query}`,
+  );
+  const plain = String(text || '')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/\s+/g, ' ');
+  const pick = (name) => new RegExp(`(?:^|\\s)${name} (\\S+)`).exec(plain)?.[1] ?? null;
+  const value = Number(pick('bodenrichtwert'));
+  return value > 0 ? { eur_m2: value, date: pick('stichtag'), use: pick('art') } : null;
+}
+
 const number = (minimum, maximum, value) => ({
   type: 'number',
   minimum,
   maximum,
   ...(value === undefined ? {} : { default: value }),
 });
+// Defaults follow a sceptical review of an earlier find: village plots sell slowly, so the plan
+// takes two and a half years and the bad case five.
 export const PLOT_MODEL_SCHEMA = {
   type: 'object',
   required: ['price_eur', 'resale_eur'],
   properties: {
     price_eur: number(1000, 500000),
     resale_eur: number(1000, 1000000),
-    state: { type: 'string', maxLength: 5 },
-    months_to_sale: number(1, 120, 15),
-    preparation_eur: number(0, 100000, 1500),
+    state: { type: 'string', enum: Object.keys(TAX) },
+    months_to_sale: number(1, 120, 30),
+    preparation_eur: number(0, 100000, 3000),
     hours: number(0, 1500, 60),
     carrying_eur_year: number(0, 20000, 200),
-    selling_cost_pct: number(0, 20, 1),
+    selling_cost_pct: number(0, 20, 3),
     hourly_rate_eur: number(0, 100, 25),
     income_tax_percent: number(0, 50, 35),
     budget_eur: number(1000, 500000, 50000),
@@ -119,8 +163,7 @@ export const PLOT_MODEL_SCHEMA = {
 const CASES = {
   base: { sale: 1, time: 1, preparation: 1 },
   stress: { sale: 0.8, time: 2, preparation: 1.5 },
-  // The plot stays on the market for five years and goes for far less than the court thought.
-  severe: { sale: 0.6, time: 4, preparation: 1.5 },
+  severe: { sale: 0.6, time: 2, preparation: 1.5 },
 };
 function run(o, name) {
   const f = CASES[name];
@@ -151,6 +194,17 @@ function run(o, name) {
     irr_after_labour_pct: irr(capital + labour),
     irr_cash_pct: irr(capital),
   };
+}
+
+// A building permit lapses after three years without a start of work (some states: four).
+export function permitNote(permit, now) {
+  if (!permit || !/bauschein|baugenehmigung|erteilt/i.test(permit)) return null;
+  const m = /(\d{2})\.(\d{2})\.(20\d{2})/.exec(permit);
+  if (!m) return null;
+  const end = Date.UTC(Number(m[3]) + 3, Number(m[2]) - 1, Number(m[1]));
+  return end < now
+    ? `Die Genehmigung vom ${m[0]} ist ohne Verlängerung voraussichtlich erloschen.`
+    : null;
 }
 
 export function evaluatePlot(input) {

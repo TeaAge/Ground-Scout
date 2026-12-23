@@ -6,7 +6,13 @@ import {
   groupAuctionGarages,
 } from '../src/auction-garages.mjs';
 import { appraisalsFor, caseKey, parseAppraisalPage } from '../src/appraisals.mjs';
-import { evaluatePlot, parsePlotLot, plotPriceLevel } from '../src/court-plots.mjs';
+import {
+  evaluatePlot,
+  officialLandValue,
+  parsePlotLot,
+  permitNote,
+  plotPriceLevel,
+} from '../src/court-plots.mjs';
 import {
   bidOutlook,
   courtFlatInput,
@@ -863,6 +869,10 @@ test('court plots: shares, missing access and unbuildable land are refused', () 
   assert.deepEqual(good.faults, []);
   assert.equal(good.earlier_bid_below_half, true);
   assert.match(bidOutlook(good, 18000).note, /unter 18500 €/);
+  assert.equal(bidOutlook(good, 12500).realistic, true);
+  const first = { valuation_eur: 90000, limits_lapsed: false };
+  assert.equal(bidOutlook(first, 40800).realistic, false);
+  assert.equal(bidOutlook(first, 40800).second_date, true);
   assert.equal(read({ objektart: '1/2 Anteil an einem unbebauten Grundstück' }).blocked, true);
   assert.ok(read({ beschreibung: 'Bauplatz im Außenbereich' }).faults.length);
   assert.ok(read({ beschreibung: 'Rohbauland ohne Erschließung' }).faults.length);
@@ -892,15 +902,16 @@ test('court plots: nearest comparables decide and the three cases get worse', ()
     latitude: lot.latitude + km / 111.2,
     longitude: lot.longitude,
   });
-  const far = [at(12, 300, '1'), at(13, 310, '1'), at(14, 320, '1')];
+  const far = [at(12, 190, '1'), at(13, 195, '1'), at(14, 200, '1')];
   const same = [at(1, 60, '67822'), at(2, 70, '67822'), at(3, 80, '67822')];
   assert.equal(plotPriceLevel([...far, ...same], lot).median, 70);
   assert.equal(plotPriceLevel(far, lot).offers, 3);
+  assert.equal(plotPriceLevel([at(5, 400, '1')], lot).offers, 0);
   // The advert for the auctioned plot itself is no evidence.
   assert.equal(plotPriceLevel([at(0, 52, '67822', 'Versteigerung Bauplatz')], lot).offers, 0);
   const m = evaluatePlot({ price_eur: 37000, resale_eur: 35150, state: 'rp' });
   assert.equal(m.verdict, 'REJECT');
-  assert.ok(m.max_purchase_price_eur > 15000 && m.max_purchase_price_eur < 24000);
+  assert.ok(m.max_purchase_price_eur > 10000 && m.max_purchase_price_eur < 20000);
   const { base, stress, severe } = m.at_max_bid;
   assert.ok(base.irr_after_labour_pct >= 9 && stress.irr_after_labour_pct >= 2);
   assert.ok(base.profit_after_tax_eur > stress.profit_after_tax_eur);
@@ -946,4 +957,22 @@ test('court plots: a run ranks lots without a legal minimum first', async () => 
   assert.equal(r.candidates[0].offer.id, 'p1');
   assert.equal(r.candidates[0].verdict, 'BID_LIMIT');
   assert.match(huntMarkdown(r), /Höchstgebot/);
+});
+
+test('court plots: official land value, lapsed permits and foreign markets', async () => {
+  const lot = parsePlotLot(parseCourtLot(plotItem({ bundesland: 'niedersachsen' })));
+  const html =
+    '<table><tr><td>bodenrichtwertNummer</td><td>00400310</td></tr><tr><td>bodenrichtwert</td><td>110.0</td></tr><tr><td>stichtag</td><td>2026-01-01</td></tr><tr><td>art</td><td>W</td></tr></table>';
+  assert.deepEqual(await officialLandValue(lot, async () => ({ text: html })), {
+    eur_m2: 110,
+    date: '2026-01-01',
+    use: 'W',
+  });
+  assert.equal(await officialLandValue(lot, async () => ({ text: '<p>leer</p>' })), null);
+  const elsewhere = parsePlotLot(parseCourtLot(plotItem()));
+  assert.equal(await officialLandValue(elsewhere, assert.fail), null);
+
+  const now = Date.parse('2027-01-02');
+  assert.match(permitNote('Bauschein 146/22 vom 14.06.2023', now), /erloschen/);
+  assert.equal(permitNote('Bauschein vom 14.06.2025', now), null);
 });

@@ -9,7 +9,13 @@ import {
   townTerm,
 } from './court-flats.mjs';
 import { appraisalsFor, caseKey } from './appraisals.mjs';
-import { evaluatePlot, parsePlotLot, plotPriceLevel } from './court-plots.mjs';
+import {
+  evaluatePlot,
+  officialLandValue,
+  parsePlotLot,
+  permitNote,
+  plotPriceLevel,
+} from './court-plots.mjs';
 import { evaluateAuctionGarage, garageRentLevel, groupAuctionGarages } from './auction-garages.mjs';
 import { validate } from './finance.mjs';
 import {
@@ -344,7 +350,7 @@ async function huntCourtPlots(p, ctx) {
     (x) =>
       p.states.includes(x.state) &&
       x.valuation_eur >= 12000 &&
-      x.valuation_eur <= p.budget_eur * 1.8 &&
+      x.valuation_eur <= p.budget_eur * (x.limits_lapsed ? 3 : 1.8) &&
       x.auction_date >= soon,
   );
   const expert = await appraisalsFor(early, ctx.read);
@@ -355,6 +361,15 @@ async function huntCourtPlots(p, ctx) {
     })
     .filter((x) => x.land_m2 >= 250 && x.land_m2 <= 2500 && !x.appraisal?.cancelled);
   const open = lots.filter((x) => !x.faults.length);
+  const officialErrors = [];
+  for (const x of open) {
+    try {
+      x.official = await officialLandValue(x, ctx.read.fetcher);
+      x.land_value_eur_m2 ??= x.official?.eur_m2 ?? null;
+    } catch (e) {
+      officialErrors.push({ url: x.url, error: `Bodenrichtwert: ${String(e.message || e)}` });
+    }
+  }
   const states = [...new Set(open.flatMap((x) => [x.state, ...(NEIGHBOURS[x.state] || [])]))];
   const urls = states
     .filter((s) => STATE_PAGES[s])
@@ -391,8 +406,9 @@ async function huntCourtPlots(p, ctx) {
     if (x.faults.length) return { ...common, verdict: 'REJECT', reasons: x.faults };
     // Never plan with more than the court value, and with less when the neighbourhood asks less.
     const resale = Math.min(
-      x.valuation_eur * 0.95,
+      x.valuation_eur * 0.85,
       level.reliable ? level.q25 * 0.9 * x.land_m2 - deducted : Infinity,
+      x.land_value_eur_m2 ? x.land_value_eur_m2 * x.land_m2 : Infinity,
     );
     if (resale < 5000)
       return { ...common, verdict: 'REJECT', reasons: ['Angebote am Ort tragen den Wert nicht.'] };
@@ -406,7 +422,8 @@ async function huntCourtPlots(p, ctx) {
     const max = model.max_purchase_price_eur;
     const outlook = bidOutlook(x, max);
     // Without neighbours to compare, the court value stands alone: never better than "knapp".
-    const backed = level.reliable && level.q25 >= perM2;
+    const backed =
+      level.reliable && level.q25 >= perM2 && (x.land_value_eur_m2 ?? perM2) >= perM2 * 0.9;
     const verdict =
       model.verdict === 'PASS' && backed
         ? 'PASS'
@@ -414,7 +431,9 @@ async function huntCourtPlots(p, ctx) {
           ? backed
             ? 'BID_LIMIT'
             : 'MARGINAL'
-          : 'REJECT';
+          : outlook.second_date && backed
+            ? 'MARGINAL'
+            : 'REJECT';
     return {
       ...common,
       verdict,
@@ -424,7 +443,7 @@ async function huntCourtPlots(p, ctx) {
         max
           ? `Höchstgebot ${max} € = ${outlook.pct} % des Verkehrswerts, ${Math.round(max / x.land_m2)} €/m². ${outlook.note}`
           : outlook.note,
-        `Verkehrswert ${Math.round(perM2)} €/m²; amtlicher Bodenrichtwert laut Gutachten ${x.land_value_eur_m2 ?? 'nicht genannt'} €/m²; Bauplätze ${level.scope}: unteres Viertel ${level.q25 ?? '–'} €/m², Mitte ${level.median ?? '–'} €/m² (${level.offers} Angebote).`,
+        `Verkehrswert ${Math.round(perM2)} €/m²; amtlicher Bodenrichtwert ${x.land_value_eur_m2 ? `${x.land_value_eur_m2} €/m²${x.official ? ` (Stand ${x.official.date})` : ' laut Gutachten'}` : 'nicht gefunden'}; Bauplätze ${level.scope}: unteres Viertel ${level.q25 ?? '–'} €/m², Mitte ${level.median ?? '–'} €/m² (${level.offers} Angebote).`,
         ...level.comparables
           .slice(0, 4)
           .map(
@@ -434,12 +453,13 @@ async function huntCourtPlots(p, ctx) {
         `Geplanter Verkauf für ${Math.round(resale)} € nach ${model.base.months} Monaten, schlechter Fall 20 % weniger nach ${model.stress.months} Monaten.`,
         ...(model.at_max_bid
           ? [
-              `Zum Höchstgebot bleiben nach Steuern ${model.at_max_bid.base.profit_after_tax_eur} € (schlechter Fall ${model.at_max_bid.stress.profit_after_tax_eur} €). Harter Fall, fünf Jahre bis zum Verkauf und 40 % weniger Erlös: ${model.at_max_bid.severe.profit_after_tax_eur} €.`,
+              `Zum Höchstgebot bleiben nach Steuern ${model.at_max_bid.base.profit_after_tax_eur} € (schlechter Fall ${model.at_max_bid.stress.profit_after_tax_eur} €). Harter Fall mit 40 % weniger Erlös: ${model.at_max_bid.severe.profit_after_tax_eur} €.`,
             ]
           : []),
         ...(x.appraisal?.deductions || []).map((d) => `Abzug im Gutachten: ${d.eur} € – ${d.note}`),
         ...(x.appraisal?.defects || []).map((d) => d.note),
         ...(x.appraisal?.permit ? [`Baurecht: ${x.appraisal.permit}`] : []),
+        ...[permitNote(x.appraisal?.permit, ctx.now)].filter(Boolean),
         ...(x.appraisal?.encumbrances || []).map((d) => `Grundbuch: ${d}`),
         ...(x.partition_sale
           ? [
@@ -453,7 +473,8 @@ async function huntCourtPlots(p, ctx) {
         `Gutachten zu ${x.case_number} (${x.court}) auf der Objektseite im Browser lesen: Lageplan, Baurecht, Abteilung II, bestehen bleibende Rechte.`,
         'Beim Bauamt schriftlich fragen: bebaubar nach § 30 oder § 34 BauGB, Baulasten, offene Erschließungs- und Anschlussbeiträge.',
         'Grundstück ansehen: Gefälle, Zufahrt, Zuschnitt, Bewuchs; Kosten für Erdarbeiten von einem Tiefbauer schätzen lassen.',
-        'Zwei örtliche Makler nach erzielten Preisen fragen; Kaufpreissammlung beim Gutachterausschuss anfragen.',
+        `Zwei örtliche Makler und den Gutachterausschuss nach erzielten Preisen fragen: unter ${Math.round((resale / x.land_m2) * 0.95)} €/m² nicht bieten.`,
+        'Freie Plätze in Neubaugebieten der Gemeinde zählen und fragen, wie lange sie schon angeboten werden.',
         'Sicherheitsleistung (10 % des Verkehrswerts) rechtzeitig überweisen und das Höchstgebot nie überschreiten.',
         'Nach dem Zuschlag: freischneiden, Bauvoranfrage stellen, mit positivem Bescheid verkaufen.',
       ],
@@ -462,7 +483,7 @@ async function huntCourtPlots(p, ctx) {
   return {
     candidates,
     found: plots.length,
-    errors: [...feed.errors, ...expert.errors, ...local.errors],
+    errors: [...feed.errors, ...expert.errors, ...officialErrors, ...local.errors],
   };
 }
 
@@ -1206,7 +1227,9 @@ export function huntMarkdown(r) {
   ];
   for (const c of r.candidates) {
     // A limited bid is shown at that bid; the figures at the valuation would mislead.
-    const limited = c.verdict === 'BID_LIMIT' && c.model.at_max_bid;
+    const limited =
+      (c.verdict === 'BID_LIMIT' || (c.verdict === 'MARGINAL' && c.strategy === 'court_plots')) &&
+      c.model.at_max_bid;
     const m = limited || c.model;
     lines.push(
       `| ${labelOf(c)} | [${cell(c.title).replace(/[[\]]/g, '').slice(0, 75)}](${c.url}) | ${cell(c.location)} | ${eur(c.price_eur)} | ${c.model?.required_price_ct ? `ab ${c.model.required_price_ct.toLocaleString('de-DE')} ct` : eur(c.max_price_eur)} | ${pct(m?.base.irr_after_labour_pct)} | ${m ? loss(m.stress.irr_after_labour_pct) : '–'} | ${eur(m?.base.capital_eur)} | ${limited ? 'Höchstpreis' : c.price_kind.split(' ')[0]} |`,

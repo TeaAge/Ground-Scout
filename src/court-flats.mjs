@@ -191,7 +191,8 @@ export function bidOutlook(lot, maxBid) {
   if (lot.limits_lapsed)
     return {
       pct,
-      realistic: pct >= 40,
+      // Any bid may win here, so a low limit costs only the trip; far below that nobody sells.
+      realistic: pct >= 30,
       note: `Die Wertgrenzen sind weggefallen; auch ein niedriges Gebot kann den Zuschlag bekommen.${
         lot.earlier_bid_below_half
           ? ` Beim früheren Termin lag das höchste Gebot unter ${Math.round(lot.valuation_eur / 2)} €.`
@@ -204,7 +205,13 @@ export function bidOutlook(lot, maxBid) {
         realistic: true,
         note: 'Unter 70 % kann ein Gläubiger beim ersten Termin die Versagung beantragen (§ 74a ZVG).',
       }
-    : { pct, realistic: false, note: 'Unter 50 % versagt das Gericht den Zuschlag (§ 85a ZVG).' };
+    : {
+        pct,
+        realistic: false,
+        // A refused first date lifts the limits for the next one.
+        second_date: pct >= 40,
+        note: `Unter 50 % versagt das Gericht den Zuschlag (§ 85a ZVG).${pct >= 40 ? ' Erreichbar erst bei einem Wiederholungstermin ohne Untergrenze.' : ''}`,
+      };
 }
 
 // Everything the expert did not see inside is planned as a middling renovation.
