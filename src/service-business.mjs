@@ -111,6 +111,35 @@ export const SERVICES = {
       'https://www.bussgeldkatalog.org/halteverbotszone/',
     ],
   },
+  smoke_alarms: {
+    title: 'Rauchwarnmelder in kleinen Mehrfamilienhäusern erneuern',
+    season: 'ganzjährig; Beschlüsse der Gemeinschaften vor allem im ersten Halbjahr',
+    // One job is a house of 8 flats with 32 alarms. Without VAT (small business), so the alarm
+    // counts at its gross price; 25,000 EUR turnover a year is the ceiling of that rule.
+    // around_h holds travel, second visits, paperwork and the offers that were lost.
+    base: { price: 1600, site_h: 6, around_h: 8, cost: 890, jobs: [8, 14, 15] },
+    stress: { price: 1344, site_h: 8, around_h: 12, cost: 930, jobs: [3, 6, 8] },
+    equipment_eur: 1000,
+    resale_eur: 200,
+    added_fixed_eur: 400,
+    test: 'Vor Lehrgang und Anmeldung zehn Verwaltungen und Beiräte fragen, welches Datum auf den Meldern steht, ob gemietet wird und was das letzte Angebot gekostet hat.',
+    basis:
+      '50 € je Melder im Plan, 42 € im schlechten Fall, mit Gerät, Montage und Protokoll. Veröffentlichte Festpreise liegen bei 53,55 bis 65,45 € brutto (München) und ab rund 48 € brutto (Kauf über zehn Jahre verteilt). Das Gerät kostet 24 € brutto.',
+    assumed: ['Zahl der gewonnenen Häuser', 'Stunden je Haus', 'Stunden je gewonnenem Auftrag'],
+    rules: [
+      'Nur batteriebetriebene Melder ohne Anschluss an Stromnetz oder Zentrale. Nach Merkblättern der Kammern kein zulassungspflichtiges Handwerk; vorher bei der eigenen Kammer bestätigen lassen.',
+      'Unabhängige Prüfung: mit Steinreinigung zusammen ein schlechtes Investment, allein nicht schlecht, aber nur mit höchstens 1.000 € Einsatz, rund 600 € Fixkosten im Jahr und erst nach schriftlichen Zusagen für drei Häuser.',
+      'Kompetenznachweis nach DIN 14676 (Tageslehrgang) und Betriebshaftpflicht, die diese Tätigkeit nennt.',
+      'Einbau ist Sache des Eigentümers, Austausch nach rund zehn Jahren nach Datum auf dem Gerät.',
+    ],
+    sources: [
+      'https://kurzundklein.gmbh/rauchwarnmelder/',
+      'https://www.enschotec.de/rauchmelder/',
+      'https://www.elektromax24.de/ei-electronics-rauchwarnmelder-ei650i-0l177-bulk-10er-pack',
+      'https://rundum-rauchmelder.de/preise/',
+      'https://www.hwk-flensburg.de/_Resources/Persistent/c/7/6/6/c76630fccfb5419a3908208ad79db2c8127b332b/202510_Sicherheitstechnik.pdf',
+    ],
+  },
   small_communities: {
     title: 'Hausverwaltung für kleine Eigentümergemeinschaften, nebenbei gestartet',
     season: 'ganzjährig; Abrechnungen und Versammlungen vor allem im ersten Halbjahr',
@@ -120,6 +149,7 @@ export const SERVICES = {
     // software grows with each house, and eight houses are the most that fit beside a job.
     base: { price: 3170, site_h: 80, around_h: 0, cost: 340, jobs: [0, 2, 4, 6, 8] },
     stress: { price: 2495, site_h: 100, around_h: 0, cost: 340, jobs: [0, 1, 2, 4, 5] },
+    net_prices: true,
     onboarding_h: 40,
     start_eur: 2650,
     fixed_eur: 3200,
@@ -155,6 +185,9 @@ export const SERVICES = {
 // bookkeeping and repairs every year.
 export const START_EUR = 1500;
 export const FIXED_EUR = 1900;
+// Section 19 UStG: VAT is due once the year before brought more than this. Private customers pay the
+// same price, so it comes out of the margin; the tax in purchases is refunded.
+export const VAT_FREE_TURNOVER_EUR = 25000;
 // Lost quotes, adverts, bookkeeping and care of the gear. An independent review found these hours
 // missing; they are an estimate.
 export const OFFICE_HOURS = 125;
@@ -169,8 +202,10 @@ export function businessCase(parts, scene, rule = BUSINESS_RULE) {
   let hours = 0;
   let revenue = 0;
   let depreciation = 0;
+  let last_income = 0;
   const rows = [];
   for (let y = 0; y < years; y++) {
+    const vat = last_income > VAT_FREE_TURNOVER_EUR ? 1.19 : 1;
     let cash = -fixedCost(parts);
     let h = OFFICE_HOURS;
     let income = 0;
@@ -180,7 +215,9 @@ export function businessCase(parts, scene, rule = BUSINESS_RULE) {
       if (y < from) continue;
       const jobs = Math.round(s.jobs[y - from] * share);
       if (y === from) bought += SERVICES[service].equipment_eur;
-      cash += jobs * (s.price - s.cost);
+      cash += (jobs * (s.price - s.cost)) / (SERVICES[service].net_prices ? 1 : vat);
+      // Insurance and adverts for a service that is added to another one.
+      if (service !== parts[0].service) cash -= SERVICES[service].added_fixed_eur ?? 0;
       income += jobs * s.price;
       h += jobs * (s.site_h + s.around_h);
       const before = y > from ? Math.round(s.jobs[y - from - 1] * share) : 0;
@@ -191,6 +228,7 @@ export function businessCase(parts, scene, rule = BUSINESS_RULE) {
     const resale =
       y === years - 1 ? parts.reduce((sum, p) => sum + SERVICES[p.service].resale_eur, 0) : 0;
     depreciation += bought - resale;
+    last_income = income;
     const labour = h * rule.hourly_rate_eur;
     rows.push({
       year: y + 1,
@@ -270,6 +308,8 @@ export const COMBINATIONS = [
   ...Object.keys(SERVICES).map((service) => [{ service }]),
   // The second service is offered to the first customers, so gear is bought a year later.
   [{ service: 'stone' }, { service: 'gutter', from: 1, share: 0.5 }],
+  // Same customers (owners and managers of small houses), but work for the winter.
+  [{ service: 'stone' }, { service: 'smoke_alarms', from: 1, share: 0.5 }],
 ];
 
 export function rankBusinesses(options) {

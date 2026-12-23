@@ -47,3 +47,21 @@ test('the report names assumptions, sources and the test before buying', () => {
   assert.match(report, /https:\/\//);
   assert.match(report, /nicht kaufen/);
 });
+
+test('VAT comes out of the margin in the year after the small business limit is passed', () => {
+  const [, second, third] = businessCase(
+    [{ service: 'stone' }, { service: 'smoke_alarms' }],
+    'base',
+  ).years;
+  const { stone, smoke_alarms: alarms } = SERVICES;
+  const cash = (y, vat) =>
+    [stone, alarms].reduce(
+      (sum, s) => sum + (s.base.jobs[y] * (s.base.price - s.base.cost)) / vat,
+      0,
+    ) -
+    FIXED_EUR -
+    alarms.added_fixed_eur;
+  // The first year stays below 25,000 EUR, the second does not.
+  assert.equal(second.cash_eur, Math.round(cash(1, 1)));
+  assert.equal(third.cash_eur, Math.round(cash(2, 1.19)));
+});
