@@ -19,11 +19,12 @@ import {
   readPages,
 } from './live-offers.mjs';
 import { fetchPublic } from './network.mjs';
+import { evaluateOwnSolar, searchParts } from './own-solar.mjs';
 import { evaluateRooftopSupply } from './rooftop-supply.mjs';
 import { auctions } from './sources.mjs';
 
 const STATE_CODES = Object.keys(STATES).filter((s) => s !== 'all');
-export const HUNT_STRATEGIES = ['auction_garages', 'flats', 'rooftop_supply'];
+export const HUNT_STRATEGIES = ['own_solar', 'auction_garages', 'flats', 'rooftop_supply'];
 export const HUNT_SCHEMA = {
   type: 'object',
   additionalProperties: false,
@@ -40,6 +41,22 @@ export const HUNT_SCHEMA = {
       items: { type: 'string', enum: STATE_CODES },
       default: STATE_CODES,
       description: 'Bundesländer für Versteigerungen.',
+    },
+    own_consumption_kwh: {
+      type: 'number',
+      minimum: 0,
+      maximum: 60000,
+      default: 0,
+      description: 'Haushaltsstrom ohne Wärmepumpe und E-Auto; 0 = vier typische Haushalte zeigen.',
+    },
+    heat_pump_kwh: { type: 'number', minimum: 0, maximum: 30000, default: 0 },
+    car_kwh: { type: 'number', minimum: 0, maximum: 30000, default: 0 },
+    power_price_ct: {
+      type: 'number',
+      minimum: 5,
+      maximum: 60,
+      default: 30,
+      description: 'Arbeitspreis des eigenen Stromtarifs ohne Grundpreis.',
     },
     flat_terms: {
       type: 'array',
@@ -186,6 +203,12 @@ async function huntGarages(p, ctx) {
       reasons.push(
         `Nur bis ${model.max_bid_eur} € je Einheit bieten (${ratio} % des Verkehrswerts).`,
       );
+    if (verdict === 'BID_LIMIT' && model.assumptions.units > 1)
+      reasons.push(
+        `Höchstgebot nach Zahl der Zuschläge: ${Object.entries(model.max_bid_by_units_eur)
+          .map(([units, bid]) => `${units} → ${bid ? `${bid} €` : 'keines'}`)
+          .join(', ')}.`,
+      );
     if (verdict === 'BID_LIMIT' && ratio < 70)
       reasons.push(
         'Unter 70 % kann ein Gläubiger beim ersten Termin die Versagung beantragen (§ 74a ZVG).',
@@ -210,6 +233,7 @@ async function huntGarages(p, ctx) {
       units_in_budget: affordable,
       model,
       checks: [
+        'Verfahrensart klären: Bei einer Teilungsversteigerung können Rechte bestehen bleiben (§ 182 ZVG) und das Sonderkündigungsrecht entfällt (§ 183 ZVG).',
         'Gutachten und Teilungserklärung im Browser oder beim Gericht einsehen (robots.txt sperrt den automatischen Abruf).',
         'Zustand, Nutzung und Mietverträge; Hausgeld, Rücklage und beschlossene Sonderumlagen bei der Verwaltung erfragen.',
         'Testanzeige für die Garage schalten oder drei Vermieter am Ort anrufen: Die Miete entscheidet.',
@@ -310,6 +334,61 @@ async function huntFlats(p, ctx) {
   };
 }
 
+async function huntOwnSolar(p, ctx) {
+  const { parts, errors } = await searchParts(ctx.read);
+  const prices = {
+    ...(parts.module.reliable ? { module_eur_kwp: parts.module.median_eur } : {}),
+    ...(parts.inverter.reliable ? { inverter_eur_kw: parts.inverter.median_eur } : {}),
+    ...(parts.battery.reliable ? { battery_eur_kwh: parts.battery.median_eur } : {}),
+  };
+  const own = p.own_consumption_kwh;
+  const homes = own
+    ? [['eigener Verbrauch', own + p.heat_pump_kwh + p.car_kwh, p.heat_pump_kwh, p.car_kwh]]
+    : [
+        ['Haushalt', 4500, 0, 0],
+        ['Haushalt mit E-Auto', 7000, 0, 2500],
+        ['Haushalt mit Wärmepumpe', 9500, 5000, 0],
+        ['Haushalt mit Wärmepumpe und E-Auto', 12000, 5000, 2500],
+      ];
+  const candidates = homes.map(([label, consumption, heatPump, car]) => {
+    const model = evaluateOwnSolar({
+      consumption_kwh: consumption,
+      heat_pump_kwh: heatPump,
+      car_kwh: car,
+      price_ct: p.power_price_ct,
+      budget_eur: p.budget_eur,
+      ...prices,
+    });
+    return {
+      strategy: 'own_solar',
+      title: `Solaranlage in Eigenleistung: ${label}, ${consumption} kWh`,
+      location: 'eigenes Dach',
+      url: parts.module.examples[0]?.url ?? 'https://www.kleinanzeigen.de/s-solarmodule/k0',
+      price_eur: model.base.capital_eur,
+      price_kind: 'Gesamtkosten in Eigenleistung',
+      verdict: model.verdict,
+      reasons: [
+        ...model.reasons,
+        `Beste Größe: ${model.kwp} kWp mit ${model.battery_kwh} kWh Speicher, ${p.power_price_ct} ct Arbeitspreis.`,
+        `Ohne jede Einspeisevergütung: ${model.without_feed_in.profit_eur} € Ergebnis über 20 Jahre.`,
+      ],
+      model,
+      evidence: { parts },
+      checks: [
+        'Stromrechnung: Jahresverbrauch und Arbeitspreis eintragen (--consumption, --heat-pump, --car, --price).',
+        'Vor dem Teilekauf: Elektrofachbetrieb finden, der eine selbst montierte Anlage anschließt und anmeldet; Zählerschrank prüfen lassen.',
+        'EU-Genehmigung des EEG 2027 abwarten; vorher ist die Vergütung nicht gesichert.',
+        'Dach: Tragfähigkeit, Alter der Eindeckung, kein Asbest, Verschattung; Zusage des Netzbetreibers.',
+      ],
+    };
+  });
+  return {
+    candidates,
+    found: parts.module.offers + parts.inverter.offers + parts.battery.offers,
+    errors,
+  };
+}
+
 // No advert states the occupier's consumption, so this strategy yields a threshold, not an offer.
 function rooftopThresholds(p) {
   return [20000, 30000, 45000, 60000].flatMap((consumption) =>
@@ -340,7 +419,7 @@ export async function huntInvestments(
 ) {
   const p = validate(HUNT_SCHEMA, input);
   const ctx = { auctions: auctionSearch, read: { fetcher, workers, pauseMs } };
-  const jobs = { auction_garages: huntGarages, flats: huntFlats };
+  const jobs = { own_solar: huntOwnSolar, auction_garages: huntGarages, flats: huntFlats };
   const names = Object.keys(jobs).filter((s) => p.strategies.includes(s));
   const results = await Promise.all(names.map((s) => jobs[s](p, ctx)));
   const candidates = results
@@ -412,7 +491,7 @@ export function huntMarkdown(r) {
     const limited = c.verdict === 'BID_LIMIT' && c.model.at_max_bid;
     const m = limited || c.model;
     lines.push(
-      `| ${LABEL[c.verdict]} | [${cell(c.title).replace(/[[\]]/g, '').slice(0, 60)}](${c.url}) | ${cell(c.location)} | ${eur(c.price_eur)} | ${eur(c.max_price_eur)} | ${pct(m?.base.irr_after_labour_pct)} | ${m ? loss(m.stress.irr_after_labour_pct) : '–'} | ${eur(m?.base.capital_eur)} | ${limited ? 'Höchstpreis' : c.price_kind.split(' ')[0]} |`,
+      `| ${LABEL[c.verdict]} | [${cell(c.title).replace(/[[\]]/g, '').slice(0, 75)}](${c.url}) | ${cell(c.location)} | ${eur(c.price_eur)} | ${eur(c.max_price_eur)} | ${pct(m?.base.irr_after_labour_pct)} | ${m ? loss(m.stress.irr_after_labour_pct) : '–'} | ${eur(m?.base.capital_eur)} | ${limited ? 'Höchstpreis' : c.price_kind.split(' ')[0]} |`,
     );
   }
   const best = r.candidates.filter((c) => RANK[c.verdict] <= 1);
@@ -425,6 +504,11 @@ export function huntMarkdown(r) {
       lines.push(
         `- Planmiete ${eur(c.evidence.rent.planning_rent_eur)} im Monat aus ${c.evidence.rent.offers} Angeboten: ${c.evidence.rent.comparables.map((x) => `${eur(x.rent_eur)} (${cell(x.location)}${x.km ? `, rund ${Math.round(x.km)} km` : ', gleiche Postleitzahl'})`).join('; ')}`,
       );
+    if (c.evidence.parts)
+      for (const [name, part] of Object.entries(c.evidence.parts))
+        lines.push(
+          `- ${{ module: 'Module', inverter: 'Hybridwechselrichter', battery: 'Speicher' }[name]}: Median ${eur(part.median_eur)} je ${{ module: 'kWp', inverter: 'kW', battery: 'kWh' }[name]} aus ${part.offers} Angeboten, z. B. ${part.examples.map((x) => `[${cell(x.title).replace(/[[\]]/g, '').slice(0, 45)}](${x.url}) ${eur(x.price_eur)}`).join('; ')}`,
+        );
     if (c.evidence.adverts?.length)
       lines.push(`- Anzeigen zum Objekt: ${c.evidence.adverts.join(' , ')}`);
     if (c.units)

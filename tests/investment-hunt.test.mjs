@@ -13,7 +13,7 @@ import {
   saleLevel,
 } from '../src/flat-deals.mjs';
 import { huntInvestments, huntMarkdown } from '../src/investment-hunt.mjs';
-import { DECISION_RULE, presentValue } from '../src/investment-models.mjs';
+import { DECISION_RULE, calculateIRR, presentValue } from '../src/investment-models.mjs';
 import {
   classifiedCards,
   classifiedOffer,
@@ -22,6 +22,7 @@ import {
   quantile,
   readPages,
 } from '../src/live-offers.mjs';
+import { evaluateOwnSolar, partPrices } from '../src/own-solar.mjs';
 import { evaluateRooftopSupply, simulateRooftop } from '../src/rooftop-supply.mjs';
 
 const card = ({ id, title, price, place, placeId = 1, area = '', category = 197 }) =>
@@ -135,7 +136,13 @@ test('garage rents: only comparable offers count and thin evidence is cut deeper
 });
 
 test('auction garage model: the maximum bid and the required rent sit exactly on the rule', () => {
-  const input = { valuation_eur: 4500, units: 6, state: 'he', rent_eur_month: 75 };
+  const input = {
+    valuation_eur: 4500,
+    units: 6,
+    state: 'he',
+    rent_eur_month: 75,
+    owner_cost_eur_month: 8,
+  };
   const m = evaluateAuctionGarage(input);
   assert.equal(m.verdict, 'MARGINAL');
   assert.ok(m.max_bid_eur > 3000 && m.max_bid_eur < 4500);
@@ -150,6 +157,11 @@ test('auction garage model: the maximum bid and the required rent sit exactly on
   assert.ok(m.stress.irr_after_labour_pct < m.base.irr_after_labour_pct);
   // Hand check: 6 × (4,500 × 1.06 + 160) purchase plus 6 × 150 preparation.
   assert.equal(m.base.capital_eur, 30480);
+  const { 1: one, 3: three, 6: six } = m.max_bid_by_units_eur;
+  assert.ok(one < three && three < six);
+  assert.ok(
+    (evaluateAuctionGarage({ ...input, vat_on_rent: true }).max_bid_eur ?? 0) < m.max_bid_eur,
+  );
 });
 
 test('no transfer tax up to 2,500 € per unit and the budget is binding', () => {
@@ -256,6 +268,83 @@ test('rooftop supply plans without a feed-in tariff and direct use stays plausib
   assert.ok(m.base.irr_after_labour_pct > (less.base.irr_after_labour_pct ?? -99));
 });
 
+test('internal rate of return survives late costs and small losses', () => {
+  const flows = (last) => [
+    { t: 0, amount: -1000 },
+    ...Array.from({ length: 19 }, (_, i) => ({ t: i + 1, amount: 100 })),
+    { t: 20, amount: last },
+  ];
+  assert.ok(calculateIRR(flows(-300)) > 5);
+  assert.ok(calculateIRR(flows(-950 + 1000)) > 0);
+  // Late costs can leave no rate at all; an ordinary loss still has a negative one.
+  assert.equal(calculateIRR(flows(-1100)), null);
+  assert.ok(
+    calculateIRR([
+      { t: 0, amount: -1000 },
+      { t: 5, amount: 800 },
+    ]) < 0,
+  );
+  assert.equal(
+    calculateIRR([
+      { t: 0, amount: -100 },
+      { t: 1, amount: 110 },
+    ]),
+    10,
+  );
+  assert.equal(
+    calculateIRR([
+      { t: 0, amount: -100 },
+      { t: 1, amount: 100 },
+    ]),
+    0,
+  );
+  assert.equal(calculateIRR([{ t: 0, amount: -100 }]), null);
+});
+
+test('own solar: parts need plausible unit prices and more consumption pays more', () => {
+  const c = (id, title, price_eur) => ({
+    id,
+    title,
+    text: title,
+    price_eur,
+    url: `https://x/${id}`,
+  });
+  const modules = partPrices(
+    [
+      c(1, 'Solarmodul 450W neu', 60),
+      c(2, 'Solarmodul 450W Set', 60),
+      c(3, 'Solarmodul 450W', 5900),
+      c(4, 'Suche Solarmodul 450W', 50),
+    ],
+    'module',
+  );
+  assert.equal(modules.offers, 1);
+  assert.equal(modules.median_eur, 133.3);
+  assert.equal(partPrices([c(1, 'Deye Hybrid Wechselrichter 12 kW', 1300)], 'inverter').offers, 1);
+  assert.equal(partPrices([c(1, 'LiFePO4 Speicher 16,1 kWh', 1949)], 'battery').median_eur, 121.1);
+  const low = evaluateOwnSolar({ consumption_kwh: 4000 });
+  const high = evaluateOwnSolar({ consumption_kwh: 14000 });
+  assert.ok(high.base.irr_after_labour_pct > low.base.irr_after_labour_pct);
+  assert.ok(high.kwp < 20);
+  assert.ok(high.without_feed_in.profit_eur < high.base.profit_eur);
+  assert.throws(() => evaluateOwnSolar({ consumption_kwh: 9000, max_kwp: 25 }));
+});
+
+test('winter load from a heat pump uses less solar power than a car charged at midday', () => {
+  const run = (extra) =>
+    simulateRooftop({
+      kwp: 10,
+      yield_kwh_kwp: 950,
+      consumption_kwh: 9000,
+      battery_kwh: 10,
+      ...extra,
+    });
+  const used = (r) => 10 * 950 - r.fed_in_kwh - (r.lost_kwh ?? r.curtailed_kwh ?? 0);
+  assert.ok(used(run({ heat_pump_kwh: 5000 })) < used(run({})));
+  assert.equal(run({ consumption_kwh: 0, heat_pump_kwh: 5000 }).sold_to_occupier_kwh, 0);
+  assert.ok(used(run({ car_kwh: 5000 })) > used(run({ heat_pump_kwh: 5000 })));
+});
+
 test('present value discounts at the benchmark', () => {
   assert.equal(
     presentValue(
@@ -300,7 +389,7 @@ test('hunt: ranks an affordable package first and never calls an offer ready', a
     if (state === 'ni') throw new Error('Portal nicht erreichbar');
     return {
       items: [
-        auction(107),
+        ...[101, 102, 103, 104, 105, 106].map((id) => auction(id, { valuation_eur: 3000 })),
         auction(108, { valuation_eur: 30000, location: 'Weg 1, 63579 Freigericht' }),
       ],
     };

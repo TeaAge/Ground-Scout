@@ -7,6 +7,8 @@ Neueste Änderungen zuerst. Ältere Prüfberichte liegen in [docs/archiv](docs/a
 - Neuer Suchlauf `scripts/find-investments.mjs` und MCP-Aktion `investment_hunt`: suchen, bewerten, in eine Rangfolge bringen. Ausgabe als Markdown oder JSON.
 - Garagen und Stellplätze aus Zwangsversteigerungen mit Mietvergleich im Umkreis von 15 km, Höchstgebot und nötiger Mindestmiete (`src/auction-garages.mjs`).
 - Wohnungen mit Miet- und Kaufvergleich am Ort, Renovierungsstufe und Höchstpreis (`src/flat-deals.mjs`).
+- Solaranlage in Eigenleistung für das eigene Haus mit Teilepreisen aus aktuellen Anzeigen, Wärmepumpen- und E-Auto-Last (`src/own-solar.mjs`).
+- `calculateIRR` fand bei späten Kosten (Rückbau, Ersatzgeräte) trotz Gewinn keine Rendite; behoben.
 - Dachanlage mit Stromverkauf an den Gebäudenutzer, standardmäßig ohne EEG-Vergütung gerechnet (`src/rooftop-supply.mjs`).
 - Einheitliche Regel `DECISION_RULE`: mindestens 9 % Basis-IRR nach Steuern und bezahlter Eigenarbeit, mindestens 2 % im Stressfall, Kapital im Budget.
 - Geprüft und verworfen: Containerhof, Lagerhof, versetzte Altanlagen, Gerätevermietung, vermietete Wohnungen zum Angebotspreis.

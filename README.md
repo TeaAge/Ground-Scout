@@ -1,6 +1,5 @@
 # GrundScout
 
-
 Privates Recherchewerkzeug für deutschlandweite Grundstücksangebote. **Markdown ist die Standardausgabe für LLMs und Downloads.** Bauland-Hinweise und mögliche Solarflächen bleiben getrennt; 20.000 € sind Gesamtbudget. Preise, Flurstücke, Baurecht und Rentabilität bleiben prüfbedürftig.
 
 ## Investitionssuche
@@ -9,7 +8,7 @@ Privates Recherchewerkzeug für deutschlandweite Grundstücksangebote. **Markdow
 node scripts/find-investments.mjs --budget 50000 --only auction_garages --states he,nw --out ergebnis.md
 ```
 
-Der Lauf sucht konkrete Angebote, vergleicht sie mit Mieten und Preisen am Ort und nennt je Angebot ein Urteil und einen Höchstpreis. Strategien: `auction_garages`, `flats`, `rooftop_supply`. Hinter einem Proxy `NODE_USE_ENV_PROXY=1` setzen. Ein Lauf über alle Bundesländer dauert ein bis zwei Minuten.
+Der Lauf sucht konkrete Angebote, vergleicht sie mit Mieten und Preisen am Ort und nennt je Angebot ein Urteil und einen Höchstpreis. Strategien: `own_solar`, `auction_garages`, `flats`, `rooftop_supply`. Für das eigene Haus: `--only own_solar --consumption 4500 --heat-pump 5000 --car 2500 --price 30`. Hinter einem Proxy `NODE_USE_ENV_PROXY=1` setzen. Ein Lauf über alle Bundesländer dauert ein bis zwei Minuten.
 
 - `besteht`: erfüllt die Regel zum genannten Preis.
 - `nur bis Höchstgebot`: lohnt nur, wenn der Zuschlag darunter liegt.
@@ -31,14 +30,14 @@ Der lokale Server bindet nur an die Loopback-Adresse und benutzt eine feste Entw
 
 ## Architektur und Änderungen
 
-| Aufgabe | Ausgangspunkt |
-| --- | --- |
-| HTTP, MCP und Aktionen | `src/worker.mjs`, `src/tools.mjs`, `src/scout.mjs` |
-| Warteschlange und Abrufe | `src/search-jobs/` (Fassade `src/search-jobs.mjs`), `src/crawler.mjs`, `src/network.mjs`, `src/source-health.mjs` |
-| Angebotsdaten und Preisauswertung | `src/adapters.mjs`, `src/portal-adapters.mjs`, `src/prices.mjs`, `src/offer-policy.mjs`, `src/oparl.mjs` |
-| Wirtschaftlichkeit und offene Nachweise | `src/finance.mjs`, `src/tax-scenario.mjs`, `src/diligence.mjs`, `src/diligence-brief.mjs`, `src/exploitation-finance.mjs` |
+| Aufgabe                                 | Ausgangspunkt                                                                                                                               |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| HTTP, MCP und Aktionen                  | `src/worker.mjs`, `src/tools.mjs`, `src/scout.mjs`                                                                                          |
+| Warteschlange und Abrufe                | `src/search-jobs/` (Fassade `src/search-jobs.mjs`), `src/crawler.mjs`, `src/network.mjs`, `src/source-health.mjs`                           |
+| Angebotsdaten und Preisauswertung       | `src/adapters.mjs`, `src/portal-adapters.mjs`, `src/prices.mjs`, `src/offer-policy.mjs`, `src/oparl.mjs`                                    |
+| Wirtschaftlichkeit und offene Nachweise | `src/finance.mjs`, `src/tax-scenario.mjs`, `src/diligence.mjs`, `src/diligence-brief.mjs`, `src/exploitation-finance.mjs`                   |
 | Bestände, Cluster, Geoportale & Ausgabe | `src/market-inventory.mjs`, `src/watchlist.mjs`, `src/duplicates.mjs`, `src/parcels.mjs`, `src/llm-context.mjs`, `src/markdown-context.mjs` |
-| Datenbank und Migrationen | `db/schema.ts`, `drizzle/`, `scripts/local-db.mjs` |
+| Datenbank und Migrationen               | `db/schema.ts`, `drizzle/`, `scripts/local-db.mjs`                                                                                          |
 
 `npm run check` prüft Syntax, ESLint, Formatierung, Tests und Build. Die Tests in `tests/` sind nach Themen benannt (inkl. Offline-Adapter-Vertragstests in `tests/adapter-contracts.test.mjs`); ihre Fixtures in `tests/fixtures/` brauchen keine Internetverbindung. Mit `npm run format` formatierst du den JavaScript-Code. GitHub Actions führt die Prüfungen bei jedem Push und Pull Request aus. Die Quelldokumente liegen in `docs/`. Node liest sie direkt. Der Build bündelt sie im Worker unter `dist/server/` und schreibt die aktuellen Werkzeugkataloge nach `dist/docs/`. Verändere dafür die Quellmodule und die Dokumentation. Veröffentliche den Code mit Git, damit Zeichenfolgen und Testdaten unverändert bleiben (`.gitattributes` erzwingt LF-Zeilenenden plattformübergreifend).
 

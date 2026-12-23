@@ -24,18 +24,21 @@ export function calculateIRR(cashflows) {
     return sum;
   };
 
-  let lo = -0.99;
-  let hi = 10.0;
-  let fLo = npv(lo);
-  let fHi = npv(hi);
-  let guard = 0;
-  while (fLo > 0 && fHi > 0 && hi < 1000 && guard < 10) {
-    hi *= 2;
-    fHi = npv(hi);
-    guard++;
+  // Late costs such as dismantling make the value negative again at very low rates. The search
+  // therefore starts at zero: upwards for a profit, downwards for a loss.
+  const total = npv(0);
+  if (total === 0) return 0;
+  const step = total > 0 ? 0.01 : -0.01;
+  const limit = total > 0 ? 1000 : -0.99;
+  let near = 0;
+  let far = step;
+  while (Math.sign(npv(far)) === Math.sign(total)) {
+    if (total > 0 ? far >= limit : far <= limit) return null;
+    near = far;
+    far = total > 0 ? Math.min(limit, far * 1.2 + step) : Math.max(limit, far + step);
   }
-  if (!(fLo > 0 && fHi < 0)) return null;
-
+  let lo = Math.min(near, far);
+  let hi = Math.max(near, far);
   for (let i = 0; i < 90; i++) {
     const mid = (lo + hi) / 2;
     const fMid = npv(mid);

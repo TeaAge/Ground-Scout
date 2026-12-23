@@ -9,6 +9,10 @@ const { values } = parseArgs({
     only: { type: 'string' },
     states: { type: 'string' },
     places: { type: 'string' },
+    consumption: { type: 'string' },
+    'heat-pump': { type: 'string' },
+    car: { type: 'string' },
+    price: { type: 'string' },
     json: { type: 'string' },
     out: { type: 'string' },
   },
@@ -17,6 +21,10 @@ const result = await huntInvestments({
   ...(values.budget ? { budget_eur: Number(values.budget) } : {}),
   ...(values.only ? { strategies: values.only.split(',') } : {}),
   ...(values.states ? { states: values.states.split(',') } : {}),
+  ...(values.consumption ? { own_consumption_kwh: Number(values.consumption) } : {}),
+  ...(values['heat-pump'] ? { heat_pump_kwh: Number(values['heat-pump']) } : {}),
+  ...(values.car ? { car_kwh: Number(values.car) } : {}),
+  ...(values.price ? { power_price_ct: Number(values.price) } : {}),
   ...(values.places ? { max_places: Number(values.places) } : {}),
 });
 const markdown = huntMarkdown(result);

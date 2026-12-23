@@ -79,6 +79,13 @@ export function garageRentLevel(cards, { postcode, kind = 'garage', maxKm = 15 }
   const wanted = new Set(
     cards
       .filter((c) => /garage|stellplatz/i.test(c.title) && /gesuch|\bsuche\b/i.test(c.text))
+      // Only people who want to rent space for a car are possible tenants.
+      .filter(
+        (c) =>
+          !/kauf|wohnwagen|wohnmobil|caravan|boot|motorrad|roller|anhänger|lager|halle/i.test(
+            c.text,
+          ),
+      )
       .filter((c) => here && distanceKm(here, c) <= maxKm)
       .map((c) => c.id ?? c.url),
   ).size;
@@ -122,7 +129,17 @@ export const AUCTION_GARAGE_SCHEMA = {
       null,
       'Vorsichtige Miete je Einheit, die der Mieter insgesamt zahlt.',
     ),
-    owner_cost_eur_month: n(0, 200, 12, 'Hausgeld, Versicherung, Grundsteuer je Einheit.'),
+    owner_cost_eur_month: n(
+      0,
+      200,
+      20,
+      'Hausgeld, Rücklage, Versicherung, Grundsteuer je Einheit. Aus dem Wirtschaftsplan übernehmen.',
+    ),
+    vat_on_rent: {
+      type: 'boolean',
+      default: false,
+      description: 'Wer umsatzsteuerpflichtig ist, führt aus Garagenmieten 19 % ab.',
+    },
     repairs_eur_year: n(0, 2000, 30),
     court_registry_eur: n(0, 2000, 160, 'Zuschlagsgebühr und Grundbuch je Einheit.'),
     preparation_eur: n(0, 10000, 150, 'Schloss, Dichtung, Farbe je Einheit.'),
@@ -150,7 +167,7 @@ const STRESS = {
   prepare: 3,
   vacancy: 8,
   letting: 3,
-  levy: 300,
+  levy: 700,
   exit: 0.8,
 };
 const BASE = { rent: 1, cost: 1, prepare: 1, vacancy: 0, letting: 0, levy: 0, exit: 1 };
@@ -170,7 +187,9 @@ function run(o, bid, s) {
   for (let y = 1; y <= o.holding_years; y++) {
     const rent = o.rent_eur_month * s.rent * (1 + o.rent_growth_pct / 100) ** (y - 1);
     const months = y === 1 ? Math.max(0, 12 - o.letting_months - s.letting) : 12;
-    const gross = o.units * rent * months * (1 - (o.vacancy_pct + s.vacancy) / 100);
+    const gross =
+      (o.units * rent * months * (1 - (o.vacancy_pct + s.vacancy) / 100)) /
+      (o.vat_on_rent ? 1.19 : 1);
     const running = o.units * (o.owner_cost_eur_month * 12 + o.repairs_eur_year) * s.cost;
     const levy = y === 3 ? o.units * s.levy : 0;
     // Preparation is small enough to be deducted at once.
@@ -202,6 +221,18 @@ const passes = (o, bid) => {
   );
 };
 
+function highestBid(o) {
+  if (!passes(o, 200)) return null;
+  let lo = 200;
+  let hi = o.budget_eur;
+  for (let i = 0; i < 40; i++) {
+    const mid = (lo + hi) / 2;
+    if (passes(o, mid)) lo = mid;
+    else hi = mid;
+  }
+  return Math.floor(lo / 50) * 50;
+}
+
 // Lowest rent at which a given bid passes; it can be tested with an advert before the court date.
 function requiredRent(o, bid) {
   let lo = 1;
@@ -231,17 +262,14 @@ export function evaluateAuctionGarage(input) {
     reasons.push(
       `Stress-IRR ${stress.irr_after_labour_pct ?? 'n/a'} % unter ${DECISION_RULE.stress_irr_min_pct} %.`,
     );
-  let maxBid = null;
-  if (passes(o, 200)) {
-    let lo = 200;
-    let hi = o.budget_eur;
-    for (let i = 0; i < 40; i++) {
-      const mid = (lo + hi) / 2;
-      if (passes(o, mid)) lo = mid;
-      else hi = mid;
-    }
-    maxBid = Math.floor(lo / 50) * 50;
-  }
+  const maxBid = highestBid(o);
+  // Each court date is decided separately, and the fixed effort weighs more on fewer units.
+  const byUnits = Object.fromEntries(
+    [...new Set([1, Math.ceil(o.units / 2), o.units])].map((units) => [
+      units,
+      units === o.units ? maxBid : highestBid({ ...o, units }),
+    ]),
+  );
   return {
     status: 'scenario_complete',
     model: 'auction_garage',
@@ -252,6 +280,7 @@ export function evaluateAuctionGarage(input) {
     decision_rule: DECISION_RULE.text,
     bid_eur: bid,
     max_bid_eur: maxBid,
+    max_bid_by_units_eur: byUnits,
     required_rent_eur: {
       at_valuation: requiredRent(o, o.valuation_eur),
       at_70_pct: requiredRent(o, o.valuation_eur * 0.7),

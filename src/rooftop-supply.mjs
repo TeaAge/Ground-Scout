@@ -90,6 +90,22 @@ function loadShape(profile) {
   return out.map((x) => x / sum);
 }
 
+// Heat pumps draw most power when there is little sun; cars are charged half at midday, half at night.
+const HEAT_MONTHS = [17, 14, 12, 8, 4, 2.5, 2.5, 2.5, 4, 8, 11.5, 14];
+function extraShape(kind) {
+  const out = new Float64Array(8760);
+  let i = 0;
+  MONTH_DAYS.forEach((days, m) => {
+    for (let h = 0; h < days * 24; h++, i++) {
+      const hour = h % 24;
+      if (kind === 'heat_pump')
+        out[i] = (HEAT_MONTHS[m] / 100 / days / 24) * (hour >= 9 && hour < 17 ? 1.15 : 0.925);
+      else out[i] = (hour >= 11 && hour < 15 ? 0.125 : hour >= 19 && hour < 23 ? 0.125 : 0) / 365;
+    }
+  });
+  return out;
+}
+
 const shapes = new Map();
 const cached = (key, make) => {
   if (!shapes.has(key)) shapes.set(key, make());
@@ -100,6 +116,8 @@ export function simulateRooftop({
   kwp,
   yield_kwh_kwp,
   consumption_kwh,
+  heat_pump_kwh = 0,
+  car_kwh = 0,
   profile = 'household',
   battery_kwh = 0,
   latitude = 51,
@@ -112,6 +130,12 @@ export function simulateRooftop({
     pvShape(Math.round(latitude), tilt, azimuth),
   );
   const load = cached(`load|${profile}`, () => loadShape(profile));
+  const heat = cached('extra|heat_pump', () => extraShape('heat_pump'));
+  const car = cached('extra|car', () => extraShape('car'));
+  const extras = heat_pump_kwh + car_kwh;
+  // The special loads are part of the consumption and shrink with it.
+  const share = extras > consumption_kwh ? consumption_kwh / extras : 1;
+  const general = consumption_kwh - extras * share;
   const total = kwp * yield_kwh_kwp;
   const power = battery_kwh * 0.5;
   let soc = 0;
@@ -122,7 +146,7 @@ export function simulateRooftop({
   for (let i = 0; i < 8760; i++) {
     const raw = pv[i] * total;
     const p = Math.min(raw, inverter_kw);
-    const l = load[i] * consumption_kwh;
+    const l = load[i] * general + (heat[i] * heat_pump_kwh + car[i] * car_kwh) * share;
     const d = Math.min(p, l) * COINCIDENCE[profile];
     direct += d;
     let extra = p - d;
@@ -178,6 +202,8 @@ export const ROOFTOP_SCHEMA = {
     },
     yield_kwh_kwp: n(0, 1300, 0, '0 = vorsichtiger Planwert nach Breitengrad.'),
     consumption_kwh: n(0, 1000000, null, 'Jahresverbrauch des Gebäudenutzers laut Rechnung.'),
+    heat_pump_kwh: n(0, 100000, 0, 'Davon Wärmepumpe (Winterlast).'),
+    car_kwh: n(0, 100000, 0, 'Davon E-Auto, halb mittags geladen.'),
     profile: { type: 'string', enum: LOAD_PROFILES, default: 'household' },
     supply_price_ct: n(0, 60, null, 'Verkaufspreis an den Nutzer, brutto.'),
     feed_in_ct: n(
