@@ -1,4 +1,5 @@
 // One run: search, evaluate and rank concrete offers for a small budget and own labour.
+import { cadastreLot, centre, lotPoint, pictureURL, protectedAreas } from './cadastre.mjs';
 import { STATES, clean } from './core.mjs';
 import {
   around,
@@ -510,6 +511,28 @@ async function huntPlotOffers(p, ctx) {
 }
 
 // Lots that found no bidder in five auction houses: on sale at the reserve price for two months.
+function cadastreNotes(land, evidence, state) {
+  if (!land)
+    return [
+      'Flurstück nicht automatisch im Kataster gefunden: Zufahrt, Wald und Zuschnitt selbst prüfen.',
+    ];
+  const list = (parcels) => parcels.map((p) => p.number).join(', ');
+  return [
+    `Kataster: Gemarkung ${land.parcels[0].district}, Flur ${land.parcels[0].section}, Flurstück ${list(land.parcels)}. ${
+      land.road_access
+        ? 'Straße oder Weg grenzt an; ob die Zufahrt erlaubt ist, bleibt zu klären.'
+        : `Kein Weg grenzt an, erreichbar nur über fremde Flurstücke. Käufer sind praktisch die Nachbarn (${list(land.neighbours)}) und der Pächter.`
+    }`,
+    ...(land.forest_pct >= 10
+      ? [`${land.forest_pct} % der Fläche sind im Kataster Wald oder Gehölz und weniger wert.`]
+      : []),
+    ...(evidence.protected?.length
+      ? [`Liegt im Schutzgebiet: ${evidence.protected.join(', ')}. Das drückt den Preis.`]
+      : []),
+    ...(state === 'br' && !evidence.protected ? ['Schutzgebiete nicht geprüft.'] : []),
+  ];
+}
+
 async function huntAuctionLand(p, { read }) {
   const errors = [];
   const load = async (url, options) => {
@@ -540,7 +563,7 @@ async function huntAuctionLand(p, { read }) {
   const catalogues = {};
   await Promise.all(
     [...files].map(async ([key, url]) => {
-      const file = await load(url, { max_bytes: 45000000 });
+      const file = await load(url, { max_bytes: 45000000, timeout_ms: 60000 });
       if (!file?.bytes) return;
       const wanted = [...new Set(cheap.filter((l) => l.id.startsWith(key)).map((l) => l.page))];
       catalogues[key] = parseCatalogue(await cataloguePages(file.bytes, wanted));
@@ -566,9 +589,30 @@ async function huntAuctionLand(p, { read }) {
       offer: lot,
     };
     let value = null;
+    let land = null;
     try {
-      if (state === 'br') value = await brandenburgValue(lot, read.fetcher, kind);
-      if (kind === 'farmland' && state === 'mv') value = await farmlandValue(lot, read.fetcher);
+      land = await cadastreLot(lot, state, read.fetcher);
+    } catch (e) {
+      errors.push({ url: lot.url, error: `Kataster: ${String(e.message || e)}` });
+    }
+    const spot = land ? lotPoint(lot, land.parcels) : lot;
+    if (land) {
+      evidence.cadastre = {
+        parcels: land.parcels.map(({ rings, ...p }) => p),
+        neighbours: land.neighbours.map(({ rings, ...p }) => p),
+        road_access: land.road_access,
+        forest_pct: land.forest_pct,
+        picture: pictureURL(state, land.parcels),
+      };
+      if (state === 'br')
+        evidence.protected = await protectedAreas(centre(land.parcels), read.fetcher).catch((e) => {
+          errors.push({ url: lot.url, error: String(e.message || e) });
+          return null;
+        });
+    }
+    try {
+      if (state === 'br') value = await brandenburgValue(spot, read.fetcher, kind);
+      if (kind === 'farmland' && state === 'mv') value = await farmlandValue(spot, read.fetcher);
     } catch (e) {
       errors.push({ url: lot.url, error: `Bodenrichtwert: ${String(e.message || e)}` });
     }
@@ -584,7 +628,7 @@ async function huntAuctionLand(p, { read }) {
     }
     evidence.land_value = value;
     if (state === 'br')
-      evidence.monument = await monumentAt(lot, read.fetcher).catch((e) => {
+      evidence.monument = await monumentAt(spot, read.fetcher).catch((e) => {
         errors.push({ url: lot.url, error: String(e.message || e) });
         return null;
       });
@@ -658,6 +702,7 @@ async function huntAuctionLand(p, { read }) {
               `Angebot von höchstens ${offer} € abgeben: dann ${below.base.capital_eur} € Kapital, ${below.base.profit_after_tax_eur} € Gewinn im Planfall, ${below.stress.profit_after_tax_eur} € im schlechten Fall. Der Verkäufer muss einem Preis unter dem Limit zustimmen.`,
             ]
           : []),
+        ...cadastreNotes(land, evidence, state),
         ...(evidence.monument
           ? [
               'Bodendenkmal am Grundstück eingetragen: Erdarbeiten brauchen eine Erlaubnis, Grabungskosten trägt der Bauherr.',
@@ -1833,6 +1878,10 @@ export function huntMarkdown(r) {
       );
   }
   lines.push('', ...r.limits.map((x) => `- ${x}`));
-  if (r.errors.length) lines.push(`- ${r.errors.length} Quellen waren nicht lesbar.`);
+  if (r.errors.length)
+    lines.push(
+      `- ${r.errors.length} Quellen waren nicht lesbar, dort können Angebote fehlen:`,
+      ...r.errors.slice(0, 5).map((e) => `  - ${e.url}: ${e.error}`),
+    );
   return `${lines.join('\n')}\n`;
 }

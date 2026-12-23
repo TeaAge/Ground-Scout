@@ -1,0 +1,221 @@
+// What the public land register shows for an auction lot: its parcels, how they are used, whether a
+// road or track touches them, and in Brandenburg which protected areas apply.
+import { extractParcelClaims } from './parcels.mjs';
+
+export const CADASTRE = {
+  br: {
+    parcels: 'https://isk.geobasis-bb.de/ows/alkis_vereinf_wfs',
+    picture: ['https://isk.geobasis-bb.de/mapproxy/dop20c/service/wms', 'bebb_dop20c'],
+  },
+  mv: {
+    parcels: 'https://www.geodaten-mv.de/dienste/alkis_wfs_einfach',
+    picture: ['https://www.geodaten-mv.de/dienste/adv_dop', 'mv_dop'],
+  },
+};
+const PROTECTED = {
+  nsg: 'Naturschutzgebiet',
+  ffh: 'FFH-Gebiet',
+  spa: 'Vogelschutzgebiet',
+  lsg: 'Landschaftsschutzgebiet',
+};
+
+// ETRS89 / UTM zone 33, the grid of both services.
+export function toUTM33({ lat, lon }) {
+  const a = 6378137;
+  const f = 1 / 298.257222101;
+  const k = 0.9996;
+  const e2 = f * (2 - f);
+  const ep = e2 / (1 - e2);
+  const la = (lat * Math.PI) / 180;
+  const n = a / Math.sqrt(1 - e2 * Math.sin(la) ** 2);
+  const t = Math.tan(la) ** 2;
+  const c = ep * Math.cos(la) ** 2;
+  const x = (((lon - 15) * Math.PI) / 180) * Math.cos(la);
+  const m =
+    a *
+    ((1 - e2 / 4 - (3 * e2 ** 2) / 64 - (5 * e2 ** 3) / 256) * la -
+      ((3 * e2) / 8 + (3 * e2 ** 2) / 32 + (45 * e2 ** 3) / 1024) * Math.sin(2 * la) +
+      ((15 * e2 ** 2) / 256 + (45 * e2 ** 3) / 1024) * Math.sin(4 * la) -
+      ((35 * e2 ** 3) / 3072) * Math.sin(6 * la));
+  return [
+    k * n * (x + ((1 - t + c) * x ** 3) / 6) + 500000,
+    k * (m + n * Math.tan(la) * (x ** 2 / 2 + ((5 - t + 9 * c + 4 * c * c) * x ** 4) / 24)),
+  ];
+}
+
+export function readParcels(xml) {
+  return String(xml ?? '')
+    .split(/<(?:\w+:)?Flurstueck /)
+    .slice(1)
+    .map((part) => {
+      const get = (name) => new RegExp(`<(?:\\w+:)?${name}>([^<]*)`).exec(part)?.[1].trim() ?? '';
+      const below = get('flstnrnen');
+      return {
+        number: get('flstnrzae') + (below ? `/${below}` : ''),
+        district: get('gemarkung'),
+        section: get('flur').replace(/^0+/, ''),
+        area_m2: Number(get('flaeche')) || 0,
+        name: get('lagebeztxt'),
+        uses: get('tntxt')
+          .split('|')
+          .filter(Boolean)
+          .map((x) => ({ use: x.split(';')[0], area_m2: Number(x.split(';')[1]) || 0 })),
+        rings: [...part.matchAll(/<(?:\w+:)?posList[^>]*>([^<]+)/g)].map((m) => {
+          const v = m[1].trim().split(/\s+/).map(Number);
+          return v.flatMap((_, i) => (i % 2 ? [] : [[v[i], v[i + 1]]]));
+        }),
+      };
+    });
+}
+
+// The catalogue names the parcels or at least the total area; without a clear match nothing is said.
+export function lotParcels(parcels, { area_m2, description = '' }) {
+  const fits = (list) =>
+    list.length &&
+    Math.abs(list.reduce((sum, p) => sum + p.area_m2, 0) - area_m2) <= Math.max(5, area_m2 * 0.01);
+  const named = new Set(extractParcelClaims(description).items.map((c) => c.flurstueck));
+  for (const m of description.matchAll(/Flurstücks? (\d+(?:\/\d+)?)/g)) named.add(m[1]);
+  const byNumber = parcels.filter((p) => named.has(p.number));
+  const groups = Map.groupBy(byNumber, (p) => `${p.district}|${p.section}`);
+  for (const list of [byNumber, ...groups.values()]) if (fits(list)) return list;
+  for (const gap of [1, area_m2 * 0.01]) {
+    const byArea = parcels.filter((p) => Math.abs(p.area_m2 - area_m2) <= gap);
+    if (byArea.length === 1) return byArea;
+    if (byArea.length) return [];
+  }
+  // Two neighbouring parcels that add up to the square metre, if there is only one such pair.
+  const pairs = parcels.flatMap((a, i) =>
+    parcels
+      .slice(i + 1)
+      .filter((b) => Math.abs(a.area_m2 + b.area_m2 - area_m2) <= 1 && touches(a, b))
+      .map((b) => [a, b]),
+  );
+  return pairs.length === 1 ? pairs[0] : [];
+}
+
+const segments = (p) => p.rings.flatMap((r) => r.slice(1).map((b, i) => [r[i], b]));
+function pointToSegment([x, y], [[ax, ay], [bx, by]]) {
+  const length = (bx - ax) ** 2 + (by - ay) ** 2;
+  const t = length
+    ? Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / length))
+    : 0;
+  return Math.hypot(x - ax - t * (bx - ax), y - ay - t * (by - ay));
+}
+export function touches(a, b, tolerance = 0.5) {
+  const near = (p, q) => {
+    const edges = segments(q);
+    return p.rings.some((r) => r.some((v) => edges.some((s) => pointToSegment(v, s) <= tolerance)));
+  };
+  return near(a, b) || near(b, a);
+}
+
+const share = (list, pattern) => {
+  const uses = list.flatMap((p) => p.uses);
+  const total = uses.reduce((sum, u) => sum + u.area_m2, 0);
+  const hit = uses.filter((u) => pattern.test(u.use)).reduce((sum, u) => sum + u.area_m2, 0);
+  return total ? hit / total : 0;
+};
+// A village street often shares its parcel with greenery, a track inside a field does not count.
+const isRoad = (p) =>
+  share([p], /^Straßenverkehr/) > 0 || share([p], /^(?:Fahrweg|Weg|Platz)/) >= 0.5;
+
+export function describeLot(own, parcels) {
+  const neighbours = parcels.filter((p) => !own.includes(p) && own.some((o) => touches(o, p)));
+  return {
+    parcels: own,
+    neighbours,
+    road_access: neighbours.some(isRoad),
+    forest_pct: Math.round(share(own, /Wald|Gehölz/) * 100),
+  };
+}
+
+export function parcelsURL(state, [x, y], half = 700) {
+  const box = [x - half, y - half, x + half, y + half].map((v) => v.toFixed(0));
+  const query = new URLSearchParams({
+    SERVICE: 'WFS',
+    VERSION: '2.0.0',
+    REQUEST: 'GetFeature',
+    TYPENAMES: 'ave:Flurstueck',
+    SRSNAME: 'urn:ogc:def:crs:EPSG::25833',
+    BBOX: `${box.join(',')},urn:ogc:def:crs:EPSG::25833`,
+    COUNT: '3000',
+  });
+  return `${CADASTRE[state].parcels}?${query}`;
+}
+
+// Null means that the lot could not be found on the map, not that everything is fine.
+export async function cadastreLot(lot, state, fetcher) {
+  if (!CADASTRE[state]) return null;
+  const { text } = await fetcher(parcelsURL(state, toUTM33(lot)), { max_bytes: 20000000 });
+  if (!/FeatureCollection/.test(text ?? '')) throw new Error('Kataster nicht lesbar');
+  const parcels = readParcels(text);
+  const own = lotParcels(parcels, lot);
+  return own.length ? describeLot(own, parcels) : null;
+}
+
+export async function protectedAreas([x, y], fetcher) {
+  const found = [];
+  for (const [layer, name] of Object.entries(PROTECTED)) {
+    const query = new URLSearchParams({
+      SERVICE: 'WMS',
+      VERSION: '1.3.0',
+      REQUEST: 'GetFeatureInfo',
+      LAYERS: layer,
+      QUERY_LAYERS: layer,
+      STYLES: '',
+      CRS: 'EPSG:25833',
+      // The service stays silent when the map section is smaller.
+      BBOX: [x - 500, y - 500, x + 500, y + 500].map((v) => v.toFixed(0)).join(','),
+      WIDTH: '101',
+      HEIGHT: '101',
+      I: '50',
+      J: '50',
+      FORMAT: 'image/png',
+      INFO_FORMAT: 'text/plain',
+    });
+    const { text } = await fetcher(`https://inspire.brandenburg.de/services/schutzg_wms?${query}`);
+    if (/ServiceException/.test(text ?? '')) throw new Error('Schutzgebiete nicht lesbar');
+    if (/Feature \d/.test(text ?? '')) found.push(name);
+  }
+  return found;
+}
+
+export function centre(own) {
+  const points = own.flatMap((p) => p.rings.flat());
+  const mid = (i) => {
+    const v = points.map((p) => p[i]);
+    return (Math.min(...v) + Math.max(...v)) / 2;
+  };
+  return [mid(0), mid(1)];
+}
+
+// The geocoded address can be some hundred metres off; the parcel itself is the better point.
+export function lotPoint(lot, own) {
+  const from = toUTM33(lot);
+  const to = centre(own);
+  return {
+    lat: lot.lat + (to[1] - from[1]) / 111320,
+    lon: lot.lon + (to[0] - from[0]) / (111320 * Math.cos((lot.lat * Math.PI) / 180)),
+  };
+}
+
+export function pictureURL(state, own, pixels = 1000) {
+  const [x, y] = centre(own);
+  const points = own.flatMap((p) => p.rings.flat());
+  const half =
+    Math.max(80, ...points.map((p) => Math.max(Math.abs(p[0] - x), Math.abs(p[1] - y)))) * 1.4;
+  const [base, layer] = CADASTRE[state].picture;
+  const query = new URLSearchParams({
+    SERVICE: 'WMS',
+    VERSION: '1.3.0',
+    REQUEST: 'GetMap',
+    LAYERS: layer,
+    STYLES: '',
+    CRS: 'EPSG:25833',
+    BBOX: [x - half, y - half, x + half, y + half].map((v) => v.toFixed(1)).join(','),
+    WIDTH: String(pixels),
+    HEIGHT: String(pixels),
+    FORMAT: 'image/png',
+  });
+  return { url: `${base}?${query}`, box: [x - half, y - half, x + half, y + half], pixels };
+}

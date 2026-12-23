@@ -189,7 +189,7 @@ async function rawRead(raw, options = {}) {
         body: options.body,
         headers: { ...HEADERS, ...options.headers },
         redirect: 'manual',
-        signal: AbortSignal.timeout(14000),
+        signal: AbortSignal.timeout(options.timeout_ms || 14000),
       });
       if (!response.ok) {
         await response.body?.cancel();
