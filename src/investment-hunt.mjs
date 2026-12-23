@@ -23,13 +23,14 @@ import {
   PAID_FARMLAND,
   PERMIT_FREE_M2,
   SOLD_PLOTS,
-  buildingValue,
+  brandenburgValue,
   cataloguePages,
   evaluateLand,
   farmlandValue,
   joinLots,
   landKind,
   landListURL,
+  monumentAt,
   parseCatalogue,
   parseLandList,
   premiumPct,
@@ -525,7 +526,7 @@ async function huntAuctionLand(p, { read }) {
       l.limit_eur &&
       l.limit_eur <= p.budget_eur &&
       l.page &&
-      !/haus|wohnung|gebäude|hof\b|laden|rohling/i.test(l.title),
+      !/(?<!c|auto)haus|wohnung|gebäude|hof\b|laden|rohling/i.test(l.title),
   );
   // Each lot page names its catalogue; one file serves all lots of an auction.
   const files = new Map();
@@ -566,7 +567,7 @@ async function huntAuctionLand(p, { read }) {
     };
     let value = null;
     try {
-      if (kind === 'building' && state === 'br') value = await buildingValue(lot, read.fetcher);
+      if (state === 'br') value = await brandenburgValue(lot, read.fetcher, kind);
       if (kind === 'farmland' && state === 'mv') value = await farmlandValue(lot, read.fetcher);
     } catch (e) {
       errors.push({ url: lot.url, error: `Bodenrichtwert: ${String(e.message || e)}` });
@@ -582,6 +583,12 @@ async function huntAuctionLand(p, { read }) {
       continue;
     }
     evidence.land_value = value;
+    if (state === 'br')
+      evidence.monument = await monumentAt(lot, read.fetcher).catch((e) => {
+        errors.push({ url: lot.url, error: String(e.message || e) });
+        return null;
+      });
+    const monument = kind === 'building' && evidence.monument;
     const premium = (lot.limit_eur * premiumPct(lot.limit_eur)) / 100;
     const paid = PAID_FARMLAND[state]?.eur_m2 ?? Infinity;
     const model =
@@ -619,13 +626,26 @@ async function huntAuctionLand(p, { read }) {
     const mixed =
       kind === 'building' && /Landwirtschaftsfläche|Teilfläche|teilweise/.test(lot.description);
     const good =
+      !monument &&
       model.base.irr_after_labour_pct >= 9 &&
       model.base.capital_eur <= p.budget_eur &&
       model.severe.profit_after_tax_eur > -0.25 * model.base.capital_eur;
+    // The seller may accept less than the failed reserve price. Only a small gap is realistic.
+    const offer = model.max_purchase_price_eur;
+    const below =
+      kind === 'farmland' && model.verdict !== 'PASS' && offer >= 0.85 * lot.limit_eur
+        ? evaluateLand({ ...model.assumptions, price_eur: offer })
+        : null;
     const free = state in PERMIT_FREE_M2 && lot.area_m2 < PERMIT_FREE_M2[state];
     candidates.push({
       ...common,
-      verdict: model.verdict === 'REJECT' && good ? 'MARGINAL' : model.verdict,
+      verdict: monument
+        ? 'REJECT'
+        : below
+          ? 'BID_LIMIT'
+          : model.verdict === 'REJECT' && good
+            ? 'MARGINAL'
+            : model.verdict,
       max_price_eur: model.max_purchase_price_eur,
       model,
       reasons: [
@@ -633,6 +653,16 @@ async function huntAuctionLand(p, { read }) {
         `Preis ${(lot.limit_eur / lot.area_m2).toFixed(2).replace('.', ',')} €/m², amtlicher Bodenrichtwert ${String(value.eur_m2).replace('.', ',')} €/m² (Stand ${value.date}${value.use ? `, ${value.use}` : ''}).`,
         `Kapital mit Aufgeld, Steuer, Notar und Vorbereitung ${model.base.capital_eur} €; geplanter Verkauf ${model.base.sale_eur} € nach ${model.base.months} Monaten, nach Steuern ${model.base.profit_after_tax_eur} € Gewinn.`,
         `Schlechter Fall nach ${model.stress.months} Monaten: ${model.stress.profit_after_tax_eur} €. Harter Fall: ${model.severe.profit_after_tax_eur} €.`,
+        ...(below
+          ? [
+              `Angebot von höchstens ${offer} € abgeben: dann ${below.base.capital_eur} € Kapital, ${below.base.profit_after_tax_eur} € Gewinn im Planfall, ${below.stress.profit_after_tax_eur} € im schlechten Fall. Der Verkäufer muss einem Preis unter dem Limit zustimmen.`,
+            ]
+          : []),
+        ...(evidence.monument
+          ? [
+              'Bodendenkmal am Grundstück eingetragen: Erdarbeiten brauchen eine Erlaubnis, Grabungskosten trägt der Bauherr.',
+            ]
+          : []),
         ...(quick
           ? [
               `Zum Vergleich: ${SOLD_PLOTS.br} Bei ${SOLD_PLOTS.low * 100} % blieben ${quick.base.profit_after_tax_eur} € nach Steuern.`,

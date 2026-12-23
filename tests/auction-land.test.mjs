@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  buildingValue,
+  brandenburgValue,
   evaluateLand,
   farmlandValue,
   joinLots,
   landKind,
+  monumentAt,
   parseCatalogue,
   parseLandList,
   premiumPct,
@@ -24,7 +25,7 @@ const field =
   '16 23974 Neuburg\nLage: Ilow in Mecklenburg-Vorpommern.\nObjekt: Acker mit ca. 47 BP. Außenbereich (siehe § 35 BauGB).\nGrundstück: ca. 16.700 m²\nJahrespacht: ca. € 668,-, verpachtet bis zum 30.09.2028\nMindestgebot: € 22.500,-*';
 
 const zones =
-  'Bodenrichtwertanzeige 2026 Bodenrichtwert 0,28 €/m² (Forst) Stichtag 01.01.2026 Entwicklungszustand Fläche der Land- und Forstwirtschaft (LF) Bodenrichtwertanzeige 2026 Bodenrichtwert 32 €/m² (Gemischte Baufläche) Stichtag 01.01.2026 Entwicklungszustand Baureifes Land (B) Art der Nutzung gemischte Baufläche (M) Beitragsrechtlicher Zustand beitragsfrei (frei)';
+  'Bodenrichtwertanzeige 2026 Bodenrichtwert 0,28 €/m² (Forst) Stichtag 01.01.2026 Entwicklungszustand Fläche der Land- und Forstwirtschaft (LF) Art der Nutzung landwirtschaftliche Fläche (L) Bodenrichtwertanzeige 2026 Bodenrichtwert 32 €/m² (Gemischte Baufläche) Stichtag 01.01.2026 Entwicklungszustand Baureifes Land (B) Art der Nutzung gemischte Baufläche (M) Beitragsrechtlicher Zustand beitragsfrei (frei)';
 
 test('lots of the auction list are read and joined with the catalogue by page and price', () => {
   const list = parseLandList(block('D26-04-069', 1, 9500, 'Grundstück 15848 Beeskow'));
@@ -55,7 +56,11 @@ test('fields, houses and shares are told apart', () => {
 });
 
 test('the building land value ignores forest and farmland zones at the same point', async () => {
-  const value = await buildingValue({ lat: 52.1, lon: 14.3 }, async () => ({ text: zones }));
+  const value = await brandenburgValue(
+    { lat: 52.1, lon: 14.3 },
+    async () => ({ text: zones }),
+    'building',
+  );
   assert.deepEqual(value, {
     eur_m2: 32,
     date: '01.01.2026',
@@ -63,7 +68,25 @@ test('the building land value ignores forest and farmland zones at the same poin
     serviced: true,
   });
   const none = zones.split('Bodenrichtwertanzeige')[1];
-  assert.equal(await buildingValue({ lat: 1, lon: 1 }, async () => ({ text: none })), null);
+  assert.equal(
+    await brandenburgValue({ lat: 1, lon: 1 }, async () => ({ text: none }), 'building'),
+    null,
+  );
+});
+
+test('farmland value and monuments are read for the point', async () => {
+  const field = await brandenburgValue(
+    { lat: 1, lon: 1 },
+    async () => ({ text: zones }),
+    'farmland',
+  );
+  assert.equal(field.eur_m2, 0.28);
+  const answer = (text) => async () => ({ text });
+  const at = { lat: 52.1, lon: 14.3 };
+  assert.equal(await monumentAt(at, answer('<FeatureCollection><featureMember/>')), true);
+  assert.equal(await monumentAt(at, answer('<FeatureCollection/>')), false);
+  // An error page is no all-clear.
+  await assert.rejects(monumentAt(at, answer('<html>Fehler</html>')));
 });
 
 test('land is planned with premium, tax, rent and three sale prices', () => {
@@ -92,7 +115,8 @@ test('the hunt compares an unsold building plot with the official value', async 
   const list =
     block('D26-04-069', 1, 9500, 'Großes Grundstück 15848 Beeskow') +
     block('D26-04-070', 1, 8000, 'Ferienhaus 15848 Beeskow') +
-    block('D26-04-071', 1, 90000, 'Grundstück 15848 Beeskow');
+    block('D26-04-071', 1, 90000, 'Grundstück 15848 Beeskow') +
+    block('S26-04-001', 2, 9000, 'Wiese Wandlitzer Chaussee 16515 Mühlenbecker Land');
   const seen = [];
   const fetcher = async (url) => {
     seen.push(url);
@@ -107,9 +131,12 @@ test('the hunt compares an unsold building plot with the official value', async 
   );
   // Without a catalogue nothing is known about a lot, so none is recommended.
   assert.equal(report.candidates.length, 0);
-  assert.equal(report.searched.auction_land.found, 3);
-  assert.equal(report.errors.length, 1);
+  assert.equal(report.searched.auction_land.found, 4);
+  assert.equal(report.errors.length, 2);
   assert.ok(seen.some((u) => u.endsWith('/k/D26-04.pdf')));
+  // "Chaussee" contains "haus" but is no house.
+  assert.ok(seen.some((u) => u.includes('S26-04-001')));
+  assert.ok(!seen.some((u) => u.includes('D26-04-070')));
   assert.match(huntMarkdown(report), /Kein Angebot/);
 });
 

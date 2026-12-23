@@ -166,8 +166,12 @@ export async function farmlandValue({ lat, lon }, fetcher, kind = 'ackerland') {
     : null;
 }
 
-// Brandenburg answers with every land value zone at the point; the first building zone counts.
-export async function buildingValue({ lat, lon }, fetcher, year = 2026) {
+const BB_VALUES = 'https://isk.geobasis-bb.de/ows/boris_wms';
+const BB_MONUMENTS = 'https://gis-bldam-brandenburg.de/ows/bodendenkmale';
+
+// Brandenburg answers with every land value zone at the point: building land and farmland. The
+// lowest value of a kind counts, because the plot may lie in either zone.
+export async function brandenburgValue({ lat, lon }, fetcher, kind, year = 2026) {
   const d = 0.0008;
   const layer = `brw_${year}`;
   const query = new URLSearchParams({
@@ -187,19 +191,37 @@ export async function buildingValue({ lat, lon }, fetcher, year = 2026) {
     INFO_FORMAT: 'text/html',
     FEATURE_COUNT: '10',
   });
-  const { text: answer } = await fetcher(`https://isk.geobasis-bb.de/ows/boris_wms?${query}`);
-  const zone = text(answer)
+  const { text: answer } = await fetcher(`${BB_VALUES}?${query}`);
+  const wanted = kind === 'building' ? /Baureifes Land/ : /Landwirtschaftliche Fläche/i;
+  const zones = text(answer)
     .split('Bodenrichtwertanzeige')
-    .find((x) => /Baureifes Land/.test(x));
-  const value = number(/Bodenrichtwert ([\d.,]+) €\/m²/.exec(zone ?? '')?.[1]);
-  return value > 0
-    ? {
-        eur_m2: value,
-        date: /Stichtag (\d\d\.\d\d\.\d{4})/.exec(zone)?.[1] ?? null,
-        use: /Art der Nutzung ([^(]+)\(/.exec(zone)?.[1].trim() ?? null,
-        serviced: /beitragsfrei/.test(zone),
-      }
-    : null;
+    .filter((x) => wanted.test(x))
+    .map((x) => ({
+      eur_m2: number(/([\d.,]+) €\/m²/.exec(x)?.[1]),
+      date: /Stichtag (\d\d\.\d\d\.\d{4})/.exec(x)?.[1] ?? null,
+      use: /Art der Nutzung ([^(]+)\(/.exec(x)?.[1].trim() ?? null,
+      serviced: /beitragsfrei/.test(x),
+    }))
+    .filter((x) => x.eur_m2 > 0)
+    .sort((a, b) => a.eur_m2 - b.eur_m2);
+  return zones[0] ?? null;
+}
+
+// Registered archaeological areas in Brandenburg. Digging there needs a permit and the builder
+// pays for the excavation; the auction catalogues do not mention it.
+export async function monumentAt({ lat, lon }, fetcher) {
+  const d = 0.0002;
+  const query = new URLSearchParams({
+    SERVICE: 'WFS',
+    VERSION: '1.1.0',
+    REQUEST: 'GetFeature',
+    TYPENAME: 'Bodendenkmal-Flaechen',
+    SRSNAME: 'EPSG:4326',
+    BBOX: `${[lat - d, lon - d, lat + d, lon + d].map((n) => n.toFixed(6)).join(',')},EPSG:4326`,
+  });
+  const { text: answer } = await fetcher(`${BB_MONUMENTS}?${query}`);
+  if (!/FeatureCollection/.test(answer ?? '')) throw new Error('Bodendenkmale nicht lesbar');
+  return /featureMember/.test(answer);
 }
 
 // Hammer price divided by the official land value, from the December 2026 results of these houses.
@@ -214,7 +236,7 @@ export function landKind(lot) {
   if (/Wohnfläche|Wohn-\/Nutzfläche|Miteigentum|Erbbau|Bungalow|Ruine|Eigentumswohnung/i.test(s))
     return 'other';
   if (/Außenbereich/.test(s))
-    return /Acker|Landwirtschaftsfläche|Grünland/.test(s) ? 'farmland' : 'other';
+    return /Acker|[Ll]andwirtschafts?(?:liche )?[Ff]läche|Grünland/.test(s) ? 'farmland' : 'other';
   return /Innenbereich|§ 30 BauGB|Bauvorbescheid|Baugrundstück|reines Wohngebiet/i.test(s)
     ? 'building'
     : 'other';
