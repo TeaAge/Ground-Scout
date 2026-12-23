@@ -63,6 +63,9 @@ export function classifiedOffer(html, url) {
   const priceText = clean(document.querySelector('#viewad-price')?.textContent);
   const location = clean(document.querySelector('#viewad-locality')?.textContent);
   const geo = postalLocation(location);
+  const street = clean(document.querySelector('#street-address')?.textContent).replace(/,$/, '');
+  const meta = (name) =>
+    Number(document.querySelector(`meta[property="og:${name}"]`)?.getAttribute('content')) || null;
   const area = /Grundstücksfläche\s*([\d.,]+)\s*m²|Fläche\s*([\d.,]+)\s*m²/.exec(details);
   return {
     url,
@@ -76,6 +79,9 @@ export function classifiedOffer(html, url) {
     state: geo?.state ?? null,
     latitude: geo?.latitude ?? null,
     longitude: geo?.longitude ?? null,
+    // The page's own point is exact only when the seller gave a street.
+    street: street || null,
+    point: street && meta('latitude') ? { lat: meta('latitude'), lon: meta('longitude') } : null,
     published: clean(document.querySelector('#viewad-extra-info span')?.textContent) || null,
     unavailable: unavailable.join(', ') || null,
   };

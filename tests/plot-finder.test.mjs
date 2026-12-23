@@ -1,0 +1,217 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  checkPlots,
+  exactSize,
+  findParcels,
+  findPlots,
+  floodAt,
+  hesseValue,
+  judgePlot,
+  likelyParcels,
+  parcelSlope,
+  plotFinderPages,
+  plotsMarkdown,
+  publishedValue,
+  slopeOf,
+  thuringiaValue,
+  widthOf,
+  zonedFor,
+} from '../src/plot-finder.mjs';
+
+const answer = (text) => async () => ({ text });
+const parcel = (number, name = 'Neuer Weg', extra = {}) => ({
+  number,
+  district: 'Musterdorf',
+  section: '1',
+  area_m2: 919,
+  name,
+  uses: [],
+  rings: [
+    [
+      [500000, 5600000],
+      [500030, 5600000],
+      [500030, 5600030],
+      [500000, 5600030],
+      [500000, 5600000],
+    ],
+  ],
+  ...extra,
+});
+const offer = (extra = {}) => ({
+  url: 'https://example.org/1',
+  title: 'Baugrundstück in Musterdorf',
+  text: 'Verkauf gegen Gebot.',
+  price_eur: 20000,
+  area_m2: 919,
+  location: '35000 Musterdorf',
+  state: 'he',
+  latitude: 50.5,
+  longitude: 9,
+  unavailable: null,
+  ...extra,
+});
+const match = (eur_m2, extra = {}) => ({
+  parcel: parcel('120/1'),
+  value: { eur_m2, use: 'Mischgebiet', date: '01.01.2026' },
+  slope_pct: 5,
+  flood: [],
+  ...extra,
+});
+
+test('Hesse: only land ready for building counts, the lowest zone wins', async () => {
+  const zone = (brw, kind) =>
+    `  Feature 1: \n    BRW = '${brw} EUR/m²'\n    ENTW_KLART = '${kind}'\n    STAG = '01.01.2026'\n    NUTA_KLART = 'Mischgebiet'\n`;
+  const read = (text) => hesseValue([500000, 5600000], answer(text));
+  assert.equal((await read(zone(90, 'Baureifes Land') + zone(80, 'Baureifes Land'))).eur_m2, 80);
+  assert.equal(await read(zone(5, 'Flächen der Land- oder Forstwirtschaft')), null);
+});
+
+test('Thuringia: the zone is read from XML', async () => {
+  const text =
+    '<boris:bodenrichtwertzone gml:id="a"><boris:BODENRICHTWERT>13</boris:BODENRICHTWERT><boris:STICHTAG>2026-01-01</boris:STICHTAG><boris:ENTWICKLUNGSZUSTAND>Baureifes Land</boris:ENTWICKLUNGSZUSTAND><boris:NUTZUNG_ART>Wohnbaufläche</boris:NUTZUNG_ART></boris:bodenrichtwertzone>';
+  assert.equal((await thuringiaValue([600000, 5600000], answer(text))).eur_m2, 13);
+});
+
+test('a published value counts only for homes and mixed use', async () => {
+  const page = (use) =>
+    answer(`Bodenrichtwert dieser Zone (<b>9</b> €/m², ${use}, Stand 2026) zeigt`);
+  const point = { lat: 51, lon: 12 };
+  assert.deepEqual(await publishedValue(point, page('Mischnutzung')), {
+    eur_m2: 9,
+    date: '2026',
+    use: 'Mischnutzung',
+  });
+  assert.equal(await publishedValue(point, page('Sonstige Nutzung')), null);
+});
+
+test('slope comes from a plane through the heights', async () => {
+  const grid = [0, 10, 20].flatMap((x) => [0, 10, 20].map((y) => [x, y, 100 + x * 0.3]));
+  assert.equal(slopeOf(grid), 30);
+  assert.equal(slopeOf(grid.slice(0, 3)), null);
+  const flat = await parcelSlope('sn', parcel('1'), answer('HOEHE DHHN: 303,97'));
+  assert.equal(flat, 0);
+  assert.equal(await parcelSlope('br', parcel('1'), answer('')), null);
+});
+
+test('flood maps: names of the hits, and an unreadable answer is an error', async () => {
+  const hit = JSON.stringify({ results: [{ layerName: 'HQ100', attributes: { Klasse: '1' } }] });
+  assert.deepEqual(await floodAt('sn', [1, 2], answer(hit)), ['HQ100']);
+  assert.deepEqual(await floodAt('sn', [1, 2], answer('{"results":[]}')), []);
+  assert.equal(await floodAt('th', [1, 2], answer('')), null);
+  await assert.rejects(floodAt('sn', [1, 2], answer('{"error":{}}')));
+});
+
+test('the advert picks the parcel: number, street, village, then land without a house', () => {
+  const list = [
+    parcel('16', 'Dorfstraße 4'),
+    parcel('17', 'Lindenweg'),
+    parcel('18', 'Dorfstraße', { district: 'Nachbarort' }),
+  ];
+  const pick = (said) => likelyParcels(list, said).map((p) => p.number);
+  assert.deepEqual(pick('Bauplatz, Fl. Nr. 16'), ['16']);
+  assert.deepEqual(pick('Bauplatz am Lindenweg'), ['17']);
+  assert.deepEqual(pick('Bauplatz in Nachbarort'), ['18']);
+  assert.deepEqual(pick('Bauplatz'), ['17', '18']);
+  assert.equal(exactSize(919), true);
+  assert.equal(exactSize(1000), false);
+});
+
+test('the rule decides: value, slope, flood and unclear location', () => {
+  const judge = (matches, extra) => judgePlot({ offer: offer(extra), matches, budget_eur: 30000 });
+  const good = judge([match(80)]);
+  assert.equal(good.verdict, 'MAX_BID');
+  assert.ok(good.max_price_eur >= 20000 && good.max_price_eur < 25000);
+  assert.ok(good.reasons.some((r) => /nur die Untergrenze/.test(r)));
+  assert.equal(judge([match(20)]).verdict, 'REJECT');
+  assert.equal(judge([match(80, { slope_pct: 28 })]).verdict, 'REJECT');
+  assert.equal(judge([match(80, { flood: ['HQ100'] })]).verdict, 'REJECT');
+  assert.equal(judge([match(80), match(90)]).verdict, 'MARGINAL');
+  assert.equal(judge([match(80), match(20)]).verdict, 'UNKNOWN');
+  const meadow = { parcel: parcel('1', 'Im Bruch', { uses: [{ use: 'Grünland', area_m2: 919 }] }) };
+  assert.equal(judge([match(80, meadow)]).verdict, 'MARGINAL');
+  assert.equal(widthOf(parcel('1', '', { area_m2: 900 })), 30);
+  assert.equal(judge([]).verdict, 'UNKNOWN');
+  assert.equal(judge([match(80)], { unavailable: 'Verkauft' }).verdict, 'REJECT');
+});
+
+test('a whole run from advert to report without internet', async () => {
+  const url = 'https://www.kleinanzeigen.de/s-anzeige/bauplatz/1-207-1';
+  const card = { ...offer({ url }) };
+  const xml = `<ave:Flurstueck gml:id="a"><ave:flaeche>919</ave:flaeche><ave:flstnrzae>120</ave:flstnrzae><ave:gemarkung>Musterdorf</ave:gemarkung><ave:lagebeztxt>Neuer Weg</ave:lagebeztxt><gml:posList>500000 5600000 500030 5600000 500030 5600030 500000 5600030 500000 5600000</gml:posList></ave:Flurstueck>`;
+  const fetcher = async (u) => {
+    if (u === url)
+      return {
+        text: '<h1 id="viewad-title">Baugrundstück in Musterdorf</h1><h2 id="viewad-price">20.000 €</h2><span id="viewad-locality">35000 Hessen - Musterdorf</span><p id="viewad-description-text">Mindestgebot</p>',
+      };
+    if (u.includes('GetFeature&')) return { text: xml };
+    if (u.includes('hboris'))
+      return { text: " Feature 1:\n BRW = '80 EUR/m²'\n ENTW_KLART = 'Baureifes Land'\n" };
+    if (u.includes('dgm1')) return { text: '[[276.6]]' };
+    if (u.includes('identify')) return { text: '{"results":[]}' };
+    throw new Error(`unerwartet: ${u}`);
+  };
+  const lease = offer({ url: 'https://example.org/2', title: 'Bauplatz zu vermieten' });
+  const { candidates, errors } = await checkPlots([card, card, lease], { fetcher, pauseMs: 0 });
+  assert.deepEqual(errors, []);
+  assert.equal(candidates.length, 1);
+  const report = plotsMarkdown({ cards: 2, candidates, errors });
+  assert.match(report, /nur bis Höchstpreis/);
+  assert.match(report, /Flurstück 120, Gemarkung Musterdorf/);
+  assert.match(report, /Luftbild: https:/);
+});
+
+test('a street in the advert finds a plot made of two parcels', async () => {
+  const part = (no, area, x0, x1) =>
+    `<ave:Flurstueck gml:id="${no}"><ave:flaeche>${area}</ave:flaeche><ave:flstnrzae>${no}</ave:flstnrzae><ave:gemarkung>Musterdorf</ave:gemarkung><ave:lagebeztxt>Im Bruch</ave:lagebeztxt><gml:posList>${x0} 5600000 ${x1} 5600000 ${x1} 5600030 ${x0} 5600030 ${x0} 5600000</gml:posList></ave:Flurstueck>`;
+  const xml =
+    part(7, 6, 500030, 500031) + part(8, 913, 500000, 500030) + part(9, 500, 500100, 500120);
+  const seen = [];
+  const fetcher = async (u) => {
+    seen.push(u);
+    return { text: xml };
+  };
+  const found = await findParcels(offer({ point: { lat: 50.55, lon: 9 } }), fetcher);
+  assert.deepEqual(
+    found.map((list) => list.map((p) => p.number)),
+    [['8', '7']],
+  );
+  assert.equal(seen.length, 1);
+  assert.deepEqual(await findParcels(offer(), fetcher), []);
+});
+
+test('gardens and rock faces listed as plots are rejected', () => {
+  const matches = [{ parcel: parcel('8'), value: { eur_m2: 300, use: 'Wohnen' } }];
+  for (const text of [
+    'Unbebaut, Gartenland',
+    'steil, ohne klassische Bau- oder Landwirtschaftsnutzung',
+  ])
+    assert.equal(judgePlot({ offer: offer({ text }), matches }).verdict, 'REJECT');
+  assert.equal(
+    judgePlot({
+      offer: offer({ text: '' }),
+      matches: [{ ...matches[0], zoned: false }],
+    }).verdict,
+    'REJECT',
+  );
+});
+
+test('the zoning plan separates building land from vineyards', async () => {
+  const page = (body) => async () => ({ text: `<style>x{}</style><table>${body}</table>` });
+  const spot = [337816, 5534562];
+  const row = '<td>allg. Art der baul. Nutzung</td><td>M</td>';
+  assert.equal(await zonedFor('rp', spot, page(row)), 'M');
+  assert.equal(await zonedFor('rp', spot, page('Kein Ergebnis')), false);
+  await assert.rejects(zonedFor('rp', spot, page('Wartung')));
+  assert.equal(await zonedFor('rp', [400000, 5450000], page(row)), null);
+  assert.equal(await zonedFor('he', spot, page(row)), null);
+});
+
+test('unreadable pages are reported, not taken for an empty market', async () => {
+  const fetcher = async () => {
+    throw new Error('HTTP 429');
+  };
+  const found = await findPlots({ pages: 1, fetcher, pauseMs: 0 });
+  assert.equal(found.errors.length, plotFinderPages(1).length);
+  assert.match(plotsMarkdown(found), /Kein Angebot trägt seinen Preis/);
+});

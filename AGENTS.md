@@ -64,6 +64,12 @@ Erst Baurecht, dann Kauf (billige Gärten und Wiesen neben Bauplätzen, etwa 10 
 npm run option -- --budget 30000
 ```
 
+Billige Bauplätze gegen den amtlichen Richtwert prüfen (Hessen, Niedersachsen, Rheinland-Pfalz, Ostdeutschland ohne Sachsen-Anhalt; findet über die genaue Fläche das Flurstück, misst Hang und Hochwasser; rund 7 Minuten, höchstens einmal am Tag):
+
+```bash
+npm run plots -- --budget 30000
+```
+
 Flächen, die der Bund in Ostdeutschland nach Gebot verkauft (BVVG, ohne Aufgeld, mit Höchstgebot; rund 2 Minuten, höchstens einmal am Tag):
 
 ```bash
@@ -120,6 +126,13 @@ Bestanden heißt: am Angebotspreis NICHT SCHLECHT oder GUT.
 - Vergabeunterlagen für Schulfahrten können Schülerlisten enthalten: nur Summen je Los verwenden, nichts weitergeben, danach löschen.
 - Übernahmen: Kundendaten gehen beim Kauf einzelner Vermögenswerte nicht ohne Weiteres mit über, bei Gesundheits- oder Intimartikeln nur mit Einwilligung. Außerdem auf Mietpflichten, einen einzigen Großkunden und Verkäufe ohne Einarbeitung achten. Ein nach Bezahlung der Arbeit tragbarer Preis liegt oft weit unter dem, was Verkäufer annehmen.
 - Kleine Waldstücke (1 bis 3 ha) kosten in Ostdeutschland rund 0,6 €/m², egal wie viel Holz darauf steht. Trotzdem lohnt es nicht: Unter 500 Festmetern frisst die Ernte den Erlös, tragbar sind nur 0,04 bis 0,16 €/m². Teurer verkaufen in kleinen Stücken klappt nur im Berliner Umland; die Berichte für Prignitz, Elbe-Elster und Ostprignitz-Ruppin finden keinen Größeneffekt. Auf Kampfmittel achten.
+- Billiger Bauplatz weit unter dem Richtwert: zuerst den Hang messen. „Leichte Hanglage“ waren in einem Fall 29 % Gefälle; der Platz hatte schon zum doppelten Preis keinen Käufer gefunden. Danach den Verkaufsstand auf der Seite des Maklers ansehen: Anzeigen bleiben nach dem Verkauf oft online.
+- Billiger Bauplatz im Dorf, privat inseriert: Der Prüfer nannte einen Kauf rund 25 % unter dem Inserat `NICHT SCHLECHT` (60 %), zum inserierten Preis `SCHLECHTES INVESTMENT`. Entscheidend waren drei Dinge: Kaufvertrag unter der Bedingung eines positiven Bauvorbescheids, amtlicher Richtwert mit Zustand „B“ und Lage in einer Baufläche des Flächennutzungsplans. Kartenfotos der Anzeige zeigen oft die Flurstücksnummern. Steht derselbe Platz woanders teurer und unverkauft, ist jener Preis die Obergrenze für den Wiederverkauf.
+- Flächennutzungsplan in Rheinland-Pfalz: Suche nach „Siedlungsflächen FNP“ auf `https://www.geoportal.rlp.de`; der Norden ist im Werkzeug eingebaut.
+- Verkauf gegen Mindestgebot: Der Preis ist nur die Untergrenze. Ein Platz mit 80 €/m² Richtwert für 20.000 € galt einem Prüfer als `NICHT SCHLECHT` (55 %), war aber schon verkauft.
+- Landgesellschaften der Länder setzen das Mindestgebot nahe am Richtwert an: 17.000 € für 2.450 m² klangen billig, der Richtwert lag bei 9 €/m².
+- Richtwert, Bahnlärm und Hochwasser für jeden Punkt in Deutschland zeigt kostenlos `https://grundradar.de/grundstueck-pruefen/punkt/<Breite>,<Länge>`. Das hilft in Ländern, die im Werkzeug fehlen; vor dem Kauf amtlich bestätigen.
+- Dorfkerne in Köthen, Nordhessen und der Lausitz liegen oft bei 7 bis 40 €/m². Mittelwerte einer Stadt aus Preisportalen sagen über ihre Dörfer nichts.
 - Garagen brachten netto 1 bis 5 % im Jahr, Wiesen im Landschaftsschutzgebiet rund 1 €/m².
 - Erst Baurecht, dann Kauf: Der sofortige Kauf einer Wiese neben Häusern galt einem Prüfer als `SCHLECHTES INVESTMENT`; nur mit formloser Anfrage bei der Gemeinde, dann Bauvoranfrage und Kaufvertrag unter aufschiebender Bedingung als `NICHT SCHLECHT` (55 %), Erwartungswert nahe null. Besser sind Flächen, die im Flächennutzungsplan als Wohn- oder Mischfläche stehen, mit Häusern auf beiden Seiten, unter 10 % Hang, Bauland ab 80 €/m², ohne FFH, Biotop, Hochwasser und Provision. § 246e BauGB gilt bis Ende 2030.
 - Ökokonto M-V: Mageren Acker dafür zu kaufen galt einem Prüfer nur weit unter dem Richtwert als `NICHT SCHLECHT` (55 %, Zuschlag rund 5 %), bei 0,60 €/m² als `SCHLECHTES INVESTMENT`. Anbieter mit einem einzigen Konto verkaufen langsamer als Agenturen, Konten unter 100.000 Punkten besonders. Neue Konten kommen seit 2024 viel schneller dazu als früher. Ausstieg ohne Schaden geht nur vor der ersten Buchung und bevor nach fünf Jahren Dauergrünland entsteht. Immer das Kataster ringsum ansehen: Straße, Häuser oder Deponie kosten bis zur Hälfte der Punkte.

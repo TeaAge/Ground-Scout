@@ -7,9 +7,27 @@ export const CADASTRE = {
     parcels: 'https://isk.geobasis-bb.de/ows/alkis_vereinf_wfs',
     picture: ['https://isk.geobasis-bb.de/mapproxy/dop20c/service/wms', 'bebb_dop20c'],
   },
+  he: {
+    parcels: 'https://www.gds.hessen.de/wfs2/aaa-suite/cgi-bin/alkis/vereinf/wfs',
+    picture: [
+      'https://www.gds-srv.hessen.de/cgi-bin/lika-services/ogc-free-images.ows',
+      'he_dop20_rgb',
+    ],
+    zone: 32,
+  },
   mv: {
     parcels: 'https://www.geodaten-mv.de/dienste/alkis_wfs_einfach',
     picture: ['https://www.geodaten-mv.de/dienste/adv_dop', 'mv_dop'],
+  },
+  ni: {
+    parcels: 'https://opendata.lgln.niedersachsen.de/doorman/noauth/alkis_wfs_einfach',
+    picture: ['https://opendata.lgln.niedersachsen.de/doorman/noauth/dop_wms', 'ni_dop20'],
+    zone: 32,
+  },
+  rp: {
+    parcels: 'https://geo5.service24.rlp.de/wfs/alkis_rp.fcgi',
+    picture: ['https://geo4.service24.rlp.de/wms/rp_dop20.fcgi', 'rp_dop20'],
+    zone: 32,
   },
   sn: {
     parcels: 'https://geodienste.sachsen.de/aaa/public_alkis/vereinf/wfs',
@@ -29,7 +47,7 @@ const PROTECTED = {
   lsg: 'Landschaftsschutzgebiet',
 };
 
-// ETRS89 / UTM, the grid of the services: zone 33 in the east, 32 in Thuringia.
+// ETRS89 / UTM, the grid of the services: zone 33 in the east, 32 in Thuringia and the west.
 export function toUTM({ lat, lon }, zone = 33) {
   const a = 6378137;
   const f = 1 / 298.257222101;
