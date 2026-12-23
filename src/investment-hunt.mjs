@@ -19,6 +19,21 @@ import {
   plotFaults,
   plotPriceLevel,
 } from './court-plots.mjs';
+import {
+  PAID_FARMLAND,
+  PERMIT_FREE_M2,
+  SOLD_PLOTS,
+  buildingValue,
+  cataloguePages,
+  evaluateLand,
+  farmlandValue,
+  joinLots,
+  landKind,
+  landListURL,
+  parseCatalogue,
+  parseLandList,
+  premiumPct,
+} from './auction-land.mjs';
 import { evaluateAuctionGarage, garageRentLevel, groupAuctionGarages } from './auction-garages.mjs';
 import { validate } from './finance.mjs';
 import {
@@ -72,6 +87,7 @@ import { auctions } from './sources.mjs';
 
 const STATE_CODES = Object.keys(STATES).filter((s) => s !== 'all');
 export const HUNT_STRATEGIES = [
+  'auction_land',
   'bank_offers',
   'pension_depot',
   'court_plots',
@@ -490,6 +506,147 @@ async function huntPlotOffers(p, ctx) {
     };
   });
   return { candidates, found: cards.length, errors: [...list.errors, ...details.errors] };
+}
+
+// Lots that found no bidder in five auction houses: on sale at the reserve price for two months.
+async function huntAuctionLand(p, { read }) {
+  const errors = [];
+  const load = async (url, options) => {
+    try {
+      return await read.fetcher(url, options);
+    } catch (e) {
+      errors.push({ url, error: String(e.message || e) });
+      return null;
+    }
+  };
+  const list = parseLandList((await load(landListURL('nachverkauf')))?.text);
+  const cheap = list.filter(
+    (l) =>
+      l.limit_eur &&
+      l.limit_eur <= p.budget_eur &&
+      l.page &&
+      !/haus|wohnung|gebäude|hof\b|laden|rohling/i.test(l.title),
+  );
+  // Each lot page names its catalogue; one file serves all lots of an auction.
+  const files = new Map();
+  for (const l of cheap) {
+    const key = l.id.slice(0, 6);
+    if (files.has(key)) continue;
+    const page = await load(l.url);
+    const path = /href="([^"]+\.pdf)#page=/.exec(page?.text ?? '')?.[1];
+    if (path) files.set(key, new URL(path, l.url).href);
+  }
+  const catalogues = {};
+  await Promise.all(
+    [...files].map(async ([key, url]) => {
+      const file = await load(url, { max_bytes: 45000000 });
+      if (!file?.bytes) return;
+      const wanted = [...new Set(cheap.filter((l) => l.id.startsWith(key)).map((l) => l.page))];
+      catalogues[key] = parseCatalogue(await cataloguePages(file.bytes, wanted));
+    }),
+  );
+  const candidates = [];
+  for (const lot of joinLots(cheap, catalogues)) {
+    const kind = lot.described ? landKind(lot) : 'other';
+    const state = postalLocation(lot.postcode)?.state;
+    if (kind === 'other' || !lot.area_m2 || lot.lat == null || !state) continue;
+    const evidence = {
+      land_value: null,
+      sources: { lot: lot.url, catalogue: files.get(lot.id.slice(0, 6)) },
+    };
+    const common = {
+      strategy: 'auction_land',
+      title: `${lot.title.split(lot.postcode)[0].trim().slice(0, 90) || 'Grundstück'}, ${Math.round(lot.area_m2)} m²`,
+      location: `${lot.postcode} ${STATES[state]}`,
+      url: lot.url,
+      price_eur: lot.limit_eur,
+      price_kind: 'Nachverkauf',
+      evidence,
+      offer: lot,
+    };
+    let value = null;
+    try {
+      if (kind === 'building' && state === 'br') value = await buildingValue(lot, read.fetcher);
+      if (kind === 'farmland' && state === 'mv') value = await farmlandValue(lot, read.fetcher);
+    } catch (e) {
+      errors.push({ url: lot.url, error: `Bodenrichtwert: ${String(e.message || e)}` });
+    }
+    if (!value) {
+      candidates.push({
+        ...common,
+        verdict: 'UNKNOWN',
+        reasons: [
+          `${(lot.limit_eur / lot.area_m2).toFixed(2).replace('.', ',')} €/m²; amtlicher Bodenrichtwert nicht automatisch abrufbar, im Portal des Landes nachsehen.`,
+        ],
+      });
+      continue;
+    }
+    evidence.land_value = value;
+    const premium = (lot.limit_eur * premiumPct(lot.limit_eur)) / 100;
+    const paid = PAID_FARMLAND[state]?.eur_m2 ?? Infinity;
+    const model =
+      kind === 'building'
+        ? evaluatePlot({
+            price_eur: lot.limit_eur,
+            // Nobody bid the reserve price, so the plan stays well below the official value.
+            resale_eur: Math.round(value.eur_m2 * lot.area_m2 * 0.75),
+            preparation_eur: Math.round(3000 + premium),
+            state,
+            income_tax_percent: p.income_tax_percent,
+            budget_eur: p.budget_eur,
+          })
+        : evaluateLand({
+            price_eur: lot.limit_eur,
+            area_m2: lot.area_m2,
+            value_eur_m2: Math.min(value.eur_m2, paid),
+            rent_eur_year: lot.rent_eur_year ?? 0,
+            state,
+            income_tax_percent: p.income_tax_percent,
+            budget_eur: p.budget_eur,
+          });
+    const good =
+      model.base.irr_after_labour_pct >= 9 &&
+      model.base.capital_eur <= p.budget_eur &&
+      model.severe.profit_after_tax_eur > -0.25 * model.base.capital_eur;
+    const free = state in PERMIT_FREE_M2 && lot.area_m2 < PERMIT_FREE_M2[state];
+    candidates.push({
+      ...common,
+      verdict: model.verdict === 'REJECT' && good ? 'MARGINAL' : model.verdict,
+      max_price_eur: model.max_purchase_price_eur,
+      model,
+      reasons: [
+        `In der Auktion ohne Gebot geblieben, jetzt zum Limit von ${lot.limit_eur} € zu kaufen, solange die Nachverkaufsfrist läuft (in der Regel zwei Monate).`,
+        `Preis ${(lot.limit_eur / lot.area_m2).toFixed(2).replace('.', ',')} €/m², amtlicher Bodenrichtwert ${String(value.eur_m2).replace('.', ',')} €/m² (Stand ${value.date}${value.use ? `, ${value.use}` : ''}).`,
+        `Kapital mit Aufgeld, Steuer, Notar und Vorbereitung ${model.base.capital_eur} €; geplanter Verkauf ${model.base.sale_eur} € nach ${model.base.months} Monaten, nach Steuern ${model.base.profit_after_tax_eur} € Gewinn.`,
+        `Schlechter Fall nach ${model.stress.months} Monaten: ${model.stress.profit_after_tax_eur} €. Harter Fall: ${model.severe.profit_after_tax_eur} €.`,
+        ...(kind === 'building' ? [`Zum Vergleich: ${SOLD_PLOTS.br}`] : []),
+        ...(kind === 'farmland'
+          ? [
+              `Pacht ${lot.rent_eur_year ?? 0} € im Jahr${lot.soil_points ? `, ${lot.soil_points} Bodenpunkte` : ''}. ${free ? 'Unter der Freigrenze: Verkauf ohne Genehmigung nach dem Grundstückverkehrsgesetz.' : 'Verkauf braucht eine Genehmigung; ein Landwirt kann vorgehen.'}`,
+            ]
+          : []),
+        lot.description
+          .slice(Math.max(0, lot.description.search(/Objekt(?:beschreibung)?:/)))
+          .slice(0, 700),
+      ],
+      checks: [
+        'Objektunterlagen des Auktionshauses anfordern: Grundbuch Abteilung II, Baulasten, Leitungen, Altlasten, Verträge.',
+        'Beim Auktionshaus fragen, warum niemand geboten hat, ob es Interessenten gibt und wann die Frist endet.',
+        ...(kind === 'building'
+          ? [
+              'Beim Bauamt schriftlich fragen: bebaubar nach § 34 BauGB, Abstand zu Tierhaltung, Zufahrt, offene Beiträge und Anschlüsse.',
+              'Vor Ort ansehen: Zufahrt, Überbau durch Nachbarn, Geruch, Bodenverhältnisse.',
+              'Nach dem Kauf Bauvoranfrage stellen und mit positivem Bescheid verkaufen.',
+            ]
+          : [
+              'Pachtvertrag lesen: Laufzeit, Kündigung, Pächter und Zahlungseingang.',
+              'Den Pächter und die Eigentümer der Nachbarflächen im selben Feld fragen, was sie zahlen würden.',
+              'Bodenrichtwert und Lage im Kataster des Landes nachsehen.',
+            ]),
+      ],
+    });
+  }
+  return { candidates, found: list.length, errors };
 }
 
 async function huntCourtPlots(p, ctx) {
@@ -1449,6 +1606,7 @@ export async function huntInvestments(
   const p = validate(HUNT_SCHEMA, input);
   const ctx = { now, auctions: auctionSearch, read: { fetcher, workers, pauseMs } };
   const jobs = {
+    auction_land: huntAuctionLand,
     bank_offers: huntBankOffers,
     pension_depot: huntPension,
     court_plots: huntCourtPlots,
@@ -1553,9 +1711,12 @@ export function huntMarkdown(r) {
     );
   }
   const passed = r.candidates.filter((c) => RANK[c.verdict] <= 1);
-  // The insured plan cannot lose capital, so its steps are shown even when its lead is small.
+  // Near misses of these two are shown with their steps: the plan cannot lose capital, and land
+  // on sale at a fixed price can be checked and bought without a contest.
   const best = r.candidates.filter(
-    (c) => passed.includes(c) || (c.strategy === 'bank_offers' && c.verdict === 'MARGINAL'),
+    (c) =>
+      passed.includes(c) ||
+      (['bank_offers', 'auction_land'].includes(c.strategy) && c.verdict === 'MARGINAL'),
   );
   if (!passed.length)
     lines.push('', 'Kein Angebot besteht die Regel oder lohnt ein begrenztes Gebot.');

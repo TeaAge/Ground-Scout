@@ -1,0 +1,114 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  buildingValue,
+  evaluateLand,
+  farmlandValue,
+  joinLots,
+  landKind,
+  parseCatalogue,
+  parseLandList,
+  premiumPct,
+} from '../src/auction-land.mjs';
+import { huntInvestments, huntMarkdown } from '../src/investment-hunt.mjs';
+
+const block = (id, page, limit, title, lat = 52.1, lon = 14.3) =>
+  `<div class="tx_goauktion_block" data-lat="${lat}" data-lon="${lon}">
+  <a href="/objekt/${id}.html?cHash=a&amp;b=1">x</a><p class="addr-list">${title}</p>
+  <div class="katalogseite"><p>${page}</p></div>
+  <div class="verkaufsstatus"><p>Im Nachverkauf</p></div><span class="ForSorting"> ${limit}</span></div>`;
+
+const building =
+  '69. 15848 Beeskow - vertragsfrei -\nLage: Brandenburg. Ruhige Lage, Berlin in 90 Minuten.\nObjekt: Unbebautes Grundstück. Lage im Innenbereich gemäß § 34 BauGB.\nGrundstücksgröße: ca. 1.136 m²\nMindestgebot: € 9.500,-*';
+const field =
+  '16 23974 Neuburg\nLage: Ilow in Mecklenburg-Vorpommern.\nObjekt: Acker mit ca. 47 BP. Außenbereich (siehe § 35 BauGB).\nGrundstück: ca. 16.700 m²\nJahrespacht: ca. € 668,-, verpachtet bis zum 30.09.2028\nMindestgebot: € 22.500,-*';
+
+const zones =
+  'Bodenrichtwertanzeige 2026 Bodenrichtwert 0,28 €/m² (Forst) Stichtag 01.01.2026 Entwicklungszustand Fläche der Land- und Forstwirtschaft (LF) Bodenrichtwertanzeige 2026 Bodenrichtwert 32 €/m² (Gemischte Baufläche) Stichtag 01.01.2026 Entwicklungszustand Baureifes Land (B) Art der Nutzung gemischte Baufläche (M) Beitragsrechtlicher Zustand beitragsfrei (frei)';
+
+test('lots of the auction list are read and joined with the catalogue by page and price', () => {
+  const list = parseLandList(block('D26-04-069', 1, 9500, 'Grundstück 15848 Beeskow'));
+  assert.equal(list.length, 1);
+  assert.deepEqual(
+    [list[0].id, list[0].page, list[0].limit_eur, list[0].postcode, list[0].lat],
+    ['D26-04-069', 1, 9500, '15848', 52.1],
+  );
+  const [lot] = joinLots(list, { 'D26-04': parseCatalogue([building]) });
+  assert.equal(lot.area_m2, 1136);
+  assert.equal(lot.described, true);
+  assert.equal(landKind(lot), 'building');
+  assert.equal(joinLots(list, {})[0].described, false);
+});
+
+test('fields, houses and shares are told apart', () => {
+  const [lot] = parseCatalogue([field]);
+  assert.deepEqual([lot.area_m2, lot.rent_eur_year, lot.soil_points], [16700, 668, 47]);
+  assert.equal(landKind({ title: 'Acker', ...lot }), 'farmland');
+  assert.equal(
+    landKind({ title: 'Freizeitgrundstück mit Bungalow', description: 'Innenbereich' }),
+    'other',
+  );
+  assert.equal(
+    landKind({ title: 'Garten', description: 'Lage im Außenbereich (§ 35 BauGB)' }),
+    'other',
+  );
+});
+
+test('the building land value ignores forest and farmland zones at the same point', async () => {
+  const value = await buildingValue({ lat: 52.1, lon: 14.3 }, async () => ({ text: zones }));
+  assert.deepEqual(value, {
+    eur_m2: 32,
+    date: '01.01.2026',
+    use: 'gemischte Baufläche',
+    serviced: true,
+  });
+  const none = zones.split('Bodenrichtwertanzeige')[1];
+  assert.equal(await buildingValue({ lat: 1, lon: 1 }, async () => ({ text: none })), null);
+});
+
+test('land is planned with premium, tax, rent and three sale prices', () => {
+  const land = {
+    price_eur: 22500,
+    area_m2: 16700,
+    value_eur_m2: 2.55,
+    rent_eur_year: 668,
+    state: 'mv',
+    budget_eur: 30000,
+  };
+  const r = evaluateLand(land);
+  assert.ok(r.base.capital_eur > 22500 * (1 + premiumPct(22500) / 100 + 0.06));
+  assert.ok(r.base.irr_after_labour_pct > r.stress.irr_after_labour_pct);
+  assert.ok(r.stress.irr_after_labour_pct > r.severe.irr_after_labour_pct);
+  assert.equal(r.verdict, 'MARGINAL');
+  assert.ok(r.max_purchase_price_eur < 22500);
+  assert.equal(evaluateLand({ ...land, value_eur_m2: 1.5 }).verdict, 'REJECT');
+});
+
+test('an answer without a value is not taken as a farmland price', async () => {
+  assert.equal(await farmlandValue({ lat: 53.9, lon: 11.5 }, async () => ({ text: '' })), null);
+});
+
+test('the hunt compares an unsold building plot with the official value', async () => {
+  const list =
+    block('D26-04-069', 1, 9500, 'Großes Grundstück 15848 Beeskow') +
+    block('D26-04-070', 1, 8000, 'Ferienhaus 15848 Beeskow') +
+    block('D26-04-071', 1, 90000, 'Grundstück 15848 Beeskow');
+  const seen = [];
+  const fetcher = async (url) => {
+    seen.push(url);
+    if (/status=nachverkauf/.test(url)) return { text: list };
+    if (/boris_wms/.test(url)) return { text: zones };
+    if (/\.html/.test(url)) return { text: '<a href="/k/D26-04.pdf#page=1">Katalog</a>' };
+    throw new Error('kein Katalog');
+  };
+  const report = await huntInvestments(
+    { strategies: ['auction_land'], budget_eur: 20000 },
+    { fetcher },
+  );
+  // Without a catalogue nothing is known about a lot, so none is recommended.
+  assert.equal(report.candidates.length, 0);
+  assert.equal(report.searched.auction_land.found, 3);
+  assert.equal(report.errors.length, 1);
+  assert.ok(seen.some((u) => u.endsWith('/k/D26-04.pdf')));
+  assert.match(huntMarkdown(report), /Kein Angebot/);
+});
