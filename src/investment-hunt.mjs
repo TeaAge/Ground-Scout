@@ -399,7 +399,7 @@ async function huntPlotOffers(p, ctx) {
       ],
       [
         /bauvor(?:bescheid|antrag|anfrage)|baugenehmigung|bebauungsplan/i,
-        'Laut Anzeige gibt es schon Bauvorbescheid, Genehmigung oder Bebauungsplan: schriftlich zeigen lassen.',
+        'Die Anzeige nennt Bauvorantrag, Bescheid, Genehmigung oder Bebauungsplan. Ein Antrag ist noch keine Zusage: den Bescheid schriftlich zeigen lassen.',
       ],
     ]
       .filter(([re]) => re.test(text))
@@ -433,6 +433,7 @@ async function huntPlotOffers(p, ctx) {
       ],
       checks: [
         'Verkäufer fragen, warum der Platz so günstig ist und wie lange er schon angeboten wird; Maklergebühr klären.',
+        'Hochwasserkarte des Landes ansehen (HQ100) und nach einem Gewässerrandstreifen fragen.',
         'Beim Bauamt schriftlich fragen: bebaubar nach § 30 oder § 34 BauGB, Waldabstand, Baulasten, offene Erschließungsbeiträge.',
         'Grundstück ansehen; Hang, Zufahrt und Erdarbeiten von einem Tiefbauer schätzen lassen.',
         'Grundbuchauszug lesen und amtlichen Bodenrichtwert der genauen Zone abfragen.',
@@ -570,6 +571,7 @@ async function huntCourtPlots(p, ctx) {
       ],
       checks: [
         `Gutachten zu ${x.case_number} (${x.court}) auf der Objektseite im Browser lesen: Lageplan, Baurecht, Abteilung II, bestehen bleibende Rechte.`,
+        'Hochwasserkarte des Landes ansehen (HQ100) und nach einem Gewässerrandstreifen fragen.',
         'Beim Bauamt schriftlich fragen: bebaubar nach § 30 oder § 34 BauGB, Baulasten, offene Erschließungs- und Anschlussbeiträge.',
         'Grundstück ansehen: Gefälle, Zufahrt, Zuschnitt, Bewuchs; Kosten für Erdarbeiten von einem Tiefbauer schätzen lassen.',
         `Zwei örtliche Makler und den Gutachterausschuss nach erzielten Preisen fragen: unter ${Math.round((resale / x.land_m2) * 0.95)} €/m² nicht bieten.`,
