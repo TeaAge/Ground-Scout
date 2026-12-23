@@ -147,7 +147,17 @@ async function huntGarages(p, ctx) {
       units: g.units,
       price_eur: g.valuation_eur,
       price_kind: 'Verkehrswert je Einheit, kein Kaufpreis',
-      evidence: { rent },
+      evidence: {
+        rent,
+        // Commercial auction services advertise the same unit at the court valuation.
+        adverts: cards
+          .filter(
+            (c) =>
+              c.price_eur === g.valuation_eur && g.postcode && c.location?.startsWith(g.postcode),
+          )
+          .map((c) => c.url)
+          .slice(0, 3),
+      },
     };
     if (!rent.planning_rent_eur)
       return {
@@ -171,7 +181,7 @@ async function huntGarages(p, ctx) {
     // Below half the valuation the court refuses the bid at the first date (§ 85a ZVG), and
     // below seven tenths a creditor may ask for refusal (§ 74a ZVG).
     const verdict = model.verdict === 'PASS' ? 'PASS' : ratio >= 50 ? 'BID_LIMIT' : 'REJECT';
-    const reasons = [...model.reasons];
+    const reasons = model.reasons.map((x) => `Zum Verkehrswert: ${x}`);
     if (verdict === 'BID_LIMIT')
       reasons.push(
         `Nur bis ${model.max_bid_eur} € je Einheit bieten (${ratio} % des Verkehrswerts).`,
@@ -184,6 +194,11 @@ async function huntGarages(p, ctx) {
     if (need.at_valuation)
       reasons.push(
         `Zum vollen Verkehrswert sind ${need.at_valuation} € Miete nötig, bei 70 % noch ${need.at_70_pct} €; niedrigstes Angebot im Umkreis ${rent.lowest} €, dazu ${rent.wanted_ads} Gesuche.`,
+      );
+    const started = Number(/\/(\d{4})$/.exec(g.units[0].case_number || '')?.[1]);
+    if (started && new Date().getFullYear() - started >= 4)
+      reasons.push(
+        `Verfahren seit ${started}: nach dem Grund fragen. Wurde früher schon ein Zuschlag wegen zu niedrigen Gebots versagt, gelten die Wertgrenzen nicht mehr.`,
       );
     if (rent.evidence !== 'good')
       reasons.push(`Mietbeleg schwach: ${rent.offers} Vergleichsangebote.`);
@@ -371,6 +386,8 @@ export async function huntInvestments(
 }
 
 const eur = (x) => (x == null ? '–' : `${Math.round(x).toLocaleString('de-DE')} €`);
+// Without a positive total there is no internal rate of return.
+const loss = (x) => (x == null ? 'Verlust' : pct(x));
 const pct = (x) => (x == null ? '–' : `${String(x).replace('.', ',')} %`);
 const LABEL = {
   PASS: 'besteht',
@@ -387,13 +404,17 @@ export function huntMarkdown(r) {
     '',
     `Regel: ${r.decision_rule}`,
     '',
-    '| Urteil | Objekt | Ort | Preis oder Verkehrswert | Höchstpreis | Basis-IRR | Stress-IRR | Kapital |',
-    '|---|---|---|---|---|---|---|---|',
+    '| Urteil | Objekt | Ort | Preis oder Verkehrswert | Höchstpreis | Basis-IRR | Stress-IRR | Kapital | gerechnet zum |',
+    '|---|---|---|---|---|---|---|---|---|',
   ];
-  for (const c of r.candidates)
+  for (const c of r.candidates) {
+    // A limited bid is shown at that bid; the figures at the valuation would mislead.
+    const limited = c.verdict === 'BID_LIMIT' && c.model.at_max_bid;
+    const m = limited || c.model;
     lines.push(
-      `| ${LABEL[c.verdict]} | [${cell(c.title).replace(/[[\]]/g, '').slice(0, 60)}](${c.url}) | ${cell(c.location)} | ${eur(c.price_eur)} | ${eur(c.max_price_eur)} | ${pct(c.model?.base.irr_after_labour_pct)} | ${pct(c.model?.stress.irr_after_labour_pct)} | ${eur(c.model?.base.capital_eur)} |`,
+      `| ${LABEL[c.verdict]} | [${cell(c.title).replace(/[[\]]/g, '').slice(0, 60)}](${c.url}) | ${cell(c.location)} | ${eur(c.price_eur)} | ${eur(c.max_price_eur)} | ${pct(m?.base.irr_after_labour_pct)} | ${m ? loss(m.stress.irr_after_labour_pct) : '–'} | ${eur(m?.base.capital_eur)} | ${limited ? 'Höchstpreis' : c.price_kind.split(' ')[0]} |`,
     );
+  }
   const best = r.candidates.filter((c) => RANK[c.verdict] <= 1);
   if (!best.length)
     lines.push('', 'Kein Angebot besteht die Regel oder lohnt ein begrenztes Gebot.');
@@ -402,8 +423,10 @@ export function huntMarkdown(r) {
     for (const x of c.reasons) lines.push(`- ${cell(x)}`);
     if (c.evidence.rent?.planning_rent_eur)
       lines.push(
-        `- Planmiete ${eur(c.evidence.rent.planning_rent_eur)} im Monat aus ${c.evidence.rent.offers} Angeboten: ${c.evidence.rent.comparables.map((x) => `${eur(x.rent_eur)} (${cell(x.location)}, ${String(x.km).replace('.', ',')} km)`).join('; ')}`,
+        `- Planmiete ${eur(c.evidence.rent.planning_rent_eur)} im Monat aus ${c.evidence.rent.offers} Angeboten: ${c.evidence.rent.comparables.map((x) => `${eur(x.rent_eur)} (${cell(x.location)}${x.km ? `, rund ${Math.round(x.km)} km` : ', gleiche Postleitzahl'})`).join('; ')}`,
       );
+    if (c.evidence.adverts?.length)
+      lines.push(`- Anzeigen zum Objekt: ${c.evidence.adverts.join(' , ')}`);
     if (c.units)
       lines.push(
         `- Termine: ${c.units.map((u) => `${u.case_number} am ${u.auction_date}`).join('; ')}`,
@@ -418,14 +441,16 @@ export function huntMarkdown(r) {
   if (r.rooftop_thresholds) {
     lines.push(
       '',
-      '## Dachanlage mit Stromverkauf an einen Betrieb, ohne EEG-Vergütung gerechnet',
+      '## Dachanlage (19,8 kWp, 14 kWh Speicher) mit Stromverkauf an einen Betrieb, ohne EEG-Vergütung gerechnet',
+      '',
+      'Kein konkretes Angebot, sondern die Schwelle, ab der sich ein Betrieb mit passendem Dach lohnt.',
       '',
       '| Jahresverbrauch | Preis | Urteil | Basis-IRR | Stress-IRR | Kapital |',
       '|---|---|---|---|---|---|',
     );
     for (const x of r.rooftop_thresholds)
       lines.push(
-        `| ${x.consumption_kwh.toLocaleString('de-DE')} kWh | ${x.supply_price_ct} ct | ${LABEL[x.verdict]} | ${pct(x.base_irr_pct)} | ${pct(x.stress_irr_pct)} | ${eur(x.capital_eur)} |`,
+        `| ${x.consumption_kwh.toLocaleString('de-DE')} kWh | ${x.supply_price_ct} ct | ${LABEL[x.verdict]} | ${pct(x.base_irr_pct)} | ${loss(x.stress_irr_pct)} | ${eur(x.capital_eur)} |`,
       );
   }
   lines.push('', ...r.limits.map((x) => `- ${x}`));

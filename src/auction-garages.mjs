@@ -156,7 +156,8 @@ const STRESS = {
 const BASE = { rent: 1, cost: 1, prepare: 1, vacancy: 0, letting: 0, levy: 0, exit: 1 };
 
 function run(o, bid, s) {
-  const tax = bid <= 2500 ? 0 : (TAX[o.state] ?? 0.065);
+  // The 2,500 € exemption is only used for a single unit; a package may count as one purchase.
+  const tax = bid <= 2500 && o.units === 1 ? 0 : (TAX[o.state] ?? 0.065);
   const acquisition = o.units * (bid * (1 + tax) + o.court_registry_eur);
   const preparation = o.units * o.preparation_eur * s.prepare;
   const hours = o.units * o.preparation_hours + o.search_hours;
@@ -258,6 +259,7 @@ export function evaluateAuctionGarage(input) {
     max_bid_pct_of_valuation: maxBid ? Math.round((maxBid / o.valuation_eur) * 100) : null,
     base,
     stress,
+    at_max_bid: maxBid ? { base: run(o, maxBid, BASE), stress: run(o, maxBid, STRESS) } : null,
     assumptions: o,
   };
 }
