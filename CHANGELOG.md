@@ -14,7 +14,8 @@ Neueste Änderungen zuerst. Ältere Prüfberichte liegen in [docs/archiv](docs/a
 - `calculateIRR` fand bei späten Kosten (Rückbau, Ersatzgeräte) trotz Gewinn keine Rendite; behoben.
 - Dachanlage mit Stromverkauf an den Gebäudenutzer, standardmäßig ohne EEG-Vergütung gerechnet (`src/rooftop-supply.mjs`).
 - Einheitliche Regel `DECISION_RULE`: mindestens 9 % Basis-IRR nach Steuern und bezahlter Eigenarbeit, mindestens 2 % im Stressfall, Kapital im Budget.
-- Geprüft und verworfen: Containerhof, Lagerhof, versetzte Altanlagen, Gerätevermietung, vermietete Wohnungen zum Angebotspreis.
+- Stromverkauf an Betriebe: Lastprofile für Restaurant und Bäckerei, Ersparnis des Kunden als Bedingung, schlechter Fall zusammen mit Kundenausfall.
+- Geprüft und verworfen: Containerhof, Lagerhof, versetzte Altanlagen, Gerätevermietung, vermietete Wohnungen und Garagen zum Angebotspreis, Hundewiese im Außenbereich, Erbbaugrundstücke und verpachtete Kleingärten.
 
 ## Unveröffentlicht
 

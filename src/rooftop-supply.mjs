@@ -23,11 +23,27 @@ const HOURS = {
     1.8, 1.6, 1.6, 2.2, 5.0, 7.6, 7.8, 6.6, 4.4, 3.6, 3.4, 3.8, 3.8, 3.4, 3.4, 4.0, 6.4, 7.8, 7.4,
     5.4, 3.4, 2.6, 2.1, 1.9,
   ],
+  // Lunch and dinner service, cooling all night.
+  restaurant: [
+    2.4, 1.9, 1.8, 1.8, 1.8, 1.8, 1.9, 2.1, 2.7, 3.8, 5.6, 7.2, 7.4, 6.0, 3.8, 3.5, 4.6, 6.6, 7.8,
+    7.8, 6.9, 5.2, 3.4, 2.2,
+  ],
+  // Ovens run before sunrise.
+  bakery: [
+    5.0, 7.6, 9.0, 9.4, 9.0, 8.0, 6.6, 5.2, 4.4, 4.0, 3.6, 3.2, 2.8, 2.6, 2.4, 2.2, 2.0, 1.8, 1.6,
+    1.5, 1.5, 1.6, 2.0, 3.0,
+  ],
 };
-const SEASON = { household: 0.16, commerce: 0.06, farm: 0.05 };
+const SEASON = { household: 0.16, commerce: 0.06, farm: 0.05, restaurant: 0.04, bakery: 0.04 };
 // Real loads are spiky; hourly averages overstate direct use. Set so that 5 kWp and 5,000 kWh give
 // about 30 % own use for a household, the usual published order of magnitude.
-const COINCIDENCE = { household: 0.74, commerce: 0.88, farm: 0.82 };
+const COINCIDENCE = {
+  household: 0.74,
+  commerce: 0.88,
+  farm: 0.82,
+  restaurant: 0.84,
+  bakery: 0.84,
+};
 export const LOAD_PROFILES = Object.keys(HOURS);
 
 function pvShape(latitude, tilt, azimuth) {
@@ -80,7 +96,15 @@ function loadShape(profile) {
   for (let i = 0; i < 8760; i++) {
     const day = Math.floor(i / 24);
     const weekday = (day + 4) % 7;
-    const quiet = profile === 'commerce' && weekday >= 5 ? (weekday === 5 ? 0.45 : 0.22) : 1;
+    const quiet =
+      profile === 'commerce' && weekday >= 5
+        ? weekday === 5
+          ? 0.45
+          : 0.22
+        : // One closed day a week; fridges keep running.
+          (profile === 'restaurant' && weekday === 0) || (profile === 'bakery' && weekday === 6)
+          ? 0.35
+          : 1;
     out[i] =
       HOURS[profile][i % 24] *
       quiet *
@@ -216,13 +240,24 @@ export const ROOFTOP_SCHEMA = {
       description: 'Das Auto steht mittags am Haus und lädt dann zur Hälfte.',
     },
     profile: { type: 'string', enum: LOAD_PROFILES, default: 'household' },
-    supply_price_ct: n(0, 60, null, 'Verkaufspreis an den Nutzer, brutto.'),
+    supply_price_ct: n(
+      0,
+      60,
+      null,
+      'Was der Nutzer je kWh zahlt. Gilt für Kleinunternehmer ohne Umsatzsteuer; sonst netto eintragen.',
+    ),
+    customer_grid_price_ct: n(
+      0,
+      60,
+      0,
+      'Arbeitspreis, den der Nutzer sonst zahlt, ohne erstattete Umsatzsteuer. 0 = unbekannt.',
+    ),
     feed_in_after_exit_ct: n(0, 20, 3, 'Erlös nach Vermarktungskosten, wenn der Kunde wegfällt.'),
     customer_exit_pct_year: n(
       0,
       50,
       5,
-      'Jährliche Wahrscheinlichkeit, dass der Kunde schließt, umzieht oder kündigt.',
+      'Jährliche Wahrscheinlichkeit, dass der Kunde schließt, umzieht oder kündigt. Gastronomie und Bäckerei eher 8 bis 10.',
     ),
     feed_in_ct: n(
       0,
@@ -356,6 +391,27 @@ export function evaluateRooftopSupply(input) {
     reasons.push(
       `Mit ${o.customer_exit_pct_year} % Kundenausfall im Jahr nur ${expected.irr_after_labour_pct ?? 'n/a'} % (nötig 6 %).`,
     );
+  const stressExit = o.customer_exit_pct_year
+    ? roofRun(o, { ...STRESS, exitPct: o.customer_exit_pct_year })
+    : stress;
+  if (!(stressExit.irr_after_labour_pct >= 0))
+    reasons.push('Schlechter Fall und Kundenausfall zusammen ergeben einen Verlust.');
+  // The occupier signs only if it is clearly cheaper than the grid, and may simply buy a system.
+  const grid = o.customer_grid_price_ct;
+  const kwh = base.energy.sold_to_occupier_kwh;
+  const customer = grid
+    ? {
+        saving_eur_year: Math.round((kwh * (grid - o.supply_price_ct)) / 100),
+        saving_pct: round2((1 - o.supply_price_ct / grid) * 100),
+        own_system_payback_years: round2(
+          (base.capital_eur + o.diy_hours * 60) / Math.max(1, (kwh * grid) / 100 - o.opex_eur_year),
+        ),
+      }
+    : null;
+  if (customer && customer.saving_pct < 15)
+    reasons.push(
+      `Der Kunde spart nur ${customer.saving_pct} % (${customer.saving_eur_year} € im Jahr); nötig sind etwa 15 %.`,
+    );
   const customerLeaves = roofRun(o, { customerYears: 5 });
   const neverCustomer = roofRun(o, { customerYears: 0 });
   return {
@@ -372,6 +428,11 @@ export function evaluateRooftopSupply(input) {
       irr_after_labour_pct: expected.irr_after_labour_pct,
       profit_eur: expected.profit_eur,
     },
+    stress_with_customer_exit: {
+      irr_after_labour_pct: stressExit.irr_after_labour_pct,
+      profit_eur: stressExit.profit_eur,
+    },
+    customer,
     customer_leaves_after_5_years: {
       irr_pct: customerLeaves.irr_pct,
       profit_eur: customerLeaves.profit_eur,

@@ -13,6 +13,12 @@ const READY =
 const NOT_COMPARABLE =
   /penthouse|neubau|erstbezug|möbliert|modernes|exklusiv|stadtvilla|bauträger|projektiert|baugrundstück|kfw|zwischenmiete|auf zeit|wg-|gesuch|\bsuche\b/i;
 
+// A gutted bathroom is work, not a shell.
+const OPEN_BATH = /\bbad(?:ezimmer)?\b[^.]{0,60}rohbau\w*/i;
+// Tenants accept neither chopping wood nor single glazing at a normal rent.
+const LOG_BOILER = /scheitholz|holzvergaser|festbrennstoff/i;
+const OLD_WINDOWS = /kastenfenster|einfachverglas|einfach verglas/i;
+
 export function parseHouseOffer(offer) {
   const text = clean(`${offer.title}. ${offer.text}`);
   const detail = (re) => {
@@ -22,6 +28,7 @@ export function parseHouseOffer(offer) {
   const year =
     Number(/Baujahr\s*(?:ca\.?\s*)?(\d{4})/i.exec(`${offer.details} ${text}`)?.[1]) || null;
   const noCentral =
+    (LOG_BOILER.test(text) && !/gasheiz|gaszentral|gastherme|erdgas|ölheiz/i.test(text)) ||
     /(?:zentralheizung|heizungsanlage|heizung)[^.]{0,30}(?:nicht vorhanden|fehlt)|(?:keine|ohne) (?:zentral)?heizung|elektroheizung/i.test(
       text,
     );
@@ -44,7 +51,7 @@ export function parseHouseOffer(offer) {
     text,
   );
   const blockers = [];
-  if (HEAVY.test(text)) blockers.push('Kernsanierung nötig.');
+  if (HEAVY.test(text.replace(OPEN_BATH, ''))) blockers.push('Kernsanierung nötig.');
   if (/erbbaurecht|erbpacht/i.test(text)) blockers.push('Erbbaurecht.');
   if (/höchstgebot|mindestgebot|startpreis|auktion|zuschlag/i.test(text))
     blockers.push('Kein Festpreis.');
@@ -54,7 +61,12 @@ export function parseHouseOffer(offer) {
     plot_m2: detail(/Grundstücksfläche\s*([\d.,]+)/),
     year,
     heating,
-    condition: WORK.test(text) ? 'work' : READY.test(text) ? 'ready' : 'unknown',
+    condition:
+      WORK.test(text) || OPEN_BATH.test(text) || OLD_WINDOWS.test(text)
+        ? 'work'
+        : READY.test(text)
+          ? 'ready'
+          : 'unknown',
     rent_eur_month: isLet && rent ? deNumber(rent[1]) : 0,
     is_let: isLet,
     listed: /denkmal/i.test(text),

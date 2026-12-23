@@ -368,6 +368,28 @@ test('customer failure lowers the supply result and can stop a pass', () => {
   );
 });
 
+test('supply to a business checks the trade and what the customer saves', () => {
+  const run = (extra) =>
+    evaluateRooftopSupply({
+      kwp: 29.9,
+      consumption_kwh: 45000,
+      supply_price_ct: 22,
+      profile: 'commerce',
+      ...extra,
+    });
+  const office = run({ customer_grid_price_ct: 30 });
+  assert.equal(office.customer.saving_pct, 26.67);
+  const thin = run({ customer_grid_price_ct: 25 });
+  assert.ok(thin.reasons.some((r) => /spart nur 12 %/.test(r)));
+  assert.notEqual(thin.verdict, 'PASS');
+  const bakery = run({ profile: 'bakery' });
+  assert.ok(bakery.base.irr_after_labour_pct < office.base.irr_after_labour_pct);
+  assert.ok(
+    office.stress_with_customer_exit.irr_after_labour_pct < office.stress.irr_after_labour_pct,
+  );
+  assert.ok(bakery.reasons.some((r) => /Verlust/.test(r)));
+});
+
 test('own solar waits for the EU approval and names the power price it needs', () => {
   const home = { consumption_kwh: 12000, heat_pump_kwh: 5000, car_kwh: 2500, price_ct: 40 };
   const waiting = evaluateOwnSolar(home);
@@ -425,6 +447,16 @@ test('houses: missing heating, heavy work and builder adverts are recognised', (
   assert.equal(cold.heating, 'stoves');
   assert.equal(cold.condition, 'work');
   assert.ok(parseHouseOffer(offer('Das Haus ist entkernt.')).blockers.length);
+  const bath = parseHouseOffer(
+    offer('Gasheizung gepflegt. Das Bad befindet sich aktuell im Rohbauzustand.'),
+  );
+  assert.deepEqual(bath.blockers, []);
+  assert.equal(bath.condition, 'work');
+  const logs = parseHouseOffer(
+    offer('Modernisiert, Scheitholzheizung mit Heizkörpern, Original-Kastenfenster.'),
+  );
+  assert.equal(logs.heating, 'stoves');
+  assert.equal(logs.condition, 'work');
   const card = (id, price_eur, area_m2, title = 'Einfamilienhaus') => ({
     id: `c${id}`,
     url: `https://x/${id}`,
