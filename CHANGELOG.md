@@ -5,6 +5,7 @@ Neueste Änderungen zuerst. Ältere Prüfberichte liegen in [docs/archiv](docs/a
 ## Investitionssuche für kleine Budgets
 
 - Kleine Firmen (`npm run business`): acht Ideen mit Eigenarbeit im Vergleich, mit bezahlter Arbeitszeit, Bürostunden, Anlaufzeit und Verlust bei Abbruch (`src/service-business.mjs`). Mit `--offers` zusätzlich Firmen aus der öffentlichen Nachfolgebörse nexxt-change mit Höchstpreis aus Gewinn und Arbeitszeit (`src/firm-offers.mjs`).
+- Neuer Befehl `npm run sublet`: sucht große Lagerräume, vergleicht sie mit kleinen in der Nähe und rechnet raumweise Weitervermietung mit fester Miete und mit Umsatzmiete.
 - Firmenrechnung: Rauchwarnmelder erneuern als neue Idee, dazu Umsatzsteuer nach Überschreiten der Kleinunternehmergrenze und Zusatzkosten für eine zweite Leistung.
 - Waldstücke messen (`npm run forest`, `src/forest.mjs`): findet das Flurstück im Kataster, liest Baumhöhe, Holzmasse und Baumarten aus den freien Satellitenkarten des DLR und nennt den Höchstpreis. Kataster und Luftbild jetzt auch für Sachsen und Thüringen.
 - Neuer Suchlauf `scripts/find-investments.mjs` und MCP-Aktion `investment_hunt`: suchen, bewerten, in eine Rangfolge bringen. Ausgabe als Markdown oder JSON.
