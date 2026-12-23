@@ -24,6 +24,13 @@ export const CADASTRE = {
     picture: ['https://opendata.lgln.niedersachsen.de/doorman/noauth/dop_wms', 'ni_dop20'],
     zone: 32,
   },
+  // North Rhine-Westphalia answers in GeoJSON instead of WFS.
+  nw: {
+    parcels: 'https://ogc-api.nrw.de/lika/v1/collections/flurstueck/items',
+    picture: ['https://www.wms.nrw.de/geobasis/wms_nw_dop', 'nw_dop_rgb'],
+    zone: 32,
+    json: true,
+  },
   rp: {
     parcels: 'https://geo5.service24.rlp.de/wfs/alkis_rp.fcgi',
     picture: ['https://geo4.service24.rlp.de/wms/rp_dop20.fcgi', 'rp_dop20'],
@@ -83,7 +90,30 @@ export function fromUTM([x, y], zone = 33) {
   return { lat, lon };
 }
 
+const usesOf = (text) =>
+  String(text ?? '')
+    .split('|')
+    .filter(Boolean)
+    .map((x) => ({ use: x.split(';')[0], area_m2: Number(x.split(';')[1]) || 0 }));
+
+function readGeoJSON(text) {
+  const { features } = JSON.parse(text);
+  if (!Array.isArray(features)) throw new Error('Kataster nicht lesbar');
+  return features.map(({ properties: p, geometry }) => ({
+    number: String(p.flstnrzae) + (p.flstnrnen ? `/${p.flstnrnen}` : ''),
+    district: p.gemarkung ?? '',
+    section: String(p.flur ?? '').replace(/^0*(?=\d)/, ''),
+    area_m2: Math.round(Number(p.flaeche)) || 0,
+    name: p.lagebeztxt ?? '',
+    uses: usesOf(p.tntxt),
+    rings: (geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates)
+      .flat()
+      .map((ring) => ring.map(([lon, lat]) => toUTM({ lat, lon }, 32))),
+  }));
+}
+
 export function readParcels(xml) {
+  if (String(xml ?? '').startsWith('{')) return readGeoJSON(xml);
   return String(xml ?? '')
     .split(/<(?:\w+:)?Flurstueck /)
     .slice(1)
@@ -97,10 +127,7 @@ export function readParcels(xml) {
         section: get('flur').replace(/^(?:Flur )?0*(?=\d)/, ''),
         area_m2: Number(get('flaeche')) || 0,
         name: get('lagebeztxt'),
-        uses: get('tntxt')
-          .split('|')
-          .filter(Boolean)
-          .map((x) => ({ use: x.split(';')[0], area_m2: Number(x.split(';')[1]) || 0 })),
+        uses: usesOf(get('tntxt')),
         rings: [...part.matchAll(/<(?:\w+:)?posList[^>]*>([^<]+)/g)].map((m) => {
           const v = m[1].trim().split(/\s+/).map(Number);
           return v.flatMap((_, i) => (i % 2 ? [] : [[v[i], v[i + 1]]]));
@@ -171,7 +198,22 @@ export function describeLot(own, parcels) {
   };
 }
 
+// Parcels in a square, optionally only those of one exact size.
+export function geoJSONParcelsURL(state, [x, y], half, area) {
+  const corners = [
+    [x - half, y - half],
+    [x + half, y + half],
+  ].map((c) => fromUTM(c, zoneOf(state)));
+  return `${CADASTRE[state].parcels}?${new URLSearchParams({
+    f: 'json',
+    limit: '1000',
+    bbox: corners.map((c) => `${c.lon.toFixed(6)},${c.lat.toFixed(6)}`).join(','),
+    ...(area ? { flaeche: String(area) } : {}),
+  })}`;
+}
+
 export function parcelsURL(state, [x, y], half = 700) {
+  if (CADASTRE[state].json) return geoJSONParcelsURL(state, [x, y], half);
   const box = [x - half, y - half, x + half, y + half].map((v) => v.toFixed(0));
   const crs = `urn:ogc:def:crs:EPSG::258${zoneOf(state)}`;
   const query = new URLSearchParams({

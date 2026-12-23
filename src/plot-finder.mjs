@@ -6,6 +6,7 @@ import {
   CADASTRE,
   centre,
   fromUTM,
+  geoJSONParcelsURL,
   parcelsURL,
   pictureURL,
   readParcels,
@@ -24,6 +25,8 @@ export const PLOT_FINDER = {
   // One percent of slope is nothing; from here on a house needs walls, piles or a basement.
   steep_pct: 15,
   narrow_m: 12,
+  // Three metres to each boundary are kept free, so less than this leaves only a slim house.
+  tight_m: 15,
   sloping_pct: 8,
   radius_m: 4000,
 };
@@ -35,6 +38,7 @@ const STATES = {
   mv: ['mecklenburg-vorpommern', 61],
   ni: ['niedersachsen', 2428],
   rp: ['rheinland-pfalz', 4938],
+  nw: ['nordrhein-westfalen', 928],
 };
 // Said in the text of vineyards, gardens and rock faces that are listed as building plots.
 const NOT_BUILDABLE =
@@ -71,6 +75,7 @@ export const plotFinderPages = (pages = 3) => {
 
 const AVE = 'http://repository.gdi-de.org/schemas/adv/produkt/alkis-vereinfacht/2.0';
 export function parcelsBySizeURL(state, [x, y], area, radius = PLOT_FINDER.radius_m) {
+  if (CADASTRE[state].json) return geoJSONParcelsURL(state, [x, y], radius, area);
   const srs = `urn:ogc:def:crs:EPSG::258${zoneOf(state)}`;
   const literal = (tag, v) => `<fes:${tag}><fes:Literal>${v}</fes:Literal></fes:${tag}>`;
   const corner = (tag, d) => `<gml:${tag}>${Math.round(x + d)} ${Math.round(y + d)}</gml:${tag}>`;
@@ -179,7 +184,7 @@ export async function buildingValue(state, spot, fetcher) {
   const point = fromUTM(spot, zoneOf(state));
   if (state === 'ni')
     return officialLandValue({ state, latitude: point.lat, longitude: point.lon }, fetcher);
-  if (state === 'rp' || state === 'mv') return publishedValue(point, fetcher);
+  if (['rp', 'mv', 'nw'].includes(state)) return publishedValue(point, fetcher);
   return state === 'sn'
     ? saxonyValue(point, fetcher, 'building')
     : brandenburgValue(point, fetcher, 'building');
@@ -347,12 +352,45 @@ const NEVER_BUILT = /wald|laubholz|nadelholz|verkehr|weingarten|gewässer|graben
 // "ca. 1.000 m²" is a guess and would find a stranger's land.
 export const exactSize = (area) => Number.isInteger(area) && area % 50 !== 0;
 
+const namedParcels = (said) =>
+  new Set(
+    [...said.matchAll(/(?:Flurst(?:ück|\.)?|Fl(?:st)?\.)\s*(?:Nr\.?\s*)?(\d+(?:\/\d+)?)/gi)].map(
+      (m) => m[1],
+    ),
+  );
+// A parcel the seller names is taken even if it looks too narrow to build on.
+const namedBy = (said, parcel) => namedParcels(said).has(parcel.number);
+const sameSize = (list, area) => Math.abs(list.reduce((sum, p) => sum + p.area_m2, 0) - area) <= 1;
 const buildable = (list, area) =>
-  Math.abs(list.reduce((sum, p) => sum + p.area_m2, 0) - area) <= 1 &&
+  sameSize(list, area) &&
   list.some((p) => widthOf(p) >= PLOT_FINDER.narrow_m) &&
   !list.some((p) => p.uses.some((u) => NEVER_BUILT.test(u.use) && u.area_m2 > p.area_m2 / 2));
 
 // Returns places that fit, each a list of one or two parcels.
+// A neighbour's house on the boundary often comes with a registered duty to keep this side free.
+// Only North Rhine-Westphalia offers its buildings in the same open form as its parcels.
+export async function housesOnBoundary(state, parcels, fetcher) {
+  if (!CADASTRE[state].json) return null;
+  const spot = centre(parcels);
+  const { text } = await fetcher(
+    geoJSONParcelsURL(state, spot, 60).replace('/flurstueck/', '/gebaeude_bauwerk/'),
+    { maxBytes: 12_000_000 },
+  );
+  const { features } = JSON.parse(text);
+  if (!Array.isArray(features)) throw new Error('Gebäude nicht lesbar');
+  const own = parcels.flatMap((p) => p.rings);
+  const name = parcels[0].name;
+  return features
+    .filter((f) => f.properties.lagebeztxt && f.properties.lagebeztxt !== name)
+    .filter((f) => {
+      const polygons =
+        f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates;
+      const walls = polygons.flat().map((r) => r.map(([lon, lat]) => toUTM({ lat, lon }, 32)));
+      return touches({ rings: walls }, { rings: own });
+    })
+    .map((f) => f.properties.lagebeztxt);
+}
+
 export async function findParcels(offer, fetcher) {
   const zone = zoneOf(offer.state);
   const spot = toUTM(offer.point ?? { lat: offer.latitude, lon: offer.longitude }, zone);
@@ -368,14 +406,19 @@ export async function findParcels(offer, fetcher) {
       ? parcelsURL(offer.state, spot)
       : parcelsBySizeURL(offer.state, spot, offer.area_m2);
   const { text } = await fetcher(url, { maxBytes: 12_000_000 });
-  const fits = readParcels(text).filter((p) => buildable([p], offer.area_m2));
+  const parcels = readParcels(text);
+  const named = parcels.filter((p) => namedBy(said, p) && sameSize([p], offer.area_m2));
+  if (named.length) return likelyParcels(named, said).map((p) => [p]);
+  const fits = parcels.filter((p) => buildable([p], offer.area_m2));
   return likelyParcels(fits, said).map((p) => [p]);
 }
 
 async function placesAround(offer, spot, said, fetcher) {
   const { text } = await fetcher(parcelsURL(offer.state, spot, 150), { maxBytes: 12_000_000 });
   const parcels = readParcels(text);
-  const single = parcels.filter((p) => buildable([p], offer.area_m2));
+  const single = parcels.filter(
+    (p) => sameSize([p], offer.area_m2) && (namedBy(said, p) || buildable([p], offer.area_m2)),
+  );
   if (single.length) return likelyParcels(single, said).map((p) => [p]);
   const pairs = parcels.flatMap((a, i) =>
     parcels
@@ -395,11 +438,7 @@ async function placesAround(offer, spot, said, fetcher) {
 export function likelyParcels(parcels, said) {
   const low = said.toLowerCase();
   const says = (word) => word.length > 3 && low.includes(word.toLowerCase());
-  const numbers = new Set(
-    [...said.matchAll(/(?:Flurst(?:ück|\.)?|Fl(?:st)?\.)\s*(?:Nr\.?\s*)?(\d+(?:\/\d+)?)/gi)].map(
-      (m) => m[1],
-    ),
-  );
+  const numbers = namedParcels(said);
   const street = (p) => p.name.split(';')[0].replace(/\s*\d.*$/, '');
   const tests = [
     (p) => numbers.has(p.number),
@@ -441,9 +480,15 @@ export function judgePlot({ offer, matches, budget_eur, income_tax_percent = 35 
       faults.push('Im Flächennutzungsplan keine Baufläche: Der Richtwert gilt hier nicht.');
     if (worst.flood?.length) faults.push(`Hochwasserfläche: ${worst.flood.join(', ')}.`);
   }
+  // What the plot was offered for before, unsold, is the most a resale can bring.
+  const resale = (eur_m2) =>
+    Math.min(
+      Math.round(eur_m2 * offer.area_m2 * PLOT_FINDER.resale_share),
+      offer.old_price_eur > offer.price_eur ? offer.old_price_eur : Infinity,
+    );
   const model = evaluatePlot({
     price_eur: offer.price_eur,
-    resale_eur: Math.round(worst.value.eur_m2 * offer.area_m2 * PLOT_FINDER.resale_share),
+    resale_eur: resale(worst.value.eur_m2),
     state: offer.state,
     purchase_fee_pct: 2,
     income_tax_percent,
@@ -455,6 +500,8 @@ export function judgePlot({ offer, matches, budget_eur, income_tax_percent = 35 
       /grünland|landwirtschaft|acker|wiese|gehölz|garten/i.test(u.use),
     ) ?? false;
   const max = model.max_purchase_price_eur;
+  const narrow = Math.max(...(worst.parcels ?? [worst.parcel]).map(widthOf));
+  const tight = matches.length === 1 && narrow < PLOT_FINDER.tight_m;
   const good = !faults.length && max >= offer.price_eur;
   const top = Math.max(...matches.map((m) => m.value.eur_m2));
   // Several places fit and only the better ones would carry the price: worth a question.
@@ -464,7 +511,7 @@ export function judgePlot({ offer, matches, budget_eur, income_tax_percent = 35 
     top > worst.value.eur_m2 &&
     evaluatePlot({
       price_eur: offer.price_eur,
-      resale_eur: Math.round(top * offer.area_m2 * PLOT_FINDER.resale_share),
+      resale_eur: resale(top),
       state: offer.state,
       purchase_fee_pct: 2,
       income_tax_percent,
@@ -472,7 +519,7 @@ export function judgePlot({ offer, matches, budget_eur, income_tax_percent = 35 
     }).max_purchase_price_eur >= offer.price_eur;
   return {
     verdict: good
-      ? matches.length === 1 && !openLand
+      ? matches.length === 1 && !openLand && !tight && !worst.walls?.length
         ? 'MAX_BID'
         : 'MARGINAL'
       : open
@@ -490,6 +537,19 @@ export function judgePlot({ offer, matches, budget_eur, income_tax_percent = 35 
         ? [
             'Laut Kataster heute Grünland oder Garten: Baurecht vor dem Kauf bei der Gemeinde klären.',
           ]
+        : []),
+      ...(tight
+        ? [
+            `Schmal: im Mittel ${narrow} m breit, nach den Grenzabständen bleiben etwa ${Math.max(0, Math.round(narrow - 6))} m Hausbreite.`,
+          ]
+        : []),
+      ...(worst.walls?.length
+        ? [
+            `Nachbarhaus auf der Grenze (${worst.walls.join(', ')}): Baulastauszug holen. Eine Abstandsbaulast kann das Bauen verhindern.`,
+          ]
+        : []),
+      ...(offer.old_price_eur > offer.price_eur
+        ? [`Früher für ${euro(offer.old_price_eur)} angeboten und nicht verkauft.`]
         : []),
       ...(worst.zoned
         ? [
@@ -575,6 +635,7 @@ export async function checkPlots(
         m.slope_pct = await parcelSlope(offer.state, m.parcel, fetcher);
         m.flood = await floodAt(offer.state, m.spot, fetcher);
         m.zoned = await zonedFor(offer.state, m.spot, fetcher);
+        m.walls = await housesOnBoundary(offer.state, m.parcels, fetcher);
         m.picture = pictureURL(offer.state, m.parcels).url;
       }
     } catch (e) {

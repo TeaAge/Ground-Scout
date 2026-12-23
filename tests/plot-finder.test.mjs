@@ -7,6 +7,7 @@ import {
   findPlots,
   floodAt,
   hesseValue,
+  housesOnBoundary,
   judgePlot,
   likelyParcels,
   parcelSlope,
@@ -178,6 +179,79 @@ test('a street in the advert finds a plot made of two parcels', async () => {
   );
   assert.equal(seen.length, 1);
   assert.deepEqual(await findParcels(offer(), fetcher), []);
+});
+
+test('North Rhine-Westphalia: parcels by size, and a house on the boundary is noticed', async () => {
+  const box = (lon, lat, w, h) => [
+    [
+      [lon, lat],
+      [lon + w, lat],
+      [lon + w, lat + h],
+      [lon, lat + h],
+      [lon, lat],
+    ],
+  ];
+  const feature = (properties, coordinates) => ({
+    properties,
+    geometry: { type: 'MultiPolygon', coordinates: [coordinates] },
+  });
+  const land = feature(
+    { flstnrzae: '14', flstnrnen: '2', gemarkung: 'Musterdorf', flur: '007', flaeche: 919.0 },
+    box(8, 51, 0.0004, 0.0003),
+  );
+  const houses = [
+    feature({ lagebeztxt: 'Neuer Weg 13' }, box(8.0004, 51.0001, 0.0001, 0.0001)),
+    feature({ lagebeztxt: 'Neuer Weg 15' }, box(8.0006, 51.0001, 0.0001, 0.0001)),
+    feature({}, box(8.0004, 51, 0.00005, 0.00005)),
+  ];
+  const seen = [];
+  const fetcher = async (u) => {
+    seen.push(u);
+    return {
+      text: JSON.stringify({ features: u.includes('gebaeude_bauwerk') ? houses : [land] }),
+    };
+  };
+  const [found] = await findParcels(offer({ state: 'nw', latitude: 51, longitude: 8 }), fetcher);
+  assert.equal(found[0].number, '14/2');
+  assert.equal(found[0].section, '7');
+  assert.match(seen[0], /flaeche=919/);
+  assert.deepEqual(await housesOnBoundary('nw', found, fetcher), ['Neuer Weg 13']);
+  assert.equal(await housesOnBoundary('he', found, fetcher), null);
+  const judged = judgePlot({
+    offer: offer({ text: '', price_eur: 9000 }),
+    matches: [match(120, { walls: ['Neuer Weg 13'] })],
+    budget_eur: 30000,
+  });
+  assert.equal(judged.verdict, 'MARGINAL');
+  assert.match(judged.reasons.join(' '), /Baulastauszug/);
+});
+
+test('a parcel named by the seller counts even when it is narrow, with a warning', async () => {
+  const strip = (no) =>
+    `<ave:Flurstueck gml:id="${no}"><ave:flaeche>600</ave:flaeche><ave:flstnrzae>${no}</ave:flstnrzae><ave:gemarkung>Musterdorf</ave:gemarkung><ave:lagebeztxt>Weg</ave:lagebeztxt><gml:posList>500000 5600000 500010 5600000 500010 5600060 500000 5600060 500000 5600000</gml:posList></ave:Flurstueck>`;
+  const fetcher = async () => ({ text: strip(144) + strip(145) });
+  const said = offer({ area_m2: 600, price_eur: 9000, text: 'Flur 7, Flurstück 144' });
+  const [parcels, ...rest] = await findParcels(said, fetcher);
+  assert.equal(parcels[0].number, '144');
+  assert.equal(rest.length, 0);
+  const judged = judgePlot({
+    offer: said,
+    matches: [{ ...match(120), parcel: parcels[0], parcels }],
+    budget_eur: 30000,
+  });
+  assert.equal(judged.verdict, 'MARGINAL');
+  assert.match(judged.reasons.join(' '), /etwa 4 m Hausbreite/);
+});
+
+test('an earlier price that nobody paid caps the resale', () => {
+  const max = (old_price_eur) =>
+    judgePlot({
+      offer: offer({ text: '', price_eur: 9000, old_price_eur }),
+      matches: [match(120)],
+      budget_eur: 30000,
+    }).max_price_eur;
+  assert.ok(max(30000) < max(null));
+  assert.equal(max(5000), max(null));
 });
 
 test('gardens and rock faces listed as plots are rejected', () => {

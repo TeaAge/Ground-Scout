@@ -64,7 +64,7 @@ Erst Baurecht, dann Kauf (billige Gärten und Wiesen neben Bauplätzen, etwa 10 
 npm run option -- --budget 30000
 ```
 
-Billige Bauplätze gegen den amtlichen Richtwert prüfen (Hessen, Niedersachsen, Rheinland-Pfalz, Ostdeutschland ohne Sachsen-Anhalt; findet über die genaue Fläche das Flurstück, misst Hang und Hochwasser; rund 7 Minuten, höchstens einmal am Tag):
+Billige Bauplätze gegen den amtlichen Richtwert prüfen (Hessen, Niedersachsen, Nordrhein-Westfalen, Rheinland-Pfalz, Ostdeutschland ohne Sachsen-Anhalt; findet über die genaue Fläche das Flurstück, misst Hang und Hochwasser; rund 7 Minuten, höchstens einmal am Tag):
 
 ```bash
 npm run plots -- --budget 30000
@@ -128,6 +128,8 @@ Bestanden heißt: am Angebotspreis NICHT SCHLECHT oder GUT.
 - Kleine Waldstücke (1 bis 3 ha) kosten in Ostdeutschland rund 0,6 €/m², egal wie viel Holz darauf steht. Trotzdem lohnt es nicht: Unter 500 Festmetern frisst die Ernte den Erlös, tragbar sind nur 0,04 bis 0,16 €/m². Teurer verkaufen in kleinen Stücken klappt nur im Berliner Umland; die Berichte für Prignitz, Elbe-Elster und Ostprignitz-Ruppin finden keinen Größeneffekt. Auf Kampfmittel achten.
 - Billiger Bauplatz weit unter dem Richtwert: zuerst den Hang messen. „Leichte Hanglage“ waren in einem Fall 29 % Gefälle; der Platz hatte schon zum doppelten Preis keinen Käufer gefunden. Danach den Verkaufsstand auf der Seite des Maklers ansehen: Anzeigen bleiben nach dem Verkauf oft online.
 - Billiger Bauplatz im Dorf, privat inseriert: Der Prüfer nannte einen Kauf rund 25 % unter dem Inserat `NICHT SCHLECHT` (60 %), zum inserierten Preis `SCHLECHTES INVESTMENT`. Entscheidend waren drei Dinge: Kaufvertrag unter der Bedingung eines positiven Bauvorbescheids, amtlicher Richtwert mit Zustand „B“ und Lage in einer Baufläche des Flächennutzungsplans. Kartenfotos der Anzeige zeigen oft die Flurstücksnummern. Steht derselbe Platz woanders teurer und unverkauft, ist jener Preis die Obergrenze für den Wiederverkauf.
+- Baulücke zwischen Häusern: im Kataster nachsehen, ob ein Nachbarhaus auf der Grenze steht. Dann gibt es oft eine Abstandsbaulast, die das Bauen verhindert; ein Auszug aus dem Baulastenverzeichnis klärt es für wenig Geld. In Nordrhein-Westfalen prüft das Werkzeug die Grenze selbst. Von der Breite je 3 m Abstand abziehen.
+- Der Richtwert gilt oft nur für den vorderen Teil: Bei großen Plätzen am Hang war nur die Hälfte Bauland, der Rest Wald im Naturschutzgebiet. Auf Preissenkungen und Anzeigen unter falschem Ort achten.
 - Flächennutzungsplan in Rheinland-Pfalz: Suche nach „Siedlungsflächen FNP“ auf `https://www.geoportal.rlp.de`; der Norden ist im Werkzeug eingebaut.
 - Verkauf gegen Mindestgebot: Der Preis ist nur die Untergrenze. Ein Platz mit 80 €/m² Richtwert für 20.000 € galt einem Prüfer als `NICHT SCHLECHT` (55 %), war aber schon verkauft.
 - Landgesellschaften der Länder setzen das Mindestgebot nahe am Richtwert an: 17.000 € für 2.450 m² klangen billig, der Richtwert lag bei 9 €/m².

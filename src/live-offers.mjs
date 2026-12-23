@@ -74,6 +74,10 @@ export function classifiedOffer(html, url) {
     details,
     price_eur: priceOf(priceText),
     negotiable: /VB/.test(priceText),
+    // Struck-through price: nobody paid it.
+    old_price_eur: priceOf(
+      clean(document.querySelector('#viewad-price ~ [class*="old-price"]')?.textContent),
+    ),
     area_m2: area ? deNumber(area[1] || area[2]) : null,
     location,
     state: geo?.state ?? null,
