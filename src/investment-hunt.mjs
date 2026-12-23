@@ -1,0 +1,434 @@
+// One run: search, evaluate and rank concrete offers for a small budget and own labour.
+import { STATES } from './core.mjs';
+import { evaluateAuctionGarage, garageRentLevel, groupAuctionGarages } from './auction-garages.mjs';
+import { validate } from './finance.mjs';
+import {
+  evaluateFlat,
+  parseFlatOffer,
+  placeSearchURL,
+  rentLevel,
+  saleLevel,
+} from './flat-deals.mjs';
+import { postalLocation } from './geography.mjs';
+import { DECISION_RULE } from './investment-models.mjs';
+import {
+  classifiedCards,
+  classifiedOffer,
+  classifiedURL,
+  distanceKm,
+  readPages,
+} from './live-offers.mjs';
+import { fetchPublic } from './network.mjs';
+import { evaluateRooftopSupply } from './rooftop-supply.mjs';
+import { auctions } from './sources.mjs';
+
+const STATE_CODES = Object.keys(STATES).filter((s) => s !== 'all');
+export const HUNT_STRATEGIES = ['auction_garages', 'flats', 'rooftop_supply'];
+export const HUNT_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    budget_eur: { type: 'number', minimum: 3000, maximum: 250000, default: 50000 },
+    income_tax_percent: { type: 'number', minimum: 0, maximum: 60, default: 35 },
+    strategies: {
+      type: 'array',
+      items: { type: 'string', enum: HUNT_STRATEGIES },
+      default: HUNT_STRATEGIES,
+    },
+    states: {
+      type: 'array',
+      items: { type: 'string', enum: STATE_CODES },
+      default: STATE_CODES,
+      description: 'Bundesländer für Versteigerungen.',
+    },
+    flat_terms: {
+      type: 'array',
+      items: { type: 'string', pattern: '^[a-z0-9-]{3,40}$' },
+      maxItems: 12,
+      default: ['kapitalanlage', 'vermietet', 'renovierungsbeduerftig', 'sanierungsbeduerftig'],
+    },
+    max_places: { type: 'integer', minimum: 1, maximum: 60, default: 24 },
+    limit: { type: 'integer', minimum: 1, maximum: 50, default: 12 },
+  },
+};
+
+const slug = (town) =>
+  town
+    .toLowerCase()
+    .replaceAll('ä', 'ae')
+    .replaceAll('ö', 'oe')
+    .replaceAll('ü', 'ue')
+    .replaceAll('ß', 'ss')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+const placeId = (url) => /-(\d+)$/.exec(url || '')?.[1] ?? null;
+const garagePage = (id) => `https://www.kleinanzeigen.de/s-garage-lagerraum/c197l${id}`;
+
+// Place ids are only visible in advert links, so any housing advert of the town reveals them.
+// Places with too few garage rents get a second round with more neighbouring places.
+async function garageCards(groups, options) {
+  const towns = new Map(groups.filter((g) => g.postcode && g.town).map((g) => [g.postcode, g]));
+  const errors = [];
+  const read = async (urls) => {
+    const r = await readPages([...new Set(urls)], classifiedCards, options);
+    errors.push(...r.errors);
+    return r.pages.flatMap((p) => p.value);
+  };
+  const housing = [];
+  const cards = [];
+  const seen = new Set();
+  const near = (postcode) => {
+    const here = postalLocation(postcode);
+    const list = [...housing, ...cards]
+      .map((c) => ({
+        id: placeId(c.url),
+        km: c.location?.startsWith(postcode) ? 0 : distanceKm(here, c),
+      }))
+      .filter((c) => c.id && c.km != null && c.km <= 15)
+      .sort((a, b) => a.km - b.km);
+    return [...new Set(list.map((c) => c.id))];
+  };
+  const open = () => [...towns.keys()].filter((postcode) => !near(postcode).length);
+  const search = (category, code) => (postcode) =>
+    classifiedURL({ category, code, term: slug(towns.get(postcode).town) });
+  housing.push(...(await read([...towns.keys()].map(search('wohnung-mieten', 203)))));
+  housing.push(...(await read(open().map(search('haus-kaufen', 208)))));
+
+  const readGarages = async (ids) => {
+    const fresh = [...new Set(ids)].filter((id) => !seen.has(id));
+    fresh.forEach((id) => seen.add(id));
+    cards.push(...(await read(fresh.map(garagePage))));
+  };
+  await readGarages([...towns.keys()].flatMap((postcode) => near(postcode).slice(0, 2)));
+  const isThin = (g) =>
+    garageRentLevel(cards, { postcode: g.postcode, kind: g.kind }).evidence !== 'good';
+  const thin = [...towns.values()].filter(isThin);
+  housing.push(
+    ...(await read(
+      thin.flatMap((g) =>
+        near(g.postcode)
+          .slice(0, 2)
+          .flatMap((id) => [
+            `https://www.kleinanzeigen.de/s-wohnung-mieten/c203l${id}`,
+            `https://www.kleinanzeigen.de/s-haus-kaufen/c208l${id}`,
+          ]),
+      ),
+    )),
+  );
+  // Garage adverts name further places, so the circle widens once more where needed.
+  await readGarages(thin.flatMap((g) => near(g.postcode).slice(0, 8)));
+  await readGarages(thin.filter(isThin).flatMap((g) => near(g.postcode).slice(0, 12)));
+  return { cards, errors };
+}
+
+async function huntGarages(p, ctx) {
+  const settled = await Promise.allSettled(
+    p.states.map((state) =>
+      ctx.auctions(state, { zvg_obj_types: ['9', '10', '11', '12'], robots_policy: 'respect' }),
+    ),
+  );
+  const errors = settled.flatMap((r, i) =>
+    r.status === 'rejected'
+      ? [{ url: `ZVG ${p.states[i]}`, error: String(r.reason?.message || r.reason).slice(0, 200) }]
+      : [],
+  );
+  const rows = settled.flatMap((r) => (r.status === 'fulfilled' ? r.value.items : []));
+  const groups = groupAuctionGarages(rows, { maxValuationEur: p.budget_eur });
+  // Cheap units first: rents hardly differ by a factor of ten, valuations do.
+  const chosen = groups.sort((a, b) => a.valuation_eur - b.valuation_eur).slice(0, p.max_places);
+  const { cards, errors: readErrors } = await garageCards(chosen, ctx.read);
+  const candidates = chosen.map((g) => {
+    const rent = garageRentLevel(cards, { postcode: g.postcode, kind: g.kind });
+    const common = {
+      strategy: 'auction_garages',
+      title: `${g.units.length > 1 ? `${g.units.length} × ` : ''}${g.title}`,
+      location: g.location,
+      url: g.units[0].url,
+      units: g.units,
+      price_eur: g.valuation_eur,
+      price_kind: 'Verkehrswert je Einheit, kein Kaufpreis',
+      evidence: { rent },
+    };
+    if (!rent.planning_rent_eur)
+      return {
+        ...common,
+        verdict: 'UNKNOWN',
+        reasons: ['Keine vergleichbare Miete im Umkreis von 15 km.'],
+      };
+    const affordable = Math.max(
+      1,
+      Math.min(g.units.length, Math.floor(p.budget_eur / (g.valuation_eur * 1.15 + 600))),
+    );
+    const model = evaluateAuctionGarage({
+      valuation_eur: g.valuation_eur,
+      units: affordable,
+      state: g.state,
+      rent_eur_month: rent.planning_rent_eur,
+      income_tax_percent: p.income_tax_percent,
+      budget_eur: p.budget_eur,
+    });
+    const ratio = model.max_bid_pct_of_valuation;
+    // Below half the valuation the court refuses the bid at the first date (§ 85a ZVG), and
+    // below seven tenths a creditor may ask for refusal (§ 74a ZVG).
+    const verdict = model.verdict === 'PASS' ? 'PASS' : ratio >= 50 ? 'BID_LIMIT' : 'REJECT';
+    const reasons = [...model.reasons];
+    if (verdict === 'BID_LIMIT')
+      reasons.push(
+        `Nur bis ${model.max_bid_eur} € je Einheit bieten (${ratio} % des Verkehrswerts).`,
+      );
+    if (verdict === 'BID_LIMIT' && ratio < 70)
+      reasons.push(
+        'Unter 70 % kann ein Gläubiger beim ersten Termin die Versagung beantragen (§ 74a ZVG).',
+      );
+    const need = model.required_rent_eur;
+    if (need.at_valuation)
+      reasons.push(
+        `Zum vollen Verkehrswert sind ${need.at_valuation} € Miete nötig, bei 70 % noch ${need.at_70_pct} €; niedrigstes Angebot im Umkreis ${rent.lowest} €, dazu ${rent.wanted_ads} Gesuche.`,
+      );
+    if (rent.evidence !== 'good')
+      reasons.push(`Mietbeleg schwach: ${rent.offers} Vergleichsangebote.`);
+    return {
+      ...common,
+      verdict,
+      reasons,
+      max_price_eur: model.max_bid_eur,
+      units_in_budget: affordable,
+      model,
+      checks: [
+        'Gutachten und Teilungserklärung im Browser oder beim Gericht einsehen (robots.txt sperrt den automatischen Abruf).',
+        'Zustand, Nutzung und Mietverträge; Hausgeld, Rücklage und beschlossene Sonderumlagen bei der Verwaltung erfragen.',
+        'Testanzeige für die Garage schalten oder drei Vermieter am Ort anrufen: Die Miete entscheidet.',
+      ],
+    };
+  });
+  return { candidates, found: groups.length, errors: [...errors, ...readErrors] };
+}
+
+async function huntFlats(p, ctx) {
+  const lists = await readPages(
+    p.flat_terms.flatMap((term) =>
+      [1, 2].map((page) => classifiedURL({ category: 'wohnung-kaufen', code: 196, term, page })),
+    ),
+    classifiedCards,
+    ctx.read,
+  );
+  const cards = [...new Map(lists.pages.flatMap((x) => x.value).map((c) => [c.id, c])).values()]
+    .filter((c) => c.price_eur >= 5000 && c.price_eur <= p.budget_eur)
+    .filter((c) => !/gesuch|\bsuche\b|ankauf|versteiger|salon|ablöse|inventar/i.test(c.text))
+    .sort((a, b) => a.price_eur / (a.area_m2 || 40) - b.price_eur / (b.area_m2 || 40))
+    .slice(0, p.max_places * 2);
+  const details = await readPages(
+    cards.map((c) => c.url),
+    classifiedOffer,
+    ctx.read,
+  );
+  const offers = details.pages
+    .flatMap((x) => (x.value ? [parseFlatOffer(x.value)] : []))
+    .filter((x) => x.area_m2 >= 18 && !x.blockers.length && !x.unavailable && x.use !== 'unknown')
+    .slice(0, p.max_places);
+  const buyPage = (url) => placeSearchURL(url, { category: 'wohnung-kaufen', code: 196 });
+  const local = await readPages(
+    [
+      ...new Set(
+        offers.flatMap((x) => [
+          placeSearchURL(x.url),
+          ...(x.use === 'vacant' ? [buyPage(x.url)] : []),
+        ]),
+      ),
+    ].filter(Boolean),
+    classifiedCards,
+    ctx.read,
+  );
+  const page = new Map(local.pages.map((x) => [x.url, x.value]));
+  const candidates = offers.map((x) => {
+    const rent = rentLevel(page.get(placeSearchURL(x.url)) || [], x.area_m2);
+    const sale = saleLevel(page.get(buyPage(x.url)) || [], x.area_m2, {
+      exclude: x.url,
+      postcode: x.location?.slice(0, 5),
+    });
+    const common = {
+      strategy: 'flats',
+      title: x.title,
+      location: x.location,
+      url: x.url,
+      price_eur: x.price_eur,
+      price_kind: 'Angebotspreis',
+      evidence: { rent, sale },
+      offer: x,
+    };
+    if (!rent.reliable)
+      return {
+        ...common,
+        verdict: 'UNKNOWN',
+        reasons: ['Weniger als sechs vergleichbare Mietangebote am Ort.'],
+      };
+    const heavy = x.renovation_level === 'heavy';
+    const model = evaluateFlat({
+      price_eur: x.price_eur,
+      area_m2: x.area_m2,
+      state: x.state || 'unknown',
+      market_rent_eur_m2: Math.round(rent.q25 * 95) / 100,
+      current_rent_eur_month: x.rent_eur_month || 0,
+      sale_comp_eur_m2: sale.reliable ? sale.q25 : 0,
+      broker_eur: x.broker_eur,
+      income_tax_percent: p.income_tax_percent,
+      budget_eur: p.budget_eur,
+      ...(heavy ? { renovation_eur_m2: 250, diy_hours_m2: 6, renovation_months: 8 } : {}),
+      ...(x.owner_cost_eur_month ? { owner_cost_eur_month: x.owner_cost_eur_month } : {}),
+    });
+    return {
+      ...common,
+      verdict: model.verdict,
+      reasons: [...model.reasons, ...x.issues],
+      max_price_eur: model.max_purchase_price_eur,
+      model,
+      checks: [
+        'Drei Jahresabrechnungen, Wirtschaftsplan, Rücklage und Protokolle der Eigentümerversammlung.',
+        'Mietvertrag und Zahlungseingänge; Besichtigung mit Fotos des Gemeinschaftseigentums.',
+      ],
+    };
+  });
+  return {
+    candidates,
+    found: cards.length,
+    errors: [...lists.errors, ...details.errors, ...local.errors],
+  };
+}
+
+// No advert states the occupier's consumption, so this strategy yields a threshold, not an offer.
+function rooftopThresholds(p) {
+  return [20000, 30000, 45000, 60000].flatMap((consumption) =>
+    [19, 22].map((price) => {
+      const m = evaluateRooftopSupply({
+        consumption_kwh: consumption,
+        profile: 'commerce',
+        supply_price_ct: price,
+        feed_in_ct: 0,
+        budget_eur: p.budget_eur,
+      });
+      return {
+        consumption_kwh: consumption,
+        supply_price_ct: price,
+        verdict: m.verdict,
+        base_irr_pct: m.base.irr_after_labour_pct,
+        stress_irr_pct: m.stress.irr_after_labour_pct,
+        capital_eur: m.base.capital_eur,
+      };
+    }),
+  );
+}
+
+const RANK = { PASS: 0, BID_LIMIT: 1, MARGINAL: 2, REJECT: 3, UNKNOWN: 4 };
+export async function huntInvestments(
+  input = {},
+  { fetcher = fetchPublic, auctionSearch = auctions, pauseMs = 250, workers = 4 } = {},
+) {
+  const p = validate(HUNT_SCHEMA, input);
+  const ctx = { auctions: auctionSearch, read: { fetcher, workers, pauseMs } };
+  const jobs = { auction_garages: huntGarages, flats: huntFlats };
+  const names = Object.keys(jobs).filter((s) => p.strategies.includes(s));
+  const results = await Promise.all(names.map((s) => jobs[s](p, ctx)));
+  const candidates = results
+    .flatMap((r) => r.candidates)
+    .sort(
+      (a, b) =>
+        RANK[a.verdict] - RANK[b.verdict] ||
+        (b.model?.base.irr_after_labour_pct ?? -99) - (a.model?.base.irr_after_labour_pct ?? -99),
+    );
+  const count = (v) => candidates.filter((c) => c.verdict === v).length;
+  return {
+    status: 'ok',
+    investment_ready: false,
+    decision_rule: DECISION_RULE.text,
+    summary: {
+      pass: count('PASS'),
+      bid_limit: count('BID_LIMIT'),
+      marginal: count('MARGINAL'),
+      reject: count('REJECT'),
+      unknown: count('UNKNOWN'),
+    },
+    searched: Object.fromEntries(
+      names.map((s, i) => [
+        s,
+        {
+          found: results[i].found,
+          evaluated: results[i].candidates.length,
+          errors: results[i].errors.length,
+        },
+      ]),
+    ),
+    candidates: candidates.slice(0, p.limit),
+    ...(p.strategies.includes('rooftop_supply')
+      ? { rooftop_thresholds: rooftopThresholds(p) }
+      : {}),
+    errors: results.flatMap((r) => r.errors).slice(0, 20),
+    limits: [
+      'Szenariorechnung mit Annahmen, keine Anlage- oder Steuerberatung.',
+      'Angebotsmieten und Angebotspreise sind keine Abschlüsse.',
+      'Bei Versteigerungen ist der Zuschlagspreis offen; maßgeblich ist das Höchstgebot.',
+    ],
+  };
+}
+
+const eur = (x) => (x == null ? '–' : `${Math.round(x).toLocaleString('de-DE')} €`);
+const pct = (x) => (x == null ? '–' : `${String(x).replace('.', ',')} %`);
+const LABEL = {
+  PASS: 'besteht',
+  BID_LIMIT: 'nur bis Höchstgebot',
+  MARGINAL: 'knapp',
+  REJECT: 'abgelehnt',
+  UNKNOWN: 'nicht prüfbar',
+};
+const cell = (x) => String(x ?? '–').replace(/[|\r\n]+/g, ' ');
+
+export function huntMarkdown(r) {
+  const lines = [
+    '# Investitionssuche',
+    '',
+    `Regel: ${r.decision_rule}`,
+    '',
+    '| Urteil | Objekt | Ort | Preis oder Verkehrswert | Höchstpreis | Basis-IRR | Stress-IRR | Kapital |',
+    '|---|---|---|---|---|---|---|---|',
+  ];
+  for (const c of r.candidates)
+    lines.push(
+      `| ${LABEL[c.verdict]} | [${cell(c.title).replace(/[[\]]/g, '').slice(0, 60)}](${c.url}) | ${cell(c.location)} | ${eur(c.price_eur)} | ${eur(c.max_price_eur)} | ${pct(c.model?.base.irr_after_labour_pct)} | ${pct(c.model?.stress.irr_after_labour_pct)} | ${eur(c.model?.base.capital_eur)} |`,
+    );
+  const best = r.candidates.filter((c) => RANK[c.verdict] <= 1);
+  if (!best.length)
+    lines.push('', 'Kein Angebot besteht die Regel oder lohnt ein begrenztes Gebot.');
+  for (const c of best) {
+    lines.push('', `## ${cell(c.title)}, ${cell(c.location)}`, '');
+    for (const x of c.reasons) lines.push(`- ${cell(x)}`);
+    if (c.evidence.rent?.planning_rent_eur)
+      lines.push(
+        `- Planmiete ${eur(c.evidence.rent.planning_rent_eur)} im Monat aus ${c.evidence.rent.offers} Angeboten: ${c.evidence.rent.comparables.map((x) => `${eur(x.rent_eur)} (${cell(x.location)}, ${String(x.km).replace('.', ',')} km)`).join('; ')}`,
+      );
+    if (c.units)
+      lines.push(
+        `- Termine: ${c.units.map((u) => `${u.case_number} am ${u.auction_date}`).join('; ')}`,
+      );
+    lines.push(
+      '',
+      'Vor dem Gebot oder Kauf prüfen:',
+      '',
+      ...(c.checks || []).map((x) => `- [ ] ${x}`),
+    );
+  }
+  if (r.rooftop_thresholds) {
+    lines.push(
+      '',
+      '## Dachanlage mit Stromverkauf an einen Betrieb, ohne EEG-Vergütung gerechnet',
+      '',
+      '| Jahresverbrauch | Preis | Urteil | Basis-IRR | Stress-IRR | Kapital |',
+      '|---|---|---|---|---|---|',
+    );
+    for (const x of r.rooftop_thresholds)
+      lines.push(
+        `| ${x.consumption_kwh.toLocaleString('de-DE')} kWh | ${x.supply_price_ct} ct | ${LABEL[x.verdict]} | ${pct(x.base_irr_pct)} | ${pct(x.stress_irr_pct)} | ${eur(x.capital_eur)} |`,
+      );
+  }
+  lines.push('', ...r.limits.map((x) => `- ${x}`));
+  if (r.errors.length) lines.push(`- ${r.errors.length} Quellen waren nicht lesbar.`);
+  return `${lines.join('\n')}\n`;
+}

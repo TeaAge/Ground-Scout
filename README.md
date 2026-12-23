@@ -3,6 +3,19 @@
 
 Privates Recherchewerkzeug für deutschlandweite Grundstücksangebote. **Markdown ist die Standardausgabe für LLMs und Downloads.** Bauland-Hinweise und mögliche Solarflächen bleiben getrennt; 20.000 € sind Gesamtbudget. Preise, Flurstücke, Baurecht und Rentabilität bleiben prüfbedürftig.
 
+## Investitionssuche
+
+```bash
+node scripts/find-investments.mjs --budget 50000 --only auction_garages --states he,nw --out ergebnis.md
+```
+
+Der Lauf sucht konkrete Angebote, vergleicht sie mit Mieten und Preisen am Ort und nennt je Angebot ein Urteil und einen Höchstpreis. Strategien: `auction_garages`, `flats`, `rooftop_supply`. Hinter einem Proxy `NODE_USE_ENV_PROXY=1` setzen. Ein Lauf über alle Bundesländer dauert ein bis zwei Minuten.
+
+- `besteht`: erfüllt die Regel zum genannten Preis.
+- `nur bis Höchstgebot`: lohnt nur, wenn der Zuschlag darunter liegt.
+- Gutachten auf dem ZVG-Portal sind per robots.txt gesperrt. Der Suchlauf ruft sie nicht ab, sie müssen im Browser gelesen werden.
+- Alle Ergebnisse sind Szenarien mit Annahmen, keine Anlage- oder Steuerberatung.
+
 ## Lokal starten
 
 Du brauchst Node.js 24 und npm. Im Projektordner ausführen

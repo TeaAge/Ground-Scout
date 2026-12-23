@@ -1,0 +1,322 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  evaluateAuctionGarage,
+  garageRentLevel,
+  groupAuctionGarages,
+} from '../src/auction-garages.mjs';
+import {
+  evaluateFlat,
+  parseFlatOffer,
+  placeSearchURL,
+  rentLevel,
+  saleLevel,
+} from '../src/flat-deals.mjs';
+import { huntInvestments, huntMarkdown } from '../src/investment-hunt.mjs';
+import { DECISION_RULE, presentValue } from '../src/investment-models.mjs';
+import {
+  classifiedCards,
+  classifiedOffer,
+  classifiedURL,
+  distanceKm,
+  quantile,
+  readPages,
+} from '../src/live-offers.mjs';
+import { evaluateRooftopSupply, simulateRooftop } from '../src/rooftop-supply.mjs';
+
+const card = ({ id, title, price, place, placeId = 1, area = '', category = 197 }) =>
+  `<article data-adid="${id}" data-href="/s-anzeige/x/${id}-${category}-${placeId}"><h2>${title}</h2><p>${price}</p><span>${place}</span>${area ? `<p>${area}</p>` : ''}</article>`;
+const auction = (id, over = {}) => ({
+  id: `zvg:he:${id}`,
+  title: 'Garage',
+  location: 'Am Sportfeld 8, 63579 Freigericht, Somborn',
+  state: 'he',
+  valuation_eur: 4500,
+  auction_date: '2027-02-04',
+  case_number: `0081 K 0${id}/2016`,
+  source_url: `https://www.zvg-portal.de/index.php?button=showZvg&zvg_id=${id}&land_abk=he`,
+  canceled: false,
+  expired: false,
+  ...over,
+});
+
+test('classified cards keep price, area with room count and the place from the postcode', () => {
+  const [c] = classifiedCards(
+    card({
+      id: 7,
+      title: 'Garage zu vermieten',
+      price: '90 € VB',
+      place: '63517 Rodenbach',
+      area: '51,30 m² · 2 Zi.',
+    }),
+  );
+  assert.equal(c.price_eur, 90);
+  assert.equal(c.negotiable, true);
+  assert.equal(c.area_m2, 51.3);
+  assert.equal(c.state, 'he');
+  assert.equal(
+    classifiedURL({ category: 'garage-lagerraum', code: 197, term: 'x', page: 2 }),
+    'https://www.kleinanzeigen.de/s-garage-lagerraum/seite:2/x/k0c197',
+  );
+  assert.equal(quantile([1, 2, 3, 4], 0.5), 2.5);
+  assert.equal(quantile([], 0.5), null);
+  assert.equal(distanceKm({ latitude: 50, longitude: 9 }, {}), null);
+  assert.equal(classifiedOffer('<p>nichts</p>', 'https://x.de'), null);
+});
+
+test('readPages reports blocked pages instead of dropping them', async () => {
+  const fetcher = async (u) => {
+    if (u.endsWith('b')) throw new Error('robots.txt');
+    return { text: 'ok', fetched_at: 'now' };
+  };
+  const r = await readPages(['https://x/a', 'https://x/b'], (t) => t, { fetcher, pauseMs: 0 });
+  assert.deepEqual(
+    r.pages.map((p) => p.value),
+    ['ok'],
+  );
+  assert.match(r.errors[0].error, /robots/);
+});
+
+test('garages of one owner become one package, flats and expired dates stay out', () => {
+  const groups = groupAuctionGarages([
+    auction(108, { auction_date: '2027-03-18' }),
+    auction(107),
+    auction(107),
+    auction(1, { title: 'Eigentumswohnung, Garage' }),
+    auction(2, { expired: true }),
+    auction(3, {
+      valuation_eur: null,
+      valuation_raw: '38.800,00 Bietsicherheit',
+      title: 'Kfz-Stellplatz (Tiefgarage)',
+    }),
+  ]);
+  assert.equal(groups.length, 2);
+  assert.equal(groups[0].units.length, 2);
+  assert.equal(groups[0].units[0].auction_date, '2027-02-04');
+  assert.equal(groups[0].town, 'Freigericht');
+  assert.equal(groups[1].valuation_eur, 38800);
+  assert.equal(groups[1].kind, 'underground');
+});
+
+test('garage rents: only comparable offers count and thin evidence is cut deeper', () => {
+  const at = (price_eur, title, id, latitude = 50.13) => ({
+    id,
+    price_eur,
+    title,
+    text: title,
+    latitude,
+    longitude: 9.13,
+    location: '63579 Freigericht',
+    url: `https://x/${id}`,
+  });
+  const thin = garageRentLevel(
+    [
+      at(100, 'Garage zu vermieten', 1),
+      at(90, 'Garage', 2),
+      at(150, 'Garage mit Strom', 3),
+      at(139, 'Garage Container', 4),
+      at(60, 'Suche Garage', 5),
+      at(40, 'Garage fern', 6, 52),
+    ],
+    { postcode: '63579' },
+  );
+  assert.equal(thin.offers, 3);
+  assert.equal(thin.evidence, 'thin');
+  assert.equal(thin.planning_rent_eur, 68);
+  assert.equal(thin.lowest, 90);
+  assert.equal(thin.wanted_ads, 1);
+  const good = garageRentLevel(
+    [90, 95, 100, 110, 150].map((p, i) => at(p, 'Garage', i)),
+    { postcode: '63579' },
+  );
+  assert.equal(good.evidence, 'good');
+  assert.equal(good.planning_rent_eur, 90);
+  assert.equal(garageRentLevel([], { postcode: '63579' }).planning_rent_eur, null);
+});
+
+test('auction garage model: the maximum bid and the required rent sit exactly on the rule', () => {
+  const input = { valuation_eur: 4500, units: 6, state: 'he', rent_eur_month: 75 };
+  const m = evaluateAuctionGarage(input);
+  assert.equal(m.verdict, 'MARGINAL');
+  assert.ok(m.max_bid_eur > 3000 && m.max_bid_eur < 4500);
+  assert.equal(evaluateAuctionGarage({ ...input, bid_eur: m.max_bid_eur }).verdict, 'PASS');
+  assert.notEqual(
+    evaluateAuctionGarage({ ...input, bid_eur: m.max_bid_eur + 150 }).verdict,
+    'PASS',
+  );
+  const need = m.required_rent_eur.at_valuation;
+  assert.equal(evaluateAuctionGarage({ ...input, rent_eur_month: need }).verdict, 'PASS');
+  assert.notEqual(evaluateAuctionGarage({ ...input, rent_eur_month: need - 2 }).verdict, 'PASS');
+  assert.ok(m.stress.irr_after_labour_pct < m.base.irr_after_labour_pct);
+  // Hand check: 6 × (4,500 × 1.06 + 160) purchase plus 6 × 150 preparation.
+  assert.equal(m.base.capital_eur, 30480);
+});
+
+test('no transfer tax up to 2,500 € per unit and the budget is binding', () => {
+  const small = evaluateAuctionGarage({ valuation_eur: 2500, state: 'he', rent_eur_month: 80 });
+  assert.equal(small.base.capital_eur, 2810);
+  const big = evaluateAuctionGarage({
+    valuation_eur: 4500,
+    units: 20,
+    state: 'he',
+    rent_eur_month: 200,
+  });
+  assert.notEqual(big.verdict, 'PASS');
+  assert.match(big.reasons.join(' '), /über Budget/);
+});
+
+test('flat parser: shell, high service charge and vacancy', () => {
+  const offer = (text, over = {}) => ({
+    title: 'Wohnung',
+    text,
+    details: 'Wohnfläche 60 m²; Hausgeld 480 €',
+    price_eur: 40000,
+    url: 'https://www.kleinanzeigen.de/s-anzeige/x/1-196-20',
+    location: '07768 Kahla',
+    state: 'th',
+    ...over,
+  });
+  const shell = parseFlatOffer(offer('Dachgeschoss im Rohbau zum Selbstausbau'));
+  assert.match(shell.blockers.join(' '), /Rohbau/);
+  const high = parseFlatOffer(offer('Die Wohnung ist vermietet. Kaltmiete 300 €.'));
+  assert.equal(high.owner_cost_eur_month, 168);
+  assert.match(high.issues.join(' '), /auffällig hoch/);
+  assert.equal(
+    parseFlatOffer(offer('Sanierungsbedürftige Wohnung, leer')).renovation_level,
+    'heavy',
+  );
+  assert.match(
+    parseFlatOffer(offer('Das Haus ist stark sanierungsbedürftig')).blockers.join(' '),
+    /Gebäude/,
+  );
+  assert.equal(
+    placeSearchURL('https://www.kleinanzeigen.de/s-anzeige/x/1-196-20'),
+    'https://www.kleinanzeigen.de/s-wohnung-mieten/c203l20',
+  );
+});
+
+test('sale comparables: the own postcode caps prices from the richer neighbouring town', () => {
+  const c = (id, price, location) => ({
+    id,
+    url: `u${id}`,
+    text: 'Wohnung',
+    price_eur: price,
+    area_m2: 50,
+    location,
+  });
+  const cards = [
+    c(1, 55000, '07768 Kahla'),
+    c(2, 60000, '07768 Kahla'),
+    c(3, 110000, '07743 Jena'),
+    c(4, 120000, '07743 Jena'),
+    c(5, 130000, '07743 Jena'),
+  ];
+  const s = saleLevel(cards, 50, { postcode: '07768' });
+  assert.equal(s.median, 1150);
+  assert.equal(s.reliable, true);
+  assert.equal(saleLevel(cards.slice(2), 50, { postcode: '07768' }).reliable, false);
+  assert.equal(rentLevel(cards, 50).reliable, false);
+});
+
+test('flat model: a let flat gains no value on paper and the maximum price passes', () => {
+  const m = evaluateFlat({
+    price_eur: 40000,
+    area_m2: 50,
+    state: 'sn',
+    market_rent_eur_m2: 6,
+    current_rent_eur_month: 300,
+  });
+  assert.ok(m.base.exit_value_eur <= 300 * 12 * 1.4 * (40000 / 3600));
+  const cheap = evaluateFlat({
+    price_eur: 12000,
+    area_m2: 50,
+    state: 'sn',
+    market_rent_eur_m2: 7,
+    current_rent_eur_month: 350,
+  });
+  assert.equal(cheap.verdict, 'PASS');
+  assert.ok(cheap.max_purchase_price_eur >= 12000);
+});
+
+test('rooftop supply plans without a feed-in tariff and direct use stays plausible', () => {
+  const s = simulateRooftop({ kwp: 5, yield_kwh_kwp: 950, consumption_kwh: 5000 });
+  const share = (s.direct_kwh ?? s.own_use_kwh) / (5 * 950);
+  assert.ok(share > 0.2 && share < 0.4, `Anteil ${share}`);
+  const m = evaluateRooftopSupply({
+    consumption_kwh: 45000,
+    supply_price_ct: 22,
+    profile: 'commerce',
+  });
+  assert.equal(m.assumptions.feed_in_ct, 0);
+  const less = evaluateRooftopSupply({
+    consumption_kwh: 10000,
+    supply_price_ct: 22,
+    profile: 'commerce',
+  });
+  assert.ok(m.base.irr_after_labour_pct > (less.base.irr_after_labour_pct ?? -99));
+});
+
+test('present value discounts at the benchmark', () => {
+  assert.equal(
+    presentValue(
+      [
+        { t: 0, amount: -100 },
+        { t: 1, amount: 107.5 },
+      ],
+      7.5,
+    ),
+    0,
+  );
+  assert.ok(DECISION_RULE.base_irr_min_pct > DECISION_RULE.stress_irr_min_pct);
+});
+
+test('hunt: ranks an affordable package first and never calls an offer ready', async () => {
+  const housing = card({
+    id: 50,
+    title: 'Wohnung',
+    price: '700 €',
+    place: '63579 Freigericht',
+    placeId: 7404,
+    category: 203,
+  });
+  const garages = [90, 95, 100, 110, 150]
+    .map((p, i) =>
+      card({
+        id: 60 + i,
+        title: 'Garage zu vermieten',
+        price: `${p} €`,
+        place: '63517 Rodenbach',
+        placeId: 4281,
+      }),
+    )
+    .join('');
+  const asked = [];
+  const fetcher = async (url) => {
+    asked.push(url);
+    return { text: /garage-lagerraum/.test(url) ? garages : housing, fetched_at: 'now' };
+  };
+  const auctionSearch = async (state, options) => {
+    assert.equal(options.robots_policy, 'respect');
+    if (state === 'ni') throw new Error('Portal nicht erreichbar');
+    return {
+      items: [
+        auction(107),
+        auction(108, { valuation_eur: 30000, location: 'Weg 1, 63579 Freigericht' }),
+      ],
+    };
+  };
+  const r = await huntInvestments(
+    { states: ['he', 'ni'], strategies: ['auction_garages', 'rooftop_supply'] },
+    { fetcher, auctionSearch, pauseMs: 0 },
+  );
+  assert.equal(r.investment_ready, false);
+  assert.equal(r.candidates.length, 2);
+  assert.ok(['PASS', 'BID_LIMIT'].includes(r.candidates[0].verdict));
+  assert.equal(r.candidates[1].verdict, 'REJECT');
+  assert.equal(r.errors.length, 1);
+  assert.equal(r.rooftop_thresholds.length, 8);
+  assert.ok(!asked.some((u) => /zvg-portal/.test(u)));
+  const md = huntMarkdown(r);
+  assert.match(md, /63579 Freigericht/);
+  assert.match(md, /Höchstgebot/);
+});

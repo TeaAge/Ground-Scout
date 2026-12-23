@@ -45,6 +45,19 @@ export function calculateIRR(cashflows) {
   return round2(((lo + hi) / 2) * 100);
 }
 
+// One rule for strategies with paid own labour: clearly better than an ETF when things go to plan,
+// and no loss of capital when several bad things happen at once.
+export const DECISION_RULE = {
+  base_irr_min_pct: 9,
+  stress_irr_min_pct: 2,
+  text: 'PASS: Basis-IRR nach Steuern und bezahlter Eigenarbeit mindestens 9 % (ETF nach Steuern rund 6 %), Stress-IRR mindestens 2 % und Kapitalbedarf im Budget.',
+};
+
+// Net present value at the benchmark rate: what the project adds beyond simply holding an ETF.
+export function presentValue(cashflows, ratePct) {
+  return round2(cashflows.reduce((sum, c) => sum + c.amount / (1 + ratePct / 100) ** c.t, 0));
+}
+
 const PV_SCHEMA = object(
   {
     kwp: { type: 'number', minimum: 0.1, maximum: 5000 },
@@ -224,14 +237,19 @@ function finalizeVerdict({
   netProfitStress,
   irrAfterDiyBasePct,
   irrAfterDiyStressPct,
+  cashflowsBase,
+  cashflowsStress,
   traps,
   details,
 }) {
   const criticalTraps = traps.filter((t) => t.severity === 'critical');
-  const effectiveWage = diyHoursTotal > 0 ? round2(netProfitBase / diyHoursTotal) : null;
-  const wageOk = diyHoursTotal <= 0 || (effectiveWage != null && effectiveWage >= minHourlyWageEur);
+  const excessBase = presentValue(cashflowsBase, etfBenchmarkPct);
+  const excessStress = presentValue(cashflowsStress, etfBenchmarkPct);
+  // Labour is only paid by what exceeds the passive alternative on the same capital.
+  const effectiveWage = diyHoursTotal > 0 ? round2(excessBase / diyHoursTotal) : null;
+  const wageOk = diyHoursTotal <= 0 || effectiveWage >= minHourlyWageEur;
   const budgetOk = equityRequired <= budgetEur;
-  const stressOk = irrStressPct != null && irrStressPct >= 10;
+  const stressOk = irrStressPct != null && irrStressPct >= 10 && excessStress > 0;
 
   let verdict;
   const reasons = [];
@@ -296,7 +314,10 @@ function finalizeVerdict({
     imputed_diy_labor_cost_eur: round2(diyHoursTotal * hourlyRateEur),
     net_profit_base_eur: round2(netProfitBase),
     net_profit_stress_eur: round2(netProfitStress),
+    excess_value_vs_etf_base_eur: excessBase,
+    excess_value_vs_etf_stress_eur: excessStress,
     effective_diy_hourly_wage_eur: effectiveWage,
+    effective_diy_hourly_wage_basis: 'present_value_above_etf_benchmark_per_hour',
     irr_after_diy_labor_base_pct: irrAfterDiyBasePct,
     irr_after_diy_labor_stress_pct: irrAfterDiyStressPct,
     traps_detected: traps,
@@ -407,6 +428,8 @@ function runPvModel(o) {
     netProfitStress: stress.netProfit,
     irrAfterDiyBasePct: baseDiy.irr,
     irrAfterDiyStressPct: stressDiy.irr,
+    cashflowsBase: base.cashflows,
+    cashflowsStress: stress.cashflows,
     traps,
     details: {
       eeg_blended_tariff_ct_kwh: tariffCt,
@@ -525,6 +548,8 @@ function runGarageModel(o) {
     netProfitStress: stress.netProfit,
     irrAfterDiyBasePct: baseDiy.irr,
     irrAfterDiyStressPct: stressDiy.irr,
+    cashflowsBase: base.cashflows,
+    cashflowsStress: stress.cashflows,
     traps,
     details: {
       transfer_tax_eur: round2(grest),
@@ -672,6 +697,8 @@ function runFlipModel(o) {
     netProfitStress: stress.netProfit,
     irrAfterDiyBasePct: baseDiy.irr,
     irrAfterDiyStressPct: stressDiy.irr,
+    cashflowsBase: base.cashflows,
+    cashflowsStress: stress.cashflows,
     traps,
     details: {
       max_bid_eur: maxBidEur,
@@ -771,6 +798,8 @@ function runRentalModel(o) {
     netProfitStress: stress.netProfit,
     irrAfterDiyBasePct: baseDiy.irr,
     irrAfterDiyStressPct: stressDiy.irr,
+    cashflowsBase: base.cashflows,
+    cashflowsStress: stress.cashflows,
     traps,
     details: {
       break_even_rental_days_per_year: breakEvenDays,

@@ -22,6 +22,7 @@ import { OPARL_SCHEMA, searchOparlLeads } from './oparl.mjs';
 import { SOURCE_HEALTH_SCHEMA, sourceHealth } from './source-health.mjs';
 import { DILIGENCE_BRIEF_SCHEMA, exportDiligenceBrief } from './diligence-brief.mjs';
 import { INVESTMENT_MODEL_SCHEMA, evaluateInvestmentModel } from './investment-models.mjs';
+import { HUNT_SCHEMA, huntInvestments } from './investment-hunt.mjs';
 import {
   validate,
   RESALE_SCHEMA,
@@ -159,6 +160,7 @@ export const ACTION_SCHEMAS = {
   source_health: SOURCE_HEALTH_SCHEMA,
   diligence_brief: DILIGENCE_BRIEF_SCHEMA,
   investment_model: INVESTMENT_MODEL_SCHEMA,
+  investment_hunt: HUNT_SCHEMA,
 };
 const modelSchemas = {
   resale: RESALE_SCHEMA,
@@ -266,6 +268,7 @@ const actionHandlers = {
   source_health: sourceHealth,
   diligence_brief: exportDiligenceBrief,
   investment_model: evaluateInvestmentModel,
+  investment_hunt: (p) => huntInvestments(p),
 };
 function executeScout(input, ctx) {
   const { action, parameters } = validate(SCOUT_SCHEMA, input);
