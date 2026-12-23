@@ -60,6 +60,29 @@ export const PAID_GARDEN_PRICES = [
   },
 ].map((x) => ({ ...x, year: 2025, source: STUTTGART_REPORT }));
 
+// Middle Rems valley, report for 2024 (quartiles read off the chart). Here a garden means a plot on
+// which a hut may stand; the same slope without that right sold as orchard meadow for a tenth.
+// `grassland` is the median of the orchard meadows.
+const REMS_REPORT = 'https://www.schorndorf.de/ceasy/resource/?id=26566&download=1';
+PAID_GARDEN_PRICES.push(
+  ...[
+    ['Schorndorf', /^73614/, 11.5, 13.9, 18, 16, 1.4],
+    ['Winterbach', /^73650/, 16, 19.5, 28.5, 24, 1.2],
+    ['Remshalden', /^73630/, 14.5, 30.2, 36, 37, 1.9],
+  ].map(([area, postcodes, q25, median, q75, sales, meadow]) => ({
+    area,
+    postcodes,
+    q25,
+    median,
+    q75,
+    sales,
+    grassland: [meadow, meadow, meadow],
+    hut_right_needed: true,
+    year: 2024,
+    source: REMS_REPORT,
+  })),
+);
+
 // Meadows without a hut were sold as grassland, for far less than gardens. Areas with too few
 // grassland sales use the Neckar figures.
 const GRASSLAND = PAID_GARDEN_PRICES.find((x) => x.grassland).grassland;
@@ -67,14 +90,14 @@ const GRASSLAND = PAID_GARDEN_PRICES.find((x) => x.grassland).grassland;
 // the report do not show it. Half of the effect is used.
 export const sizeFactor = (area) => Math.min(1, (area / 850) ** -0.3);
 
-export function paidPrices(location, { meadow = false } = {}) {
+export function paidPrices(location, { meadow = false, hut_right = true } = {}) {
   const text = String(location || '');
   const postcode = /^\d{5}/.exec(text)?.[0] || '';
   const hit = PAID_GARDEN_PRICES.find((x) => x.postcodes.test(postcode));
   if (!hit) return null;
   // 70327 covers Wangen and Untertürkheim even if the advert says Stuttgart-Ost.
-  const { postcodes: _codes, grassland, ...facts } = hit;
-  if (!meadow) return { ...facts, use: 'Gartenland' };
+  const { postcodes: _codes, grassland, hut_right_needed, ...facts } = hit;
+  if (!meadow && (hut_right || !hut_right_needed)) return { ...facts, use: 'Gartenland' };
   const [q25, median, q75] = grassland || GRASSLAND;
   return { ...facts, q25, median, q75, sales: null, use: 'Grünland' };
 }

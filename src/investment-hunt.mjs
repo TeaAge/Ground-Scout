@@ -1238,7 +1238,10 @@ async function huntGardens(p, ctx) {
     for (const x of offers) {
       const value = gardenLevel(gardens, x);
       const lease = leaseLevel(gardens, x);
-      const paid = paidPrices(x.location, { meadow: x.meadow });
+      const paid = paidPrices(x.location, {
+        meadow: x.meadow,
+        hut_right: x.structures > 0 || (x.hut_allowed && !x.hut_forbidden),
+      });
       if (!paid && !value.plain.reliable) continue;
       const improvable = x.hut_allowed && !x.hut_forbidden;
       // Paid prices beat asking prices. The official value of the plot itself comes first,

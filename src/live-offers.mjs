@@ -107,7 +107,15 @@ export async function readPages(
         const r = await fetcher(url, {});
         pages.push({ url, value: parse(r.text || '', url), fetched_at: r.fetched_at });
       } catch (e) {
-        errors.push({ url, error: String(e.message || e).slice(0, 200) });
+        const error = String(e.message || e).slice(0, 200);
+        errors.push({ url, error });
+        // A site that refuses once is left alone for the rest of the run.
+        if (/\b(?:403|429)\b/.test(error)) {
+          const host = new URL(url).host;
+          for (let i = queue.length - 1; i >= 0; i--)
+            if (new URL(queue[i]).host === host)
+              errors.push({ url: queue.splice(i, 1)[0], error: `Nicht gelesen, ${host} sperrt.` });
+        }
       }
       if (queue.length && pauseMs) await new Promise((r) => setTimeout(r, pauseMs));
     }

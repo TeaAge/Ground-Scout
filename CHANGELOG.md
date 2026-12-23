@@ -4,6 +4,9 @@ Neueste Änderungen zuerst. Ältere Prüfberichte liegen in [docs/archiv](docs/a
 
 ## Investitionssuche für kleine Budgets
 
+- Neuer Befehl `npm run gardens` (`src/garden-finder.mjs`, `src/garden-zones.mjs`): sucht in ganz Baden-Württemberg billige Gärten und Wiesen, findet über Flurstücksnummer oder genaue Fläche das Flurstück und prüft im Flächennutzungsplan, ob dort ein Gartenhaus erlaubt sein kann. Nennt den Wert, ab dem sich der Preis trägt, und den Höchstpreis.
+- Gärten im mittleren Remstal: Vergleich jetzt mit bezahlten Preisen. Bisher wurden Wiesen ohne Hütte dort mit Angebotspreisen von Gärten mit Hütte verglichen und viel zu hoch bewertet.
+- Antwortet eine Seite mit 403 oder 429, liest der Lauf dort nichts mehr und meldet die ausgelassenen Seiten.
 - Neuer Befehl `npm run plots` (`src/plot-finder.mjs`): sucht billige Bauplätze in acht Ländern, findet über Straße und genaue Fläche das Flurstück (auch zwei nebeneinander), fragt den amtlichen Richtwert ab, misst Breite, Hang und Hochwasser und nennt den Höchstpreis. In Nord-Rheinland-Pfalz prüft er zusätzlich, ob der Flächennutzungsplan dort Baufläche zeigt. Warnt vor schmalem Zuschnitt, vor Nachbarhäusern auf der Grenze (Nordrhein-Westfalen) und vor früheren, höheren Preisen, die niemand zahlte. Kataster jetzt auch für Hessen, Niedersachsen, Nordrhein-Westfalen und Rheinland-Pfalz.
 - Neuer Befehl `npm run contracts` (`src/public-contracts.mjs`): liest die amtlichen Vergabedaten, zählt Bieter je Arbeit, listet Lose ohne Gebot und offene Ausschreibungen mit Frist und Hürden und nennt für Schulfahrten mit einem Fahrzeug das Mindestgebot.
 - Neuer Befehl `npm run credits` (`src/eco-credits.mjs`): zählt im amtlichen Ökokontoverzeichnis von Mecklenburg-Vorpommern, wie schnell Ökopunkte wirklich verkauft werden, sucht dazu magere Äcker in den Ausschreibungen der BVVG und nennt das Höchstgebot. Rechnet auch eine kleine Firma durch, die Ökokonten auf fremdem Land entwickelt.

@@ -70,6 +70,12 @@ Billige Bauplätze gegen den amtlichen Richtwert prüfen (Hessen, Niedersachsen,
 npm run plots -- --budget 30000
 ```
 
+Gärten in Baden-Württemberg, auf denen ein Gartenhaus erlaubt sein kann (findet das Flurstück und liest den Flächennutzungsplan; rund 5 Minuten, höchstens einmal am Tag):
+
+```bash
+npm run gardens -- --budget 30000
+```
+
 Flächen, die der Bund in Ostdeutschland nach Gebot verkauft (BVVG, ohne Aufgeld, mit Höchstgebot; rund 2 Minuten, höchstens einmal am Tag):
 
 ```bash
@@ -140,6 +146,7 @@ Bestanden heißt: am Angebotspreis NICHT SCHLECHT oder GUT.
 - Ökokonto M-V: Mageren Acker dafür zu kaufen galt einem Prüfer nur weit unter dem Richtwert als `NICHT SCHLECHT` (55 %, Zuschlag rund 5 %), bei 0,60 €/m² als `SCHLECHTES INVESTMENT`. Anbieter mit einem einzigen Konto verkaufen langsamer als Agenturen, Konten unter 100.000 Punkten besonders. Neue Konten kommen seit 2024 viel schneller dazu als früher. Ausstieg ohne Schaden geht nur vor der ersten Buchung und bevor nach fünf Jahren Dauergrünland entsteht. Immer das Kataster ringsum ansehen: Straße, Häuser oder Deponie kosten bis zur Hälfte der Punkte.
 - Ökokonten auf fremdem Land entwickeln (Firma, Anteil am Erlös): ab 8 ha `NICHT SCHLECHT` (55 %), unter 8 ha `SCHLECHTES INVESTMENT`. Der Engpass ist der Eigentümer: Der Prüfer schätzt 15 % Chance auf ein Projekt, bei Erfolg 10 bis 15 % im Jahr nach Lohn. Deshalb erst Behörde und Käufer fragen, dann den Vertrag, dann Geld ausgeben. Magere Böden sind auch für Solarparks gefragt, die mehr Pacht zahlen.
 - Kleine Gartenstücke im Raum Stuttgart: Einzeln mit rund 700 € erwartetem Gewinn `NICHT SCHLECHT`, als Serie `SCHLECHTES INVESTMENT` (gewerblicher Handel, zu wenige Objekte). Im Landschaftsschutzgebiet zählt eine Wiese als Grünland, nicht als Garten. Bezahlte Preise stehen im Bericht des Gutachterausschusses, immer den neuesten nehmen.
+- Gartenhausgebiete in Baden-Württemberg: Derselbe Hang kostet als Streuobstwiese 1 bis 3 €/m², als Garten mit Recht auf eine Hütte 12 bis 30 €/m². Anzeigen verraten den Unterschied oft nicht. Ein verwildertes Stück im Gartenhausgebiet für rund 3 €/m² galt einem Prüfer zum inserierten Preis als `NICHT SCHLECHT` (65 %), zum doppelten Preis als `SCHLECHTES INVESTMENT`; er rechnet ohne Hütte nur mit 8 bis 10 €/m² und rund 1.500 bis 2.000 € Gewinn. Danach immer von Hand: Bebauungsplan (liegt ein Baufenster auf dem Flurstück?), Hang messen, Leitungen mit Schutzstreifen, Zufahrt. Gerodet wird nur von Oktober bis Februar.
 - Verkäufer nennen Flächen gern „Bauland laut Flächennutzungsplan“. Immer prüfen, ob der Punkt in einer Bauland-Zone der Bodenrichtwerte liegt: In einem Fall umfasste die Zone beide Nachbarn und sparte genau das angebotene Grundstück aus. Der Prüfer vertrat dann nur einen Preis nahe am Ackerwert.
 - Die BVVG verkauft zum Verkehrswert. Ein Höchstgebot unter der Hälfte des Richtwerts gewinnt dort selten.
 - Automatische Bodenrichtwerte gibt es für Brandenburg und Sachsen (Bauland, Acker) und Mecklenburg-Vorpommern (Acker). Wo sie fehlen, nennt der Bericht den nötigen Richtwert. Andere Länder erscheinen als `nicht prüfbar`; dort lohnt Handarbeit, besonders bei auffällig niedrigem Preis je m².
