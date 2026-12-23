@@ -8,6 +8,7 @@ Neueste Änderungen zuerst. Ältere Prüfberichte liegen in [docs/archiv](docs/a
 - Garagen und Stellplätze aus Zwangsversteigerungen mit Mietvergleich im Umkreis von 15 km, Höchstgebot und nötiger Mindestmiete (`src/auction-garages.mjs`).
 - Wohnungen mit Miet- und Kaufvergleich am Ort, Renovierungsstufe und Höchstpreis (`src/flat-deals.mjs`).
 - Solaranlage in Eigenleistung für das eigene Haus mit Teilepreisen aus aktuellen Anzeigen, Wärmepumpen- und E-Auto-Last (`src/own-solar.mjs`).
+- Kleine alte Häuser als eigene Strategie mit Heizungs- und Zustandserkennung, örtlichen Mieten und Vergleichspreisen ohne Neubauwerbung (`src/house-deals.mjs`).
 - Stromverkauf an Betriebe: Kundenausfall fließt in das Urteil ein. Eigene Solaranlage: nötiger Strompreis, Laden am Abend, Urteil erst nach EU-Genehmigung.
 - Wohnungsmodell mit Bankdarlehen, Garagenmodell mit Pachtland und Maklerkosten.
 - `calculateIRR` fand bei späten Kosten (Rückbau, Ersatzgeräte) trotz Gewinn keine Rendite; behoben.

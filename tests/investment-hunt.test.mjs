@@ -22,6 +22,7 @@ import {
   quantile,
   readPages,
 } from '../src/live-offers.mjs';
+import { evaluateHouse, houseLevel, parseHouseOffer } from '../src/house-deals.mjs';
 import { evaluateOwnSolar, partPrices } from '../src/own-solar.mjs';
 import { evaluateRooftopSupply, simulateRooftop } from '../src/rooftop-supply.mjs';
 
@@ -398,6 +399,61 @@ test('a loan raises the chance and the risk of a let flat, and ground rent stops
   const garage = { valuation_eur: 5000, state: 'nw', rent_eur_month: 70 };
   const own = evaluateAuctionGarage(garage).base.capital_eur;
   assert.ok(evaluateAuctionGarage({ ...garage, leased_land: true }).base.capital_eur < own);
+});
+
+test('houses: missing heating, heavy work and builder adverts are recognised', () => {
+  const offer = (text, more = {}) => ({
+    url: 'https://www.kleinanzeigen.de/s-anzeige/haus/1-208-1',
+    title: 'Haus',
+    text,
+    details: 'Wohnfläche 120 m²; Grundstücksfläche 200 m²; Baujahr 1900; Mit Provision',
+    price_eur: 50000,
+    state: 'he',
+    location: '36277 Schenklengsfeld',
+    ...more,
+  });
+  const ready = parseHouseOffer(offer('Gepflegt, sofort bezugsfrei, Gaszentralheizung.'));
+  assert.equal(ready.heating, 'central');
+  assert.equal(ready.condition, 'ready');
+  assert.equal(ready.year, 1900);
+  assert.equal(ready.broker_eur, 3000);
+  const cold = parseHouseOffer(
+    offer(
+      'Beheizt über einen Ölofen. Eine Zentralheizung ist nicht vorhanden. Erdgeschoss unsaniert.',
+    ),
+  );
+  assert.equal(cold.heating, 'stoves');
+  assert.equal(cold.condition, 'work');
+  assert.ok(parseHouseOffer(offer('Das Haus ist entkernt.')).blockers.length);
+  const card = (id, price_eur, area_m2, title = 'Einfamilienhaus') => ({
+    id: `c${id}`,
+    url: `https://x/${id}`,
+    title,
+    text: title,
+    price_eur,
+    area_m2,
+    location: '36277 Schenklengsfeld',
+  });
+  const level = houseLevel(
+    [
+      card(1, 120000, 120),
+      card(2, 120000, 120),
+      card(3, 90000, 110),
+      card(4, 140000, 140),
+      card(5, 99000, 100),
+      card(6, 362578, 137),
+      card(7, 250000, 130, 'Neubau'),
+    ],
+    ready,
+    [150, 4000],
+  );
+  assert.equal(level.offers, 4);
+  assert.ok(level.q25 < 1000);
+  const rent = { q25: 7 };
+  const good = evaluateHouse(ready, rent, level);
+  const bad = evaluateHouse(cold, rent, level);
+  assert.ok(good.base.capital_eur < bad.base.capital_eur);
+  assert.ok(good.base.irr_after_labour_pct > bad.base.irr_after_labour_pct);
 });
 
 test('present value discounts at the benchmark', () => {

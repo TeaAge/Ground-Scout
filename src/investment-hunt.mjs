@@ -19,12 +19,19 @@ import {
   readPages,
 } from './live-offers.mjs';
 import { fetchPublic } from './network.mjs';
+import { evaluateHouse, parseHouseOffer, searchHouses } from './house-deals.mjs';
 import { evaluateOwnSolar, searchParts } from './own-solar.mjs';
 import { evaluateRooftopSupply } from './rooftop-supply.mjs';
 import { auctions } from './sources.mjs';
 
 const STATE_CODES = Object.keys(STATES).filter((s) => s !== 'all');
-export const HUNT_STRATEGIES = ['own_solar', 'auction_garages', 'flats', 'rooftop_supply'];
+export const HUNT_STRATEGIES = [
+  'houses',
+  'own_solar',
+  'auction_garages',
+  'flats',
+  'rooftop_supply',
+];
 export const HUNT_SCHEMA = {
   type: 'object',
   additionalProperties: false,
@@ -62,6 +69,23 @@ export const HUNT_SCHEMA = {
       maximum: 60,
       default: 30,
       description: 'Arbeitspreis des eigenen Stromtarifs ohne Grundpreis.',
+    },
+    house_terms: {
+      type: 'array',
+      minItems: 1,
+      maxItems: 30,
+      items: { type: 'string', minLength: 2, maxLength: 60 },
+      default: [
+        'handwerkerhaus',
+        'renovierungsbedürftig',
+        'fachwerkhaus',
+        'reihenmittelhaus',
+        'kleines-haus',
+        'stadthaus',
+        'haus-provisionsfrei',
+        'charmantes-einfamilienhaus',
+      ],
+      description: 'Suchwörter für kleine Häuser.',
     },
     flat_terms: {
       type: 'array',
@@ -339,6 +363,108 @@ async function huntFlats(p, ctx) {
   };
 }
 
+async function huntHouses(p, ctx) {
+  const lists = await readPages(
+    p.house_terms.flatMap((term) =>
+      [1, 2, 3].map((page) =>
+        classifiedURL({ category: 'haus-kaufen', code: 208, term: encodeURIComponent(term), page }),
+      ),
+    ),
+    classifiedCards,
+    ctx.read,
+  );
+  // Above this price even a half financed house does not fit the budget.
+  const limit = p.budget_eur * 1.3;
+  const cards = [...new Map(lists.pages.flatMap((x) => x.value).map((c) => [c.id, c])).values()]
+    .filter(
+      (c) => c.price_eur >= 12000 && c.price_eur <= limit && c.area_m2 >= 45 && c.area_m2 <= 200,
+    )
+    .filter(
+      (c) =>
+        !/gesuch|\bsuche\b|ankauf|versteiger|mobilheim|tiny|container|bausatz|fertighaus|ferienhaus|wochenend|camping|gartenhaus|laube|ausbauhaus|erbbau|erbpacht/i.test(
+          c.text,
+        ),
+    )
+    .sort((a, b) => a.price_eur / a.area_m2 - b.price_eur / b.area_m2)
+    .slice(0, p.max_places * 2);
+  const details = await readPages(
+    cards.map((c) => c.url),
+    classifiedOffer,
+    ctx.read,
+  );
+  const houses = details.pages
+    .flatMap((x) => (x.value?.price_eur ? [parseHouseOffer(x.value)] : []))
+    .filter((x) => x.area_m2 >= 45 && !x.unavailable && !x.blockers.length)
+    .slice(0, p.max_places);
+  const { levels, errors } = await searchHouses(houses, ctx.read);
+  const candidates = levels.map(({ offer: x, rent, sale }) => {
+    const common = {
+      strategy: 'houses',
+      title: x.title,
+      location: x.location,
+      url: x.url,
+      price_eur: x.price_eur,
+      price_kind: 'Angebotspreis',
+      evidence: { rent, sale },
+      offer: x,
+    };
+    if (!rent.reliable || (x.is_let && !x.rent_eur_month))
+      return {
+        ...common,
+        verdict: 'UNKNOWN',
+        reasons: [
+          rent.reliable
+            ? 'Vermietet, aber die Miete steht nicht in der Anzeige.'
+            : 'Zu wenige Vergleichsmieten.',
+        ],
+      };
+    const options = { income_tax_percent: p.income_tax_percent, budget_eur: p.budget_eur };
+    const cash = evaluateHouse(x, rent, sale, options);
+    // A loan may close a gap in the budget, but never hides a weak bad case.
+    const financed =
+      cash.stress.capital_eur > p.budget_eur && cash.stress.irr_after_labour_pct >= 2
+        ? evaluateHouse(x, rent, sale, {
+            ...options,
+            loan_pct: 50,
+            interest_pct: 5,
+            repayment_pct: 4,
+            reserve_eur: 3000,
+          })
+        : null;
+    const model = financed && financed.stress.irr_after_labour_pct >= 0 ? financed : cash;
+    return {
+      ...common,
+      verdict: model.verdict,
+      reasons: [
+        ...model.reasons,
+        `Miete ${Math.round(rent.q25 * 0.95 * x.area_m2)} € im Monat angesetzt (${rent.offers} Vergleiche${rent.scope === 'region' ? ' aus dem Umkreis' : ' im Ort'}).`,
+        ...(model === financed
+          ? [
+              `Mit 50 % Darlehen gerechnet; bar wären es ${cash.base.irr_after_labour_pct} % und ${cash.stress.irr_after_labour_pct} % im schlechten Fall bei ${Math.round(cash.base.capital_eur)} €.`,
+            ]
+          : []),
+        ...(x.heating === 'central'
+          ? []
+          : ['Keine Zentralheizung erkennbar: Einbau ist eingerechnet.']),
+        ...(x.listed ? ['Denkmalschutz: Arbeiten brauchen eine Genehmigung.'] : []),
+      ],
+      max_price_eur: model.max_purchase_price_eur,
+      model,
+      checks: [
+        'Besichtigung mit Bausachverständigem: Dach, Balken, Feuchte, Leitungen, Heizung. Vorher kein Gebot.',
+        'Grundbuch, Baulasten, genehmigte Wohnfläche und bei Denkmälern die Auflagen der Behörde.',
+        'Frühere Miete durch Vertrag oder Kontoauszug belegen lassen; Testanzeige zur Miete schalten.',
+        'Wohngebäude- und Elementarversicherung vor dem Notartermin anfragen.',
+      ],
+    };
+  });
+  return {
+    candidates,
+    found: cards.length,
+    errors: [...lists.errors, ...details.errors, ...errors],
+  };
+}
+
 async function huntOwnSolar(p, ctx) {
   const { parts, errors } = await searchParts(ctx.read);
   const prices = {
@@ -444,7 +570,12 @@ export async function huntInvestments(
 ) {
   const p = validate(HUNT_SCHEMA, input);
   const ctx = { auctions: auctionSearch, read: { fetcher, workers, pauseMs } };
-  const jobs = { own_solar: huntOwnSolar, auction_garages: huntGarages, flats: huntFlats };
+  const jobs = {
+    houses: huntHouses,
+    own_solar: huntOwnSolar,
+    auction_garages: huntGarages,
+    flats: huntFlats,
+  };
   const names = Object.keys(jobs).filter((s) => p.strategies.includes(s));
   const results = await Promise.all(names.map((s) => jobs[s](p, ctx)));
   const candidates = results
