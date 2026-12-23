@@ -5,6 +5,8 @@ import {
   garageRentLevel,
   groupAuctionGarages,
 } from '../src/auction-garages.mjs';
+import { appraisalsFor, caseKey, parseAppraisalPage } from '../src/appraisals.mjs';
+import { evaluatePlot, parsePlotLot, plotPriceLevel } from '../src/court-plots.mjs';
 import {
   bidOutlook,
   courtFlatInput,
@@ -784,4 +786,164 @@ test('court flats: the feed is read page by page and a run names a bid limit', a
     { fetcher, pauseMs: 0, now: Date.parse('2027-02-25') },
   );
   assert.equal(late.candidates.length, 0);
+});
+
+// The page keeps every value once in a flat list; objects point to it by index.
+const appraisalPage = (over = {}) => {
+  const list = [];
+  const put = (v) => {
+    const at = list.push(null) - 1;
+    if (Array.isArray(v)) list[at] = v.map(put);
+    else if (v && typeof v === 'object')
+      list[at] = Object.fromEntries(Object.entries(v).map(([k, x]) => [k, put(x)]));
+    else list[at] = v;
+    return at;
+  };
+  put({
+    case_number: '0001 K 0032/ 2024',
+    cancelled_at: null,
+    property: { zip_code: '67822' },
+    details: {
+      grundstuecksflaeche: 708,
+      bodenrichtwert: 50,
+      mängelliste: [{ schwere: 'mittel', beschreibung: 'verwildert' }],
+      abschläge_verkehrswert: [{ betrag: 1500, beschreibung: 'Rodung' }],
+      ...over,
+    },
+  });
+  return `<html><script type="application/json">${JSON.stringify(list)}</script></html>`;
+};
+const plotItem = (over = {}) =>
+  courtItem({
+    id: 'p1',
+    slug: '1K32-2024-amtsgericht-rockenhausen',
+    aktenzeichen: '1 K 32/2024',
+    bundesland: 'rheinland-pfalz',
+    objektart: 'unbebautes Grundstück',
+    beschreibung:
+      'Verwilderter Bauplatz. Der Zuschlag wurde in einem früheren Versteigerungstermin aus den Gründen des § 85a ZVG versagt.',
+    plz: '67822',
+    ort: 'Kalkofen',
+    location: { x: 7.83, y: 49.73 },
+    verkehrswertCent: 3700000,
+    wohnflaecheQm: null,
+    grundstueckQm: '708.00',
+    kaltmieteCent: null,
+    wertgrenzenWeggefallen: true,
+    ...over,
+  });
+
+test('appraisals: extracts are read and matched by case and postcode', async () => {
+  assert.equal(caseKey('0001 K 0032/ 2024'), caseKey('1 K 32/2024'));
+  assert.notEqual(caseKey('1 K 32/2024'), caseKey('1 K 32/2025'));
+  const page = parseAppraisalPage(appraisalPage());
+  assert.equal(page.land_value_eur_m2, 50);
+  assert.deepEqual(page.deductions, [{ eur: 1500, note: 'Rodung' }]);
+  assert.equal(parseAppraisalPage('<html></html>'), null);
+  const url = 'https://www.zvnow.de/zwangsversteigerungen/bauplatz-67822-kalkofen.a1';
+  const seen = [];
+  const fetcher = async (u) => {
+    seen.push(u);
+    return {
+      text: u.endsWith('sitemap.xml')
+        ? `<loc>${url}</loc><loc>${url.replace('67822', '10115')}</loc>`
+        : appraisalPage(),
+    };
+  };
+  const lot = parseCourtLot(plotItem());
+  const { found } = await appraisalsFor([lot], { fetcher, pauseMs: 0 });
+  assert.equal(found.get('p1').url, url);
+  assert.equal(seen.length, 2);
+});
+
+test('court plots: shares, missing access and unbuildable land are refused', () => {
+  const read = (over, a) => parsePlotLot(parseCourtLot(plotItem(over)), a);
+  const good = read();
+  assert.equal(good.is_plot, true);
+  assert.deepEqual(good.faults, []);
+  assert.equal(good.earlier_bid_below_half, true);
+  assert.match(bidOutlook(good, 18000).note, /unter 18500 €/);
+  assert.equal(read({ objektart: '1/2 Anteil an einem unbebauten Grundstück' }).blocked, true);
+  assert.ok(read({ beschreibung: 'Bauplatz im Außenbereich' }).faults.length);
+  assert.ok(read({ beschreibung: 'Rohbauland ohne Erschließung' }).faults.length);
+  assert.equal(
+    read({
+      beschreibung:
+        'Bebaubar ist nur der hintere Teil, da der vordere Teil durch ein Wegerecht nicht bebaubar ist.',
+    }).faults.length,
+    0,
+  );
+  const expert = parseAppraisalPage(
+    appraisalPage({ grundbuch_lasten_beschränkungen: ['Stellplatzbaulast für 14 Plätze'] }),
+  );
+  assert.ok(read({}, expert).faults.length);
+  assert.equal(read({ objektart: 'Einfamilienhaus' }).is_plot, false);
+});
+
+test('court plots: nearest comparables decide and the three cases get worse', () => {
+  const lot = parsePlotLot(parseCourtLot(plotItem()));
+  const at = (km, eur, postcode, title = 'Bauplatz') => ({
+    url: `u${km}-${eur}`,
+    title,
+    text: '',
+    price_eur: eur * 500,
+    area_m2: 500,
+    location: `${postcode} Ort`,
+    latitude: lot.latitude + km / 111.2,
+    longitude: lot.longitude,
+  });
+  const far = [at(12, 300, '1'), at(13, 310, '1'), at(14, 320, '1')];
+  const same = [at(1, 60, '67822'), at(2, 70, '67822'), at(3, 80, '67822')];
+  assert.equal(plotPriceLevel([...far, ...same], lot).median, 70);
+  assert.equal(plotPriceLevel(far, lot).offers, 3);
+  // The advert for the auctioned plot itself is no evidence.
+  assert.equal(plotPriceLevel([at(0, 52, '67822', 'Versteigerung Bauplatz')], lot).offers, 0);
+  const m = evaluatePlot({ price_eur: 37000, resale_eur: 35150, state: 'rp' });
+  assert.equal(m.verdict, 'REJECT');
+  assert.ok(m.max_purchase_price_eur > 15000 && m.max_purchase_price_eur < 24000);
+  const { base, stress, severe } = m.at_max_bid;
+  assert.ok(base.irr_after_labour_pct >= 9 && stress.irr_after_labour_pct >= 2);
+  assert.ok(base.profit_after_tax_eur > stress.profit_after_tax_eur);
+  assert.ok(stress.profit_after_tax_eur > severe.profit_after_tax_eur);
+  assert.equal(severe.months, 60);
+});
+
+test('court plots: a run ranks lots without a legal minimum first', async () => {
+  const items = [
+    plotItem({
+      id: 'p2',
+      aktenzeichen: '9 K 9/2025',
+      slug: 'x',
+      wertgrenzenWeggefallen: false,
+      beschreibung: 'Bauplatz',
+      verkehrswertCent: 5500000,
+      grundstueckQm: '1050',
+    }),
+    plotItem(),
+  ];
+  const adverts = [60, 70, 80]
+    .map((m, i) =>
+      card({
+        id: `b${i}`,
+        title: 'Bauplatz',
+        price: `${m * 500} €`,
+        place: '67822 Kalkofen',
+        area: '500 m²',
+        category: 207,
+      }),
+    )
+    .join('');
+  const fetcher = async (url) => {
+    if (url.includes('zvg-pilot')) return { text: JSON.stringify({ items, hasMore: false }) };
+    if (url.endsWith('sitemap.xml')) return { text: '' };
+    return { text: adverts };
+  };
+  const r = await huntInvestments(
+    { strategies: ['court_plots'] },
+    { fetcher, pauseMs: 0, now: Date.parse('2027-01-02') },
+  );
+  assert.equal(r.candidates.length, 2);
+  assert.equal(r.candidates[0].offer.id, 'p1');
+  assert.equal(r.candidates[0].verdict, 'BID_LIMIT');
+  assert.match(huntMarkdown(r), /Höchstgebot/);
 });

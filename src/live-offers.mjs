@@ -23,7 +23,7 @@ export function classifiedCards(html) {
     const href = el.getAttribute('data-href');
     if (!href) return [];
     const parts = [...el.querySelectorAll('h2,h3,p,span')].map((x) => clean(x.textContent));
-    const place = parts.find((t) => /^\d{5}\s+\S/.test(t)) || null;
+    const place = parts.find((t) => /^\d{5}\s+\p{L}/u.test(t)) || null;
     const area = parts.find((t) => /^\d[\d.,]*\s*m²(?:\s*·.*)?$/.test(t));
     const priceText = parts.find((t) => /^\d[\d.]*\s*€(?:\s*VB)?$/.test(t)) || '';
     const geo = place ? postalLocation(place) : null;

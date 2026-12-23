@@ -115,7 +115,9 @@ export function parseCourtLot(x) {
   // 285/10.000 belongs to every flat; 1/2 or 3/6 may be a mere share in the flat itself.
   const coOwned =
     (share && Number(share[2]) <= 24) ||
-    /miteigentumsanteil an (?:einem|einer|dem|der)|ideeller/i.test(text);
+    /\b1\/[2-9]\s*(?:mit(?:eigentums)?)?-?anteil|anteil(?:en)? an (?:einem|einer|dem|der)|ideelle[rn]?/i.test(
+      text,
+    );
   const hazards = HAZARDS.filter(([re]) => re.test(text)).map(([, note, blocks]) => ({
     note,
     blocks,
@@ -147,11 +149,16 @@ export function parseCourtLot(x) {
     // The feed is read by machine: a yearly rent in the monthly field must not become a yield.
     rent_eur_month: plausibleRent(cents(x.kaltmieteCent), area),
     let_now: x.istVermietet === true,
-    limits_lapsed: x.wertgrenzenWeggefallen === true,
+    limits_lapsed:
+      x.wertgrenzenWeggefallen === true || /wertgrenzen\s+(?:sind\s+)?weggefallen/i.test(text),
+    // Refused under § 85a: the best bid of the earlier date was below half the valuation.
+    earlier_bid_below_half: /85\s*a\s*(?:abs[^.]{0,12})?ZVG\s+versagt/i.test(text),
     auction_date: x.termin ? x.termin.slice(0, 10) : null,
     court: x.gericht,
     case_number: clean(x.aktenzeichen || ''),
     kind: x.versteigerungsart || null,
+    partition_sale: /aufhebung/i.test(x.versteigerungsart || ''),
+    land_m2: Number(x.grundstueckQm) || null,
     built: x.baujahrNumerisch || null,
     hazards,
     blocked: hazards.some((h) => h.blocks),
@@ -185,7 +192,11 @@ export function bidOutlook(lot, maxBid) {
     return {
       pct,
       realistic: pct >= 40,
-      note: 'Die Wertgrenzen sind weggefallen; auch ein niedriges Gebot kann den Zuschlag bekommen.',
+      note: `Die Wertgrenzen sind weggefallen; auch ein niedriges Gebot kann den Zuschlag bekommen.${
+        lot.earlier_bid_below_half
+          ? ` Beim früheren Termin lag das höchste Gebot unter ${Math.round(lot.valuation_eur / 2)} €.`
+          : ''
+      }`,
     };
   return pct >= 50
     ? {

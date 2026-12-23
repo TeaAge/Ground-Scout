@@ -5,6 +5,8 @@ Neueste Änderungen zuerst. Ältere Prüfberichte liegen in [docs/archiv](docs/a
 ## Investitionssuche für kleine Budgets
 
 - Neuer Suchlauf `scripts/find-investments.mjs` und MCP-Aktion `investment_hunt`: suchen, bewerten, in eine Rangfolge bringen. Ausgabe als Markdown oder JSON.
+- Bauplätze aus Zwangsversteigerungen (`src/court-plots.mjs`): kaufen unter Gerichtswert, freischneiden, Bauvoranfrage, verkaufen. Geplant wird nie mit mehr als 95 % des Gerichtswerts; drei Fälle, der härteste mit fünf Jahren Verkaufszeit und 40 % weniger Erlös.
+- Gutachtenauszüge (`src/appraisals.mjs`): Mängel, Abzüge, Bodenrichtwert, Baurecht, Grundbuchlasten, Hausgeld und Marktmiete von zvnow.de. Mit diesen Angaben trägt sich derzeit keine der versteigerten Wohnungen zu einem erreichbaren Gebot.
 - Wohnungen aus Zwangsversteigerungen (`src/court-flats.mjs`): alle laufenden Verfahren aus dem offenen Datenabruf von zvg-pilot.de, Miet- und Preisvergleich am Ort, Höchstgebot samt gesetzlicher Wertgrenzen, Verkaufserlös durch den Gutachterwert gedeckelt. Ausgeschlossen sind Bruchteile, Erbbaurechte, Hochhäuser in Sanierungsgebieten, Kernsanierungen und behördliche Verfahren.
 - Garten- und Freizeitgrundstücke (`src/garden-deals.mjs`): für Stuttgart Vergleich mit tatsächlich gezahlten Preisen aus dem Marktbericht des Gutachterausschusses, sonst nur mit Angeboten und dann höchstens „knapp“. Wiesen zählen als Grünland, große Flächen mit Abschlag, Schutzgebiete am genannten Punkt, zwei Höchstpreise mit und ohne genehmigte Hütten.
 - Garagen und Stellplätze aus Zwangsversteigerungen mit Mietvergleich im Umkreis von 15 km, Höchstgebot und nötiger Mindestmiete (`src/auction-garages.mjs`).
