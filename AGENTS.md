@@ -43,6 +43,15 @@ npm run invest -- --only plot_offers              # inserierte Bauplätze, 3 bis
 npm run invest -- --only garden_land,auction_garages # etwa 2 Minuten
 ```
 
+Etwas anderes als Grundstücke, etwa eine kleine Firma mit Eigenarbeit:
+
+```bash
+npm run business                              # rechnet Firmenideen durch, sofort fertig
+npm run business -- --offers --budget 30000   # dazu Firmen mit Kundenstamm von nexxt-change, etwa 1 Minute
+```
+
+Verkäuferzahlen sind ungeprüft; deshalb gibt es bei Übernahmen höchstens `nur bis Höchstpreis`.
+
 Jede Suche schreibt in ihren eigenen Ordner. Unabhängige Suchen können gleichzeitig laufen.
 
 ## Prüfliste je Grundstück
@@ -67,6 +76,8 @@ Bestanden heißt: am Angebotspreis NICHT SCHLECHT oder GUT.
 
 - Häufigste Todesursachen: nicht eingetragene Risiken im Katalog (Bodendenkmal), fehlende Zufahrt, fehlender Kanal, Schutzgebiet, Käuferkreis aus einer Person.
 - Auktionen in Ostdeutschland bringen für Bauplätze meist 47 bis 80 % des Richtwerts, für abgelegene Äcker oft nur rund 1 €/m².
+- Kleine Firmen: Der Engpass sind die Kunden, nicht das Gerät. Steinreinigung und Hausverwaltung für kleine Gemeinschaften galten Prüfern als `NICHT SCHLECHT`, bringen aber realistisch nur rund 11 € je Stunde. Vergessen werden leicht Bürostunden, der späte erste Umsatz und Kündigungen.
+- Übernahmen: auf Mietpflichten, einen einzigen Großkunden und Verkäufe ohne Einarbeitung achten.
 - Garagen brachten netto 1 bis 5 % im Jahr, Wiesen im Landschaftsschutzgebiet rund 1 €/m².
 - Automatische Bodenrichtwerte gibt es für Brandenburg (Bauland, Acker) und Mecklenburg-Vorpommern (Acker). Andere Länder erscheinen als `nicht prüfbar`; dort lohnt Handarbeit, besonders bei auffällig niedrigem Preis je m².
 

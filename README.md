@@ -4,7 +4,7 @@ Privates Recherchewerkzeug für deutschlandweite Grundstücksangebote. **Markdow
 
 ## Investitionssuche
 
-Agenten beginnen mit [AGENTS.md](AGENTS.md). Kurzform: `npm ci && npm run invest`.
+Agenten beginnen mit [AGENTS.md](AGENTS.md). Kurzform: `npm ci && npm run invest`. Kleine Firmen statt Grundstücke: `npm run business -- --offers`.
 
 ```bash
 node scripts/find-investments.mjs --budget 50000 --only auction_garages --states he,nw --out ergebnis.md
