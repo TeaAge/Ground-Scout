@@ -391,7 +391,11 @@ export function creditsMarkdown({ accounts, checked, fields, projects = [], erro
           `| ${hectares} ha | ${credits.toLocaleString('de-DE')} | ${speed.median.toLocaleString('de-DE')} / ${speed.weak.toLocaleString('de-DE')} | ${speed.accounts}, davon ${speed.unsold_pct} % ohne Verkauf | ${eur(model.base.capital_eur)} | ${eur(model.base.profit_after_labour_eur)}, ${pct(model.base.irr_after_labour_pct)} | ${eur(model.stress.profit_after_labour_eur)}, ${pct(model.stress.irr_after_labour_pct)} | ${eur(model.severe.profit_after_labour_eur)} | ${model.verdict === 'PASS' ? 'besteht rechnerisch' : 'abgelehnt'} |`,
       ),
       '',
-      'Ungeprüft bleibt, ob ein Eigentümer unterschreibt. Erst Behörde und Käufer fragen, dann Geld ausgeben.',
+      'Nicht enthalten ist die Chance, dass gar kein Eigentümer unterschreibt; ein Prüfer schätzte ein Zustandekommen auf 15 %. Preise netto, dazu kommen bis zur Kleinunternehmergrenze keine und danach 19 % Umsatzsteuer.',
+      '',
+      '- [ ] Stufe 1, nur Zeit: Naturschutzbehörde bestätigt Maßnahme, Lagefaktor und dass kein Pflegefonds nötig ist; zwei Käufer nennen Menge und Nettopreis im selben Naturraum.',
+      '- [ ] Stufe 2, vor der Unterschrift höchstens 1.000 €: Eigentümer mit mindestens 8 ha, Pächter stimmt zu, Vertrag regelt Exklusivität, Kostenersatz, Umsatzsteuer und Haftung.',
+      '- [ ] Stufe 3, höchstens 6.500 €: erst mit schriftlicher Zusage eines Käufers.',
     );
   if (errors.length)
     lines.push('', '## Fehler', '', ...errors.map((e) => `- ${e.url}: ${e.error}`));
