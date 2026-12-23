@@ -13,7 +13,7 @@ Ausgeschlossen, solange der Nutzer nichts anderes sagt: bestehende Häuser, Sola
    npm run invest -- --budget 30000
    ```
 
-   Dauert etwa eine Minute. Ergebnis in `ergebnis/`: `bericht.md`, `daten.json` und je Kandidat ein Luftbild `<Los>.png` sowie `<Los>.svg` mit roter Grundstücksgrenze (im Browser rendern, dann ansehen). Node 22 reicht für die Suche. Einen Proxy erkennt der Befehl selbst.
+   Dauert etwa eine Minute. Ergebnis in `ergebnis/<Suche>/`: `bericht.md`, `daten.json` und je Kandidat ein Luftbild `<Los>.png` sowie `<Los>.svg` mit roter Grundstücksgrenze (zum Ansehen: `chromium --headless --no-sandbox --window-size=1000,1000 --screenshot=karte.png <Los>.svg`). Für die Suche reicht Node 22, für Entwicklung und Tests gilt Node 24. Einen Proxy erkennt der Befehl selbst.
 
 2. **Bericht lesen, samt Fehlern am Ende.** Eine nicht lesbare Quelle ist kein leerer Markt: Lauf wiederholen.
 
@@ -40,15 +40,17 @@ Kein gutes Ergebnis? Weitere Suchen, einzeln oder kombiniert:
 ```bash
 npm run invest -- --only court_plots              # Bauplätze aus Zwangsversteigerungen, etwa 2 Minuten
 npm run invest -- --only plot_offers              # inserierte Bauplätze, 3 bis 4 Minuten, höchstens einmal am Tag
-npm run invest -- --only garden_land,auction_garages
+npm run invest -- --only garden_land,auction_garages # etwa 2 Minuten
 ```
+
+Jede Suche schreibt in ihren eigenen Ordner. Unabhängige Suchen können gleichzeitig laufen.
 
 ## Prüfliste je Grundstück
 
 - **Zufahrt:** Grenzt ein Weg an (`cadastre.road_access` in `daten.json`)? Ohne Zufahrt kaufen nur Nachbarn oder Pächter.
 - **Zuschnitt:** Luftbild mit Grenze ansehen. Schmale Streifen, Waldrand, Überbau, Tierhaltung nebenan?
 - **Bodendenkmal und Schutzgebiet:** automatisch nur in Brandenburg. Sonst im Geoportal des Landes nachsehen. Kataloge erwähnen Denkmale oft nicht.
-- **Frühere Angebote desselben Grundstücks:** Adresse und Flurstück suchen. War es woanders billiger und blieb liegen, ist der Richtwert nicht erzielbar.
+- **Frühere Angebote desselben Grundstücks:** Adresse und Flurstück suchen. War es woanders billiger und blieb liegen, ist der Richtwert nicht erzielbar. Bei Äckern auch Ausschreibungen der BVVG prüfen (`https://www.bvvg.de`).
 - **Preis:** Bodenrichtwert ist kein Verkaufspreis. Echte Verkäufe stehen im Grundstücksmarktbericht des Kreises (Brandenburg: `https://gutachterausschuss.brandenburg.de`, Suche nach „Grundstücksmarktbericht <Kreis>“) und in den Auktionsergebnissen des Hauses.
 - **Kosten:** Beiträge, Abwasser, Altlasten, Baumhaftung, Vermessung.
 - **Pacht:** Laufzeit, Zahlung, Kündigung. **Genehmigung:** Agrarland über der Freigrenze des Landes braucht eine.

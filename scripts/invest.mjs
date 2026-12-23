@@ -1,4 +1,4 @@
-// npm run invest [-- --budget 30000 --only auction_land,plot_offers --dir ergebnis]
+// npm run invest [-- --budget 30000 --only auction_land,plot_offers --dir ordner]
 // One run for agents: searches for land, writes the report, the data and an aerial picture per
 // candidate with the parcel outlined, and prints what to do next.
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -19,9 +19,10 @@ const { values } = parseArgs({
   options: {
     budget: { type: 'string', default: '30000' },
     only: { type: 'string', default: 'auction_land' },
-    dir: { type: 'string', default: 'ergebnis' },
+    dir: { type: 'string' },
   },
 });
+values.dir ??= join('ergebnis', values.only.replaceAll(',', '-'));
 const { huntInvestments, huntMarkdown } = await import('../src/investment-hunt.mjs');
 const { fetchPublic } = await import('../src/network.mjs');
 const { CADASTRE, parcelsURL, readParcels, toUTM33 } = await import('../src/cadastre.mjs');
@@ -34,6 +35,8 @@ mkdirSync(values.dir, { recursive: true });
 writeFileSync(join(values.dir, 'bericht.md'), huntMarkdown(result));
 writeFileSync(join(values.dir, 'daten.json'), JSON.stringify(result, null, 2));
 
+// Numbers repeat in every district.
+const id = (p) => `${p.district}|${p.section}|${p.number}`;
 const worth = result.candidates.filter((c) =>
   ['PASS', 'AFTER_APPROVAL', 'BID_LIMIT', 'MARGINAL'].includes(c.verdict),
 );
@@ -54,9 +57,9 @@ for (const c of worth) {
     });
     const [x0, , , y1] = cadastre.picture.box;
     const scale = cadastre.picture.pixels / (cadastre.picture.box[2] - x0);
-    const own = new Set(cadastre.parcels.map((p) => `${p.section}|${p.number}`));
+    const own = new Set(cadastre.parcels.map(id));
     const lines = readParcels(text)
-      .filter((p) => own.has(`${p.section}|${p.number}`))
+      .filter((p) => own.has(id(p)))
       .flatMap((p) => p.rings)
       .map(
         (r) =>
@@ -80,5 +83,8 @@ for (const c of worth)
 if (!worth.length)
   console.log('Kein Angebot erfüllt die Regel. Nichts empfehlen, was abgelehnt wurde.');
 for (const [name, s] of Object.entries(result.searched))
-  if (s.errors) console.log(`Achtung: ${name} hatte ${s.errors} Lesefehler, siehe Bericht.`);
+  if (s.errors)
+    console.log(
+      `Achtung: ${name} hatte ${s.errors} Lesefehler. Dort können Angebote fehlen, Lauf später wiederholen.`,
+    );
 console.log('Nächster Schritt: AGENTS.md, Abschnitt "Gegenprüfung". Ohne sie keine Empfehlung.');
