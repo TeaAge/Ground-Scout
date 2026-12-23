@@ -12,6 +12,7 @@
     "sublet": "node scripts/find-sublets.mjs",
     "option": "node scripts/find-building-options.mjs",
     "tenders": "node scripts/find-tenders.mjs",
+    "credits": "node scripts/find-credits.mjs",
     "rental": "node scripts/find-rentals.mjs",
     "test": "node --test tests/*.test.mjs",
     "db:generate": "drizzle-kit generate",

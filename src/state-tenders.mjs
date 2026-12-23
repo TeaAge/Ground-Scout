@@ -91,9 +91,21 @@ export function parseTender(html, url) {
     building_m2: building && plot ? size(`${plot[1]} ${plot[2]}`) : null,
     kind: building
       ? 'building'
-      : /Grünland/.test(body) && !/Ackerland/.test(body)
+      : /Grünland/.test(body) && !/Acker(?:land|fläche|stück)|Acker:/.test(body)
         ? 'grass'
         : 'arable',
+    // Written as "Ø AZ 17", "AZ: Ø 29", "Ø 47 BP" or "ca. 46 Bodenpunkten".
+    soil_points:
+      Number(
+        /(?:\bAZ|Ackerzahl)[:\s]*(?:Ø|ca\.)?\s*(\d{1,2})\b|\b(\d{1,2}) (?:BP\b|Bodenpunkte)/
+          .exec(body)
+          ?.slice(1)
+          .find(Boolean) ?? 0,
+      ) || null,
+    arable_m2: size(
+      /([\d.,]+ (?:ha|m²)) Acker/.exec(body)?.[1] ??
+        /Acker(?:land|fläche)?: ([\d.,]+ (?:ha|m²))/.exec(body)?.[1],
+    ),
     leased_until:
       /(?:[Bb]is zum|[Bb]is|am) (\d\d\.\d\d\.\d{2,4})[^.]{0,40}(?:verpachtet|Pachtvertrag)|Pachtvertrag[^.]{0,60}(\d\d\.\d\d\.\d{4})/
         .exec(body)

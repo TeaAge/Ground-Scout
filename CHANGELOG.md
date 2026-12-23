@@ -4,6 +4,8 @@ Neueste Änderungen zuerst. Ältere Prüfberichte liegen in [docs/archiv](docs/a
 
 ## Investitionssuche für kleine Budgets
 
+- Neuer Befehl `npm run credits` (`src/eco-credits.mjs`): zählt im amtlichen Ökokontoverzeichnis von Mecklenburg-Vorpommern, wie schnell Ökopunkte wirklich verkauft werden, sucht dazu magere Äcker in den Ausschreibungen der BVVG und nennt das Höchstgebot. Rechnet auch eine kleine Firma durch, die Ökokonten auf fremdem Land entwickelt.
+- Ausschreibungen: „Ackerfläche“ galt als Grünland und bekam den falschen Richtwert. Behoben; Bodenpunkte und Ackeranteil werden jetzt mitgelesen.
 - Neuer Befehl `npm run rental` (`src/rental-assets.mjs`): zählt Mieten in öffentlichen Buchungskalendern von Verleihern und rechnet damit Saunen und Kühlanhänger durch. Beide fallen durch.
 - Neuer Befehl `npm run tenders` (`src/state-tenders.mjs`): liest die offenen Ausschreibungen der BVVG, sucht das Flurstück im Kataster, prüft Zufahrt und Bauland-Zone und nennt das höchste Gebot, das die Entscheidungsregel noch erfüllt.
 - Kleine Firmen (`npm run business`): acht Ideen mit Eigenarbeit im Vergleich, mit bezahlter Arbeitszeit, Bürostunden, Anlaufzeit und Verlust bei Abbruch (`src/service-business.mjs`). Mit `--offers` zusätzlich Firmen aus der öffentlichen Nachfolgebörse nexxt-change mit Höchstpreis aus Gewinn und Arbeitszeit (`src/firm-offers.mjs`).

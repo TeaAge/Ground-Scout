@@ -70,6 +70,12 @@ Flächen, die der Bund in Ostdeutschland nach Gebot verkauft (BVVG, ohne Aufgeld
 npm run tenders -- --budget 30000
 ```
 
+Ökokonten in Mecklenburg-Vorpommern (magerer Acker wird Brache, die anerkannten Punkte kaufen Bauherren; mit Höchstgebot für Land und Rechnung für eine Firma ohne Land; rund 2 Minuten, höchstens einmal am Tag):
+
+```bash
+npm run credits -- --budget 30000
+```
+
 Geräte zum Vermieten (zählt echte Buchungen in öffentlichen Kalendern, rund 4 Minuten, höchstens einmal im Monat):
 
 ```bash
@@ -108,6 +114,7 @@ Bestanden heißt: am Angebotspreis NICHT SCHLECHT oder GUT.
 - Kleine Waldstücke (1 bis 3 ha) kosten in Ostdeutschland rund 0,6 €/m², egal wie viel Holz darauf steht. Trotzdem lohnt es nicht: Unter 500 Festmetern frisst die Ernte den Erlös, tragbar sind nur 0,04 bis 0,16 €/m². Teurer verkaufen in kleinen Stücken klappt nur im Berliner Umland; die Berichte für Prignitz, Elbe-Elster und Ostprignitz-Ruppin finden keinen Größeneffekt. Auf Kampfmittel achten.
 - Garagen brachten netto 1 bis 5 % im Jahr, Wiesen im Landschaftsschutzgebiet rund 1 €/m².
 - Erst Baurecht, dann Kauf: Der sofortige Kauf einer Wiese neben Häusern galt einem Prüfer als `SCHLECHTES INVESTMENT`; nur mit formloser Anfrage bei der Gemeinde, dann Bauvoranfrage und Kaufvertrag unter aufschiebender Bedingung als `NICHT SCHLECHT` (55 %), Erwartungswert nahe null. Besser sind Flächen, die im Flächennutzungsplan als Wohn- oder Mischfläche stehen, mit Häusern auf beiden Seiten, unter 10 % Hang, Bauland ab 80 €/m², ohne FFH, Biotop, Hochwasser und Provision. § 246e BauGB gilt bis Ende 2030.
+- Ökokonto M-V: Mageren Acker dafür zu kaufen galt einem Prüfer nur weit unter dem Richtwert als `NICHT SCHLECHT` (55 %, Zuschlag rund 5 %), bei 0,60 €/m² als `SCHLECHTES INVESTMENT`. Anbieter mit einem einzigen Konto verkaufen langsamer als Agenturen, Konten unter 100.000 Punkten besonders. Neue Konten kommen seit 2024 viel schneller dazu als früher. Ausstieg ohne Schaden geht nur vor der ersten Buchung und bevor nach fünf Jahren Dauergrünland entsteht. Immer das Kataster ringsum ansehen: Straße, Häuser oder Deponie kosten bis zur Hälfte der Punkte.
 - Kleine Gartenstücke im Raum Stuttgart: Einzeln mit rund 700 € erwartetem Gewinn `NICHT SCHLECHT`, als Serie `SCHLECHTES INVESTMENT` (gewerblicher Handel, zu wenige Objekte). Im Landschaftsschutzgebiet zählt eine Wiese als Grünland, nicht als Garten. Bezahlte Preise stehen im Bericht des Gutachterausschusses, immer den neuesten nehmen.
 - Verkäufer nennen Flächen gern „Bauland laut Flächennutzungsplan“. Immer prüfen, ob der Punkt in einer Bauland-Zone der Bodenrichtwerte liegt: In einem Fall umfasste die Zone beide Nachbarn und sparte genau das angebotene Grundstück aus. Der Prüfer vertrat dann nur einen Preis nahe am Ackerwert.
 - Die BVVG verkauft zum Verkehrswert. Ein Höchstgebot unter der Hälfte des Richtwerts gewinnt dort selten.

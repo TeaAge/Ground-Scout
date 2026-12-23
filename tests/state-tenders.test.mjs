@@ -59,3 +59,14 @@ test('the highest bid satisfies the rule, a hundred euros more does not', () => 
   assert.ok(bid.base.irr_after_labour_pct >= 9);
   assert.match(decodeURIComponent(parcelURL('mv', { district: 'Dorf', number: '19/1' })), /Dorf\*/);
 });
+
+test('arable land is told from grassland and the soil points are read', () => {
+  const read = (words) => parseTender(page.replace(/<p>[\s\S]*<\/p>/, `<p>${words}</p>`), link);
+  const sand = read(
+    'Wir bieten eine Ackerfläche an (Ø AZ 17). Acker: 2,8257 ha; daneben Grünland.',
+  );
+  assert.deepEqual([sand.kind, sand.soil_points, sand.arable_m2], ['arable', 17, 28257]);
+  assert.equal(read('ca. 2,4 ha Ackerland (Ø 47 BP)').soil_points, 47);
+  assert.equal(read('ca. 2,48 ha Ackerland (AZ: Ø 29)').soil_points, 29);
+  assert.equal(read('ca. 1 ha Grünland').kind, 'grass');
+});
