@@ -12,6 +12,14 @@ import {
   rentLevel,
   saleLevel,
 } from '../src/flat-deals.mjs';
+import {
+  evaluateGarden,
+  gardenLevel,
+  paidPrices,
+  parseGarden,
+  protectionAt,
+  yearlyRent,
+} from '../src/garden-deals.mjs';
 import { huntInvestments, huntMarkdown } from '../src/investment-hunt.mjs';
 import { DECISION_RULE, calculateIRR, presentValue } from '../src/investment-models.mjs';
 import {
@@ -551,4 +559,105 @@ test('hunt: ranks an affordable package first and never calls an offer ready', a
   const md = huntMarkdown(r);
   assert.match(md, /63579 Freigericht/);
   assert.match(md, /Höchstgebot/);
+});
+
+test('garden adverts: huts, meadows, lease and official values are told apart', () => {
+  const offer = (title, text, rest = {}) =>
+    parseGarden({
+      title,
+      text,
+      details: 'Angebotsart Kaufen',
+      price_eur: 20000,
+      area_m2: 1000,
+      ...rest,
+    });
+  const allowed = offer(
+    'Gartengrundstück in Uhlbach',
+    'Wiesengrundstück mit Obstbäumen. Ein Gartenhaus bis max. 20 Kubikmeter darf unter Einhaltung der baurechtlichen Vorschriften auf dem Grundstück errichtet werden. Koordinaten: 48.7711750, 9.2768446. Bodenrichtwert: 23 Euro / Quadratmeter.',
+  );
+  assert.equal(allowed.structures, 0);
+  assert.equal(allowed.level, 'plain');
+  assert.equal(allowed.meadow, true);
+  assert.equal(allowed.official_value_m2, 23);
+  assert.deepEqual(allowed.exact, { latitude: 48.771175, longitude: 9.2768446 });
+  const huts = offer(
+    'Gartengrundstück Stuttgart',
+    'Steinhaus mit Terrasse, Holz-Gartenhaus und WC-Häuschen. Zuletzt von zwei verschiedenen Pächtern getrennt genutzt.',
+  );
+  assert.ok(huts.structures >= 3);
+  assert.equal(huts.let_in_parts, 2);
+  assert.equal(huts.meadow, false);
+  assert.equal(offer('Obstwiese', 'Zaun und Hütte sind hier nicht erlaubt.').hut_forbidden, true);
+  assert.equal(
+    offer('Garten', 'Verpachte Garten, Pacht 50 € monatlich', { details: '' }).kind,
+    'lease',
+  );
+});
+
+test('lease adverts: the period decides, unclear sums count as yearly', () => {
+  assert.equal(yearlyRent({ title: 'Garten', text: '150 € pro Monat', price_eur: 150 }), 1800);
+  assert.equal(yearlyRent({ title: 'Garten', text: 'Pacht pro Jahr', price_eur: 450 }), 450);
+  assert.equal(yearlyRent({ title: 'Garten', text: 'Pacht', price_eur: 60 }), 60);
+});
+
+test('paid garden prices: district by postcode, meadows as grassland', () => {
+  assert.equal(paidPrices('70186 Stuttgart-Ost').q25, 35);
+  assert.equal(paidPrices('70329 Uhlbach').median, 28);
+  assert.equal(paidPrices('70329 Uhlbach', { meadow: true }).median, 11);
+  assert.equal(paidPrices('71384 Weinstadt'), null);
+});
+
+test('garden comparables ignore building land', () => {
+  const at = { latitude: 48.77, longitude: 9.2 };
+  const sale = (i, price_eur) => ({
+    ...at,
+    url: `u${i}`,
+    title: 'Garten',
+    kind: 'sale',
+    level: 'plain',
+    is_land: true,
+    price_eur,
+    area_m2: 700,
+  });
+  const level = gardenLevel(
+    [sale(1, 14000), sale(2, 15000), sale(3, 16000), sale(4, 17000), sale(5, 1600000)],
+    { ...at, url: 'x', area_m2: 800 },
+  );
+  assert.equal(level.plain.offers, 4);
+  assert.ok(level.plain.median < 25);
+});
+
+test('garden land: huts without a permit lower the price limit', () => {
+  const input = {
+    price_eur: 36000,
+    area_m2: 1936,
+    plain_value_m2: 27.3,
+    paid_q25_m2: 27.3,
+    value_is_paid: true,
+    structures: 5,
+  };
+  const r = evaluateGarden(input);
+  assert.notEqual(r.verdict, 'PASS');
+  assert.ok(r.if_huts_confirmed.max_purchase_price_eur > r.max_purchase_price_eur * 2);
+  const limit = r.if_huts_confirmed.max_purchase_price_eur;
+  const at = (price_eur) =>
+    evaluateGarden({ ...input, price_eur, structures: 0, huts_confirmed: true }).verdict;
+  assert.equal(at(limit), 'PASS');
+  assert.notEqual(at(limit + 100), 'PASS');
+  // Hand check of the resale: cost 36000 * 1.05 + 750 + 700 = 39250.
+  assert.equal(r.plans.tidy_and_sell.base.capital_eur, 39250);
+  assert.equal(r.plans.tidy_and_sell.base.proceeds_eur, Math.round(27.3 * 1936 - 400));
+});
+
+test('protected areas come from the state service and bad answers are errors', async () => {
+  const reply =
+    (body, ok = true) =>
+    async () => ({ ok, status: ok ? 200 : 500, json: async () => body });
+  const point = { latitude: 48.77, longitude: 9.27 };
+  assert.deepEqual(
+    await protectionAt(point, reply({ results: [{ layerName: 'Landschaftsschutzgebiete' }] })),
+    ['Landschaftsschutzgebiete'],
+  );
+  await assert.rejects(protectionAt(point, reply({ error: {} })));
+  await assert.rejects(protectionAt(point, reply({}, false)));
 });

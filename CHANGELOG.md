@@ -5,6 +5,7 @@ Neueste Änderungen zuerst. Ältere Prüfberichte liegen in [docs/archiv](docs/a
 ## Investitionssuche für kleine Budgets
 
 - Neuer Suchlauf `scripts/find-investments.mjs` und MCP-Aktion `investment_hunt`: suchen, bewerten, in eine Rangfolge bringen. Ausgabe als Markdown oder JSON.
+- Garten- und Freizeitgrundstücke (`src/garden-deals.mjs`): für Stuttgart Vergleich mit tatsächlich gezahlten Preisen aus dem Marktbericht des Gutachterausschusses, sonst nur mit Angeboten und dann höchstens „knapp“. Wiesen zählen als Grünland, große Flächen mit Abschlag, Schutzgebiete am genannten Punkt, zwei Höchstpreise mit und ohne genehmigte Hütten.
 - Garagen und Stellplätze aus Zwangsversteigerungen mit Mietvergleich im Umkreis von 15 km, Höchstgebot und nötiger Mindestmiete (`src/auction-garages.mjs`).
 - Wohnungen mit Miet- und Kaufvergleich am Ort, Renovierungsstufe und Höchstpreis (`src/flat-deals.mjs`).
 - Solaranlage in Eigenleistung für das eigene Haus mit Teilepreisen aus aktuellen Anzeigen, Wärmepumpen- und E-Auto-Last (`src/own-solar.mjs`).

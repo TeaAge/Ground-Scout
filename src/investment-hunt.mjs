@@ -19,6 +19,15 @@ import {
   readPages,
 } from './live-offers.mjs';
 import { fetchPublic } from './network.mjs';
+import {
+  evaluateGarden,
+  gardenLevel,
+  leaseLevel,
+  paidPrices,
+  parseGarden,
+  protectionAt,
+  sizeFactor,
+} from './garden-deals.mjs';
 import { evaluateHouse, parseHouseOffer, searchHouses } from './house-deals.mjs';
 import { evaluateOwnSolar, searchParts } from './own-solar.mjs';
 import { evaluateRooftopSupply } from './rooftop-supply.mjs';
@@ -26,6 +35,7 @@ import { auctions } from './sources.mjs';
 
 const STATE_CODES = Object.keys(STATES).filter((s) => s !== 'all');
 export const HUNT_STRATEGIES = [
+  'garden_land',
   'houses',
   'own_solar',
   'auction_garages',
@@ -69,6 +79,17 @@ export const HUNT_SCHEMA = {
       maximum: 60,
       default: 30,
       description: 'Arbeitspreis des eigenen Stromtarifs ohne Grundpreis.',
+    },
+    garden_regions: {
+      type: 'array',
+      minItems: 1,
+      maxItems: 5,
+      items: {
+        type: 'string',
+        enum: ['stuttgart', 'karlsruhe', 'frankfurt', 'nuernberg', 'dresden'],
+      },
+      default: ['stuttgart'],
+      description: 'Regionen für Garten- und Freizeitgrundstücke.',
     },
     house_terms: {
       type: 'array',
@@ -363,6 +384,232 @@ async function huntFlats(p, ctx) {
   };
 }
 
+// Regions where garden plots have a real market; the code is the state's place code.
+export const GARDEN_REGIONS = {
+  stuttgart: {
+    path: 'baden-wuerttemberg',
+    code: 7970,
+    latitude: 48.79,
+    longitude: 9.24,
+    places: [
+      'stuttgart',
+      ...['uhlbach', 'rohracker', 'hedelfingen', 'wangen', 'untertürkheim', 'bad-cannstatt'],
+      ...['feuerbach', 'weilimdorf', 'stammheim', 'zuffenhausen', 'gablenberg', 'botnang'],
+      ...['degerloch', 'plieningen', 'möhringen', 'vaihingen'],
+      ...['esslingen', 'fellbach', 'remstal', 'ludwigsburg'],
+    ],
+  },
+  karlsruhe: {
+    path: 'baden-wuerttemberg',
+    code: 7970,
+    latitude: 48.95,
+    longitude: 8.55,
+    places: ['karlsruhe', 'pforzheim', 'ettlingen', 'bruchsal'],
+  },
+  frankfurt: {
+    path: 'hessen',
+    code: 4279,
+    latitude: 50.11,
+    longitude: 8.6,
+    places: ['frankfurt', 'wiesbaden', 'hofheim', 'hanau', 'bad-vilbel'],
+  },
+  nuernberg: {
+    path: 'bayern',
+    code: 5510,
+    latitude: 49.47,
+    longitude: 11.05,
+    places: ['nürnberg', 'fürth', 'erlangen', 'schwabach'],
+  },
+  dresden: {
+    path: 'sachsen',
+    code: 3799,
+    latitude: 51.05,
+    longitude: 13.72,
+    places: ['dresden', 'radebeul', 'pirna', 'freital'],
+  },
+};
+const GARDEN_TERMS = [
+  'gartengrundstück',
+  'freizeitgrundstück',
+  'streuobstwiese',
+  'baumwiese',
+  'garten-pacht',
+  'garten-verpachten',
+];
+
+async function huntGardens(p, ctx) {
+  const errors = [];
+  const candidates = [];
+  let found = 0;
+  for (const name of p.garden_regions) {
+    const region = GARDEN_REGIONS[name];
+    const base = 'https://www.kleinanzeigen.de/s-grundstuecke-garten/';
+    const urls = [
+      ...GARDEN_TERMS.flatMap((t) =>
+        [1, 2, 3].map(
+          (page) =>
+            `${base}${region.path}/${page > 1 ? `seite:${page}/` : ''}${encodeURIComponent(t)}/k0c207l${region.code}`,
+        ),
+      ),
+      ...region.places.flatMap((place) =>
+        ['garten', 'gartengrundstück'].map(
+          (t) => `${base}${encodeURIComponent(`${place}-${t}`)}/k0c207`,
+        ),
+      ),
+    ];
+    const lists = await readPages(urls, classifiedCards, ctx.read);
+    const cards = [...new Map(lists.pages.flatMap((x) => x.value).map((c) => [c.id, c])).values()]
+      .filter((c) => c.latitude != null && distanceKm(region, c) <= 32)
+      .sort((a, b) => distanceKm(region, a) - distanceKm(region, b))
+      .slice(0, 260);
+    const details = await readPages(
+      cards.map((c) => c.url),
+      classifiedOffer,
+      ctx.read,
+    );
+    errors.push(...lists.errors, ...details.errors);
+    const byUrl = new Map(cards.map((c) => [c.url, c]));
+    const gardens = details.pages.flatMap(({ url, value }) => {
+      const card = byUrl.get(url);
+      return value && !value.unavailable
+        ? [
+            parseGarden({
+              ...value,
+              id: card.id,
+              area_m2: card.area_m2,
+              location: card.location,
+              latitude: card.latitude,
+              longitude: card.longitude,
+            }),
+          ]
+        : [];
+    });
+    const offers = gardens.filter(
+      (g) =>
+        g.kind === 'sale' &&
+        g.is_land &&
+        !g.per_unit_price &&
+        !g.blockers.length &&
+        g.price_eur >= 2500 &&
+        g.price_eur <= p.budget_eur * 0.9 &&
+        g.area_m2 >= 500,
+    );
+    found += offers.length;
+    for (const x of offers) {
+      const value = gardenLevel(gardens, x);
+      const lease = leaseLevel(gardens, x);
+      const paid = paidPrices(x.location, { meadow: x.meadow });
+      if (!paid && !value.plain.reliable) continue;
+      const improvable = x.hut_allowed && !x.hut_forbidden;
+      // Paid prices beat asking prices. The official value of the plot itself comes first,
+      // but never above the median, and the comparables may only lower the result.
+      const size = sizeFactor(x.area_m2);
+      const plain = paid
+        ? Math.min(
+            paid.q25 * size,
+            x.official_value_m2 ?? Infinity,
+            value.plain.reliable ? value.plain.median : Infinity,
+          )
+        : Math.min(value.plain.q25, x.official_value_m2 ?? Infinity);
+      const model = evaluateGarden({
+        price_eur: x.price_eur,
+        area_m2: x.area_m2,
+        plain_value_m2: plain,
+        paid_q25_m2: paid ? paid.q25 * size : 0,
+        value_is_paid: Boolean(paid),
+        structures: x.structures,
+        improved_value_m2: improvable && value.improved.reliable ? value.improved.q25 : 0,
+        rent_eur_year:
+          (improvable || x.structures) && lease.hut.reliable
+            ? lease.hut.q25 * 0.9 * x.let_in_parts
+            : 0,
+        rent_plain_eur_year: lease.plain.reliable ? lease.plain.q25 * 0.9 : 0,
+        income_tax_percent: p.income_tax_percent,
+        budget_eur: p.budget_eur,
+      });
+      let protectedAreas = null;
+      if (x.exact && region.path === 'baden-wuerttemberg')
+        try {
+          protectedAreas = await protectionAt(x.exact);
+        } catch (error) {
+          errors.push({ url: x.url, error: error.message });
+        }
+      const reasons = [...model.reasons];
+      const doubts = [
+        x.hut_forbidden && 'Hütte oder Zaun verboten: kleiner Käuferkreis.',
+        x.protected && 'Schutzgebiet in der Anzeige genannt.',
+        protectedAreas?.length && `Schutzgebiet am Punkt: ${protectedAreas.join(', ')}.`,
+        !paid &&
+          !x.official_value_m2 &&
+          'Nur mit Angebotspreisen verglichen, tatsächliche Kaufpreise fehlen.',
+      ].filter(Boolean);
+      const cleared = model.if_huts_confirmed;
+      const ceiling = cleared?.max_purchase_price_eur ?? model.max_purchase_price_eur;
+      let verdict = model.verdict;
+      if (verdict === 'PASS' && !paid) verdict = 'MARGINAL';
+      if (paid && verdict !== 'PASS') {
+        if (cleared?.verdict === 'PASS') verdict = 'AFTER_APPROVAL';
+        else if (x.negotiable && ceiling >= x.price_eur * 0.85) verdict = 'BID_LIMIT';
+      }
+      if (verdict === 'BID_LIMIT') {
+        const at = evaluateGarden({
+          ...model.assumptions,
+          price_eur: ceiling,
+          ...(cleared ? { structures: 0, huts_confirmed: true } : {}),
+        });
+        model.at_max_bid = { base: at.base, stress: at.stress, best_plan: at.best_plan };
+        reasons.length = 0;
+        reasons.push(
+          `Lohnt nur bis ${ceiling} €: dann Basis-IRR ${at.base.irr_after_labour_pct} %, im schlechten Fall ${at.stress.irr_after_labour_pct} %, Kapital ${at.base.capital_eur} €.`,
+        );
+      }
+      if (cleared)
+        reasons.push(
+          `Hütten laut Bauakte zulässig: höchstens ${cleared.max_purchase_price_eur ?? 0} €. Ohne Nachweis höchstens ${model.max_purchase_price_eur ?? 0} €.`,
+        );
+      reasons.push(...doubts);
+      const own = Math.round((x.price_eur / x.area_m2) * 10) / 10;
+      reasons.push(
+        paid
+          ? `${own} €/m² gegen ${paid.q25}/${paid.median}/${paid.q75} €/m² tatsächlich gezahlt (${paid.use}, ${paid.sales ? `${paid.sales} Verkäufe ` : ''}${paid.year}, ${paid.area}).`
+          : `${own} €/m² gegen ${Math.round(value.plain.q25 * 10) / 10} €/m² im unteren Viertel von ${value.plain.offers} Angeboten im Umkreis von ${value.plain.radius_km} km.`,
+      );
+      candidates.push({
+        strategy: 'garden_land',
+        title: x.title,
+        location: x.location,
+        url: x.url,
+        price_eur: x.price_eur,
+        price_kind: 'Angebotspreis',
+        verdict,
+        reasons,
+        max_price_eur: ceiling,
+        evidence: { paid, value, lease, protected_areas: protectedAreas },
+        offer: x,
+        model,
+        checks: [
+          'Vor Ort: Zufahrt, Hang, Grenzen, Bewuchs, Müll, Nachbarn. Vorher keine Zusage.',
+          x.structures
+            ? 'Baurechtsamt: Bauakte zu jeder Hütte einsehen. Ohne Genehmigung oder nachgewiesenen Bestandsschutz nur zum Preis ohne Hütten abzüglich Abbruch kaufen.'
+            : 'Baurechtsamt schriftlich fragen, ob Hütte und Zaun erlaubt sind.',
+          'Untere Naturschutzbehörde: Schutzgebiet, Biotop, Streuobst. Gemeinde: Vorkaufsrecht.',
+          'Bodenrichtwert im amtlichen Portal BORIS nachsehen.',
+          'Grundbuch: Wegerecht, Leitungen, Pachtvertrag, Alleineigentum.',
+          'Vor dem Kauf eine Pacht-Testanzeige schalten und ernsthafte Anfragen zählen.',
+        ],
+      });
+    }
+  }
+  const order = { PASS: 0, AFTER_APPROVAL: 1, BID_LIMIT: 2, MARGINAL: 3, REJECT: 4 };
+  candidates.sort(
+    (a, b) =>
+      order[a.verdict] - order[b.verdict] ||
+      Number(b.evidence.paid != null) - Number(a.evidence.paid != null) ||
+      b.model.safety_margin_pct - a.model.safety_margin_pct,
+  );
+  return { candidates: candidates.slice(0, p.max_places), found, errors };
+}
+
 async function huntHouses(p, ctx) {
   const lists = await readPages(
     p.house_terms.flatMap((term) =>
@@ -571,6 +818,7 @@ export async function huntInvestments(
   const p = validate(HUNT_SCHEMA, input);
   const ctx = { auctions: auctionSearch, read: { fetcher, workers, pauseMs } };
   const jobs = {
+    garden_land: huntGardens,
     houses: huntHouses,
     own_solar: huntOwnSolar,
     auction_garages: huntGarages,
@@ -633,6 +881,10 @@ const LABEL = {
   REJECT: 'abgelehnt',
   UNKNOWN: 'nicht prüfbar',
 };
+const labelOf = (c) =>
+  c.strategy === 'garden_land' && c.model.if_huts_confirmed && RANK[c.verdict] <= 1
+    ? `${c.verdict === 'BID_LIMIT' ? 'nur bis Höchstpreis und ' : ''}nur mit genehmigten Hütten`
+    : LABEL[c.verdict];
 const cell = (x) => String(x ?? '–').replace(/[|\r\n]+/g, ' ');
 
 export function huntMarkdown(r) {
@@ -649,7 +901,7 @@ export function huntMarkdown(r) {
     const limited = c.verdict === 'BID_LIMIT' && c.model.at_max_bid;
     const m = limited || c.model;
     lines.push(
-      `| ${LABEL[c.verdict]} | [${cell(c.title).replace(/[[\]]/g, '').slice(0, 75)}](${c.url}) | ${cell(c.location)} | ${eur(c.price_eur)} | ${c.model?.required_price_ct ? `ab ${c.model.required_price_ct.toLocaleString('de-DE')} ct` : eur(c.max_price_eur)} | ${pct(m?.base.irr_after_labour_pct)} | ${m ? loss(m.stress.irr_after_labour_pct) : '–'} | ${eur(m?.base.capital_eur)} | ${limited ? 'Höchstpreis' : c.price_kind.split(' ')[0]} |`,
+      `| ${labelOf(c)} | [${cell(c.title).replace(/[[\]]/g, '').slice(0, 75)}](${c.url}) | ${cell(c.location)} | ${eur(c.price_eur)} | ${c.model?.required_price_ct ? `ab ${c.model.required_price_ct.toLocaleString('de-DE')} ct` : eur(c.max_price_eur)} | ${pct(m?.base.irr_after_labour_pct)} | ${m ? loss(m.stress.irr_after_labour_pct) : '–'} | ${eur(m?.base.capital_eur)} | ${limited ? 'Höchstpreis' : c.price_kind.split(' ')[0]} |`,
     );
   }
   const best = r.candidates.filter((c) => RANK[c.verdict] <= 1);
@@ -669,6 +921,16 @@ export function huntMarkdown(r) {
         );
     if (c.evidence.adverts?.length)
       lines.push(`- Anzeigen zum Objekt: ${c.evidence.adverts.join(' , ')}`);
+    if (c.evidence.paid)
+      lines.push(`- Bezahlte Preise aus dem [amtlichen Marktbericht](${c.evidence.paid.source}).`);
+    if (c.evidence.protected_areas)
+      lines.push(
+        `- Schutzgebiete am genannten Punkt: ${c.evidence.protected_areas.join(', ') || 'keine kartiert'}.`,
+      );
+    if (c.evidence.lease?.hut.offers)
+      lines.push(
+        `- Pachtangebote mit Hütte im Umkreis: ${c.evidence.lease.hut.comparables.map((x) => `[${eur(x.rent_eur_year)} im Jahr, ${Math.round(x.area_m2)} m²](${x.url})`).join('; ')}`,
+      );
     if (c.units)
       lines.push(
         `- Termine: ${c.units.map((u) => `${u.case_number} am ${u.auction_date}`).join('; ')}`,
