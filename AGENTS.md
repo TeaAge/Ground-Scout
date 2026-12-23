@@ -70,6 +70,12 @@ Flächen, die der Bund in Ostdeutschland nach Gebot verkauft (BVVG, ohne Aufgeld
 npm run tenders -- --budget 30000
 ```
 
+Geräte zum Vermieten (zählt echte Buchungen in öffentlichen Kalendern, rund 4 Minuten, höchstens einmal im Monat):
+
+```bash
+npm run rental
+```
+
 Jede Suche schreibt in ihren eigenen Ordner. Unabhängige Suchen können gleichzeitig laufen.
 
 ## Prüfliste je Grundstück
@@ -97,6 +103,7 @@ Bestanden heißt: am Angebotspreis NICHT SCHLECHT oder GUT.
 - Kleine Firmen: Der Engpass sind die Kunden, nicht das Gerät. Steinreinigung und Hausverwaltung für kleine Gemeinschaften galten Prüfern als `NICHT SCHLECHT`, bringen aber realistisch nur rund 11 € je Stunde. Vergessen werden leicht Bürostunden, der späte erste Umsatz und Kündigungen.
 - Pflichtprüfungen als Firma: Kleinkläranlagen, Feuerlöscher, Spielplätze und DGUV V3 verlangen eine technische Ausbildung oder Berufspraxis. Offen für Ungelernte ist der Austausch batteriebetriebener Rauchwarnmelder; Prüferurteil `NICHT SCHLECHT` nur klein (höchstens 1.000 €, erst Zusagen für drei Häuser), im Plan rund 16 € je Stunde. Engpass ist der Zugang neben Messdiensten, die Melder vermieten.
 - Lagerräume weitervermieten (`npm run sublet`, unter 1 Minute): Mit fester Miete gehen im schlechten Fall über 12.000 € verloren. Mit reiner Umsatzmiete galt es einem Prüfer als `NICHT SCHLECHT`, aber nur als Test bis 2.500 €; er schätzt rund 10 € je Stunde und findet kaum Eigentümer, die zustimmen. Immer den Grundriss ansehen: Gefangene Räume lassen sich nicht einzeln vermieten. Proberäume sind knapp, werden in Bunkern und Kellern aber oft wegen Brandschutz geschlossen.
+- Vermieten von Anhängern: Ratgeber nennen 10 bis 48 Mieten im Monat. Gezählt wurden 2026 bei sechs Saunen eines etablierten Verleihers 17 bis 30 Mieten im ganzen Jahr, bei einem Kühlanhänger 12, bei zwei Motorradanhängern zusammen 30 belegte Tage. Damit trägt sich neu gekauftes Gerät nicht. Wer eine neue Geräteart prüft, sucht zuerst einen Verleiher mit offenem Buchungskalender und trägt ihn in `CALENDARS` ein (`src/rental-assets.mjs`).
 - Übernahmen: Kundendaten gehen beim Kauf einzelner Vermögenswerte nicht ohne Weiteres mit über, bei Gesundheits- oder Intimartikeln nur mit Einwilligung. Außerdem auf Mietpflichten, einen einzigen Großkunden und Verkäufe ohne Einarbeitung achten. Ein nach Bezahlung der Arbeit tragbarer Preis liegt oft weit unter dem, was Verkäufer annehmen.
 - Kleine Waldstücke (1 bis 3 ha) kosten in Ostdeutschland rund 0,6 €/m², egal wie viel Holz darauf steht. Trotzdem lohnt es nicht: Unter 500 Festmetern frisst die Ernte den Erlös, tragbar sind nur 0,04 bis 0,16 €/m². Teurer verkaufen in kleinen Stücken klappt nur im Berliner Umland; die Berichte für Prignitz, Elbe-Elster und Ostprignitz-Ruppin finden keinen Größeneffekt. Auf Kampfmittel achten.
 - Garagen brachten netto 1 bis 5 % im Jahr, Wiesen im Landschaftsschutzgebiet rund 1 €/m².
