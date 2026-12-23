@@ -333,7 +333,7 @@ export async function fetchPublic(raw, options = {}) {
     throw new Error(
       allowed === false
         ? 'Die Quelle schließt diesen Abruf über robots.txt aus.'
-        : 'robots.txt nicht prüfbar; bei Strategie respect wird nicht abgerufen.',
+        : 'robots.txt nicht prüfbar (Server nicht erreichbar oder Fehlerantwort); bei Strategie respect wird nicht abgerufen.',
     );
   const key =
       policy +

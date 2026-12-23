@@ -204,7 +204,8 @@ export async function buildingValue({ lat, lon }, fetcher, year = 2026) {
 
 // Hammer price divided by the official land value, from the December 2026 results of these houses.
 export const SOLD_PLOTS = {
-  br: 'Fünf Grundstücke in Brandenburg brachten in denselben Auktionen im Dezember 2026 zwischen 47 und 80 % des Bodenrichtwerts, eines mit eingeschränkter Nutzung nur 18 %. Ein freihändiger Verkauf mit positivem Bauvorbescheid bringt in der Regel mehr, dauert aber länger.',
+  low: 0.47,
+  br: 'Vier Grundstücke in Brandenburg, teils mit Altbestand, brachten in denselben Auktionen im Dezember 2026 zwischen 47 und 80 % des Bodenrichtwerts, ein fünftes nur 18 %. Ein freihändiger Verkauf mit positivem Bauvorbescheid kann mehr bringen, dauert aber länger.',
 };
 
 // What the catalogue says decides which market a lot belongs to.

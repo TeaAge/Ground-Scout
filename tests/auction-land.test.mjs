@@ -112,3 +112,17 @@ test('the hunt compares an unsold building plot with the official value', async 
   assert.ok(seen.some((u) => u.endsWith('/k/D26-04.pdf')));
   assert.match(huntMarkdown(report), /Kein Angebot/);
 });
+
+test('a source that cannot be read is not reported as an empty market', async () => {
+  const report = await huntInvestments(
+    { strategies: ['auction_land'], budget_eur: 20000 },
+    {
+      fetcher: async () => {
+        throw new Error('Verbindung abgebrochen');
+      },
+    },
+  );
+  const page = huntMarkdown(report);
+  assert.match(page, /Nicht geprüft, weil die Quelle nicht lesbar war: auction_land/);
+  assert.doesNotMatch(page, /Kein Angebot besteht/);
+});

@@ -604,6 +604,20 @@ async function huntAuctionLand(p, { read }) {
             income_tax_percent: p.income_tax_percent,
             budget_eur: p.budget_eur,
           });
+    // The same plan sold at the lowest share of the land value seen for a usable plot at auction.
+    const quick =
+      kind === 'building'
+        ? evaluatePlot({
+            price_eur: lot.limit_eur,
+            resale_eur: Math.round(value.eur_m2 * lot.area_m2 * SOLD_PLOTS.low),
+            preparation_eur: Math.round(3000 + premium),
+            state,
+            income_tax_percent: p.income_tax_percent,
+            budget_eur: p.budget_eur,
+          })
+        : null;
+    const mixed =
+      kind === 'building' && /Landwirtschaftsfläche|Teilfläche|teilweise/.test(lot.description);
     const good =
       model.base.irr_after_labour_pct >= 9 &&
       model.base.capital_eur <= p.budget_eur &&
@@ -619,7 +633,16 @@ async function huntAuctionLand(p, { read }) {
         `Preis ${(lot.limit_eur / lot.area_m2).toFixed(2).replace('.', ',')} €/m², amtlicher Bodenrichtwert ${String(value.eur_m2).replace('.', ',')} €/m² (Stand ${value.date}${value.use ? `, ${value.use}` : ''}).`,
         `Kapital mit Aufgeld, Steuer, Notar und Vorbereitung ${model.base.capital_eur} €; geplanter Verkauf ${model.base.sale_eur} € nach ${model.base.months} Monaten, nach Steuern ${model.base.profit_after_tax_eur} € Gewinn.`,
         `Schlechter Fall nach ${model.stress.months} Monaten: ${model.stress.profit_after_tax_eur} €. Harter Fall: ${model.severe.profit_after_tax_eur} €.`,
-        ...(kind === 'building' ? [`Zum Vergleich: ${SOLD_PLOTS.br}`] : []),
+        ...(quick
+          ? [
+              `Zum Vergleich: ${SOLD_PLOTS.br} Bei ${SOLD_PLOTS.low * 100} % blieben ${quick.base.profit_after_tax_eur} € nach Steuern.`,
+            ]
+          : []),
+        ...(mixed
+          ? [
+              'Achtung: Laut Katalog ist nicht die ganze Fläche Bauland. Die Rechnung nimmt die ganze Fläche an; bebaubaren Teil beim Bauamt klären.',
+            ]
+          : []),
         ...(kind === 'farmland'
           ? [
               `Pacht ${lot.rent_eur_year ?? 0} € im Jahr${lot.soil_points ? `, ${lot.soil_points} Bodenpunkte` : ''}. ${free ? 'Unter der Freigrenze: Verkauf ohne Genehmigung nach dem Grundstückverkehrsgesetz.' : 'Verkauf braucht eine Genehmigung; ein Landwirt kann vorgehen.'}`,
@@ -1718,7 +1741,14 @@ export function huntMarkdown(r) {
       passed.includes(c) ||
       (['bank_offers', 'auction_land'].includes(c.strategy) && c.verdict === 'MARGINAL'),
   );
-  if (!passed.length)
+  // Nothing found and nothing read are different results.
+  const unread = Object.entries(r.searched ?? {}).filter(([, s]) => !s.found && s.errors);
+  if (unread.length)
+    lines.push(
+      '',
+      `Nicht geprüft, weil die Quelle nicht lesbar war: ${unread.map(([name]) => name).join(', ')}.`,
+    );
+  if (!passed.length && unread.length < Object.keys(r.searched ?? {}).length)
     lines.push('', 'Kein Angebot besteht die Regel oder lohnt ein begrenztes Gebot.');
   for (const c of best) {
     lines.push('', `## ${cell(c.title)}, ${cell(c.location)}`, '');
