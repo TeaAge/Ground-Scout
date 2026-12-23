@@ -1,5 +1,13 @@
 // One run: search, evaluate and rank concrete offers for a small budget and own labour.
 import { STATES } from './core.mjs';
+import {
+  around,
+  bidOutlook,
+  courtFlatInput,
+  courtLots,
+  parseCourtLot,
+  townTerm,
+} from './court-flats.mjs';
 import { evaluateAuctionGarage, garageRentLevel, groupAuctionGarages } from './auction-garages.mjs';
 import { validate } from './finance.mjs';
 import {
@@ -35,6 +43,7 @@ import { auctions } from './sources.mjs';
 
 const STATE_CODES = Object.keys(STATES).filter((s) => s !== 'all');
 export const HUNT_STRATEGIES = [
+  'court_flats',
   'garden_land',
   'houses',
   'own_solar',
@@ -291,6 +300,106 @@ async function huntGarages(p, ctx) {
     };
   });
   return { candidates, found: groups.length, errors: [...errors, ...readErrors] };
+}
+
+// Flats in forced sales: the court pays for the appraisal, the local offers test it.
+async function huntCourtFlats(p, ctx) {
+  const feed = await courtLots({ fetcher: ctx.read.fetcher, pauseMs: ctx.read.pauseMs });
+  const soon = new Date(ctx.now + 14 * 86400000).toISOString().slice(0, 10);
+  const all = feed.items.map(parseCourtLot);
+  const lots = all
+    .filter(
+      (x) =>
+        x.is_flat &&
+        !x.blocked &&
+        x.town &&
+        p.states.includes(x.state) &&
+        x.area_m2 >= 25 &&
+        x.area_m2 <= 130 &&
+        x.valuation_eur >= 10000 &&
+        // At half the valuation the flat has to fit the budget.
+        x.valuation_eur <= p.budget_eur * 1.9 &&
+        x.auction_date >= soon,
+    )
+    .sort((a, b) => a.valuation_eur / a.area_m2 - b.valuation_eur / b.area_m2)
+    .slice(0, p.max_places * 4);
+  const rentURL = (x) =>
+    classifiedURL({ category: 'wohnung-mieten', code: 203, term: townTerm(x.town) });
+  const saleURL = (x) =>
+    classifiedURL({ category: 'wohnung-kaufen', code: 196, term: townTerm(x.town) });
+  const local = await readPages(
+    [...new Set(lots.flatMap((x) => [rentURL(x), saleURL(x)]))],
+    classifiedCards,
+    ctx.read,
+  );
+  const page = new Map(local.pages.map((x) => [x.url, x.value]));
+  const candidates = lots.map((x) => {
+    const rent = rentLevel(around(page.get(rentURL(x)) || [], x), x.area_m2);
+    const sale = saleLevel(around(page.get(saleURL(x)) || [], x), x.area_m2, {
+      postcode: x.postcode,
+    });
+    const common = {
+      strategy: 'court_flats',
+      title: `${x.title}, ${x.area_m2} m², ${x.let_now ? 'vermietet' : 'nicht vermietet'}, Termin ${x.auction_date}`,
+      location: x.location,
+      url: x.url,
+      price_eur: x.valuation_eur,
+      price_kind: 'Verkehrswert',
+      evidence: { local_rent: rent, local_sale: sale },
+      offer: x,
+    };
+    if (!rent.reliable)
+      return {
+        ...common,
+        verdict: 'UNKNOWN',
+        reasons: ['Weniger als sechs vergleichbare Mietangebote am Ort.'],
+      };
+    const input = courtFlatInput(x, rent, sale, p);
+    const model = evaluateFlat(input);
+    const max = model.max_purchase_price_eur;
+    const outlook = bidOutlook(x, max);
+    const verdict = model.verdict === 'PASS' ? 'PASS' : outlook.realistic ? 'BID_LIMIT' : 'REJECT';
+    if (max && verdict === 'BID_LIMIT') {
+      const at = evaluateFlat({ ...input, price_eur: max });
+      model.at_max_bid = { base: at.base, stress: at.stress };
+    }
+    const court = Math.round(x.valuation_eur / x.area_m2);
+    return {
+      ...common,
+      verdict,
+      max_price_eur: max,
+      model,
+      reasons: [
+        ...(max
+          ? [`Höchstgebot ${max} € = ${outlook.pct} % des Verkehrswerts. ${outlook.note}`]
+          : [outlook.note]),
+        ...model.reasons.map((r) => `Zum Verkehrswert: ${r}`),
+        `Verkehrswert ${court} €/m²; Angebote am Ort: unteres Viertel ${sale.q25 ?? '–'} €/m² (${sale.offers}), Kaltmiete ${rent.q25} €/m² (${rent.offers}).`,
+        ...(x.let_now
+          ? [`Vertragsmiete laut Gutachten ${x.rent_eur_month ?? 'nicht genannt'} €.`]
+          : [
+              `Eingeplant: ${input.renovation_eur_m2} €/m² Renovierung und ${model.diy_hours} Stunden Eigenarbeit bis zum Ende der Haltedauer.`,
+            ]),
+        ...(x.inspected ? [] : ['Der Gutachter war laut Datenquelle nicht in der Wohnung.']),
+        ...(sale.reliable && sale.q25 > court * 2.5
+          ? ['Angebote liegen weit über dem Verkehrswert: nach dem Grund für den Abschlag suchen.']
+          : []),
+        ...x.hazards.map((h) => h.note),
+      ],
+      checks: [
+        `Gutachten zu ${x.case_number} (${x.court}) auf der Objektseite im Browser öffnen: Mängel, Rechte in Abteilung II, bestehen bleibende Rechte, Nutzung.`,
+        'Hausgeld, Rücklage, beschlossene Sonderumlagen und Rückstände bei der Hausverwaltung erfragen.',
+        'Haus von außen, Treppenhaus und Keller ansehen; mit einem Bewohner sprechen.',
+        'Bewohnt? Räumung kostet Zeit und Geld; der Zuschlag ist ein Räumungstitel, nicht gegen Mieter.',
+        'Sicherheitsleistung (10 %) vorab überweisen; Termin am Vortag beim Gericht bestätigen lassen.',
+      ],
+    };
+  });
+  return {
+    candidates,
+    found: all.filter((x) => x.is_flat).length,
+    errors: [...feed.errors, ...local.errors],
+  };
 }
 
 async function huntFlats(p, ctx) {
@@ -813,11 +922,18 @@ function rooftopThresholds(p) {
 const RANK = { PASS: 0, AFTER_APPROVAL: 0.5, BID_LIMIT: 1, MARGINAL: 2, REJECT: 3, UNKNOWN: 4 };
 export async function huntInvestments(
   input = {},
-  { fetcher = fetchPublic, auctionSearch = auctions, pauseMs = 250, workers = 4 } = {},
+  {
+    fetcher = fetchPublic,
+    auctionSearch = auctions,
+    pauseMs = 250,
+    workers = 4,
+    now = Date.now(),
+  } = {},
 ) {
   const p = validate(HUNT_SCHEMA, input);
-  const ctx = { auctions: auctionSearch, read: { fetcher, workers, pauseMs } };
+  const ctx = { now, auctions: auctionSearch, read: { fetcher, workers, pauseMs } };
   const jobs = {
+    court_flats: huntCourtFlats,
     garden_land: huntGardens,
     houses: huntHouses,
     own_solar: huntOwnSolar,

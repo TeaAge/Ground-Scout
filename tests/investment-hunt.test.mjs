@@ -6,6 +6,13 @@ import {
   groupAuctionGarages,
 } from '../src/auction-garages.mjs';
 import {
+  bidOutlook,
+  courtFlatInput,
+  courtLots,
+  parseCourtLot,
+  resaleCap,
+} from '../src/court-flats.mjs';
+import {
   evaluateFlat,
   parseFlatOffer,
   placeSearchURL,
@@ -660,4 +667,121 @@ test('protected areas come from the state service and bad answers are errors', a
   );
   await assert.rejects(protectionAt(point, reply({ error: {} })));
   await assert.rejects(protectionAt(point, reply({}, false)));
+});
+
+const courtItem = (over = {}) => ({
+  id: 'c1',
+  slug: '1K1-2026-amtsgericht-krefeld',
+  aktenzeichen: '1 K 1/2026',
+  gericht: 'Amtsgericht Krefeld',
+  bundesland: 'nordrhein-westfalen',
+  termin: '2027-03-01T09:00:00.000Z',
+  objektart: 'Eigentumswohnung (1 bis 2 Zimmer)',
+  beschreibung: 'Leerstehende Wohnung mit Balkon.',
+  plz: '47799',
+  ort: 'Krefeld',
+  location: { x: 6.57, y: 51.33 },
+  verkehrswertCent: 4500000,
+  wohnflaecheQm: '50.00',
+  kaltmieteCent: 35000,
+  istVermietet: false,
+  innenbesichtigung: true,
+  ...over,
+});
+
+test('court flats: shares, hazards and yearly rents are recognised', () => {
+  const plain = parseCourtLot(courtItem({ bruchteil: '285/10.000' }));
+  assert.equal(plain.blocked, false);
+  assert.equal(plain.is_flat, true);
+  assert.equal(plain.valuation_eur, 45000);
+  assert.equal(parseCourtLot(courtItem({ bruchteil: '1/2' })).blocked, true);
+  for (const text of [
+    '20-geschossiges Wohnhochhaus',
+    'Wohnung (Erbbaurecht)',
+    'bestehendes ordnungsbehördliches Verfahren',
+    'Kernsanierung erforderlich',
+  ])
+    assert.equal(parseCourtLot(courtItem({ beschreibung: text })).blocked, true, text);
+  const worn = parseCourtLot(
+    courtItem({ detaillierteBeschreibung: 'renovierungs- und reparaturbedürftiger Zustand' }),
+  );
+  assert.equal(worn.blocked, false);
+  assert.equal(worn.hazards.length, 1);
+  // 8.400 € in the monthly field is a yearly rent.
+  assert.equal(parseCourtLot(courtItem({ kaltmieteCent: 840000 })).rent_eur_month, null);
+  assert.equal(parseCourtLot(courtItem({ objektart: 'Mehrfamilienhaus' })).is_flat, false);
+  assert.equal(
+    parseCourtLot(courtItem({ beschreibung: 'Hausgeld gem. Wirtschaftsplan 2026: 409 €/mtl.' }))
+      .service_charge_eur_month,
+    409,
+  );
+});
+
+test('court flats: resale is capped by the appraisal and the bid by the law', () => {
+  const lot = parseCourtLot(courtItem());
+  const sale = { q25: 4000, offers: 6, reliable: true };
+  assert.equal(resaleCap(lot, sale, 150), Math.round((1200 / 0.85) * 100) / 100);
+  assert.equal(resaleCap(lot, { ...sale, q25: 1000 }, 150), 1000);
+  assert.equal(resaleCap(lot, { ...sale, reliable: false }, 150), 0);
+  assert.equal(bidOutlook(lot, 20000).realistic, false);
+  assert.equal(bidOutlook({ ...lot, limits_lapsed: true }, 20000).realistic, true);
+  assert.equal(bidOutlook(lot, 25000).realistic, true);
+  assert.equal(bidOutlook(lot, null).realistic, false);
+  const rent = { q25: 8 };
+  const options = { budget_eur: 50000, income_tax_percent: 35 };
+  // A contract above the market does not count in full.
+  const let_ = { ...lot, let_now: true, rent_eur_month: 700 };
+  assert.equal(courtFlatInput(let_, rent, sale, options).current_rent_eur_month, 418);
+  assert.equal(courtFlatInput(lot, rent, sale, options).current_rent_eur_month, 0);
+  const unseen = courtFlatInput({ ...lot, inspected: false }, rent, sale, options);
+  assert.ok(unseen.renovation_eur_m2 > courtFlatInput(lot, rent, sale, options).renovation_eur_m2);
+});
+
+test('court flats: the feed is read page by page and a run names a bid limit', async () => {
+  const pages = [
+    { items: [courtItem()], hasMore: true, nextCursor: 'a~1', totalCount: 2 },
+    { items: [courtItem({ id: 'c2', bruchteil: '1/2' })], hasMore: false, totalCount: 2 },
+  ];
+  const cards = (category, prices) =>
+    prices
+      .map((price, i) =>
+        card({
+          id: `${category}${i}`,
+          title: 'Wohnung mit Balkon',
+          price: `${price} €`,
+          place: '47799 Krefeld',
+          area: '50 m²',
+          category,
+        }),
+      )
+      .join('');
+  const seen = [];
+  const fetcher = async (url) => {
+    seen.push(url);
+    if (url.includes('zvg-pilot')) return { text: JSON.stringify(pages[+url.includes('cursor')]) };
+    return {
+      text: url.includes('mieten')
+        ? cards(203, [500, 510, 520, 530, 540, 550, 560])
+        : cards(196, [90000, 92000, 95000, 99000, 105000]),
+    };
+  };
+  const feed = await courtLots({ fetcher, pauseMs: 0 });
+  assert.equal(feed.items.length, 2);
+  assert.ok(seen[1].includes('cursor=a~1'));
+  const r = await huntInvestments(
+    { strategies: ['court_flats'] },
+    { fetcher, pauseMs: 0, now: Date.parse('2027-01-02') },
+  );
+  assert.equal(r.candidates.length, 1);
+  const [c] = r.candidates;
+  assert.ok(['BID_LIMIT', 'REJECT'].includes(c.verdict));
+  assert.ok(c.max_price_eur < 45000);
+  if (c.verdict === 'BID_LIMIT') assert.ok(c.model.at_max_bid.base.irr_after_labour_pct >= 9);
+  assert.match(huntMarkdown(r), /Krefeld/);
+  // Too close to prepare a bid.
+  const late = await huntInvestments(
+    { strategies: ['court_flats'] },
+    { fetcher, pauseMs: 0, now: Date.parse('2027-02-25') },
+  );
+  assert.equal(late.candidates.length, 0);
 });
