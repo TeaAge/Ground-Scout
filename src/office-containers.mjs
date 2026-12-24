@@ -9,10 +9,10 @@ import { AWARDS_URL, lotURL } from './auction-goods.mjs';
 export const CONTAINERS = {
   asked_to_paid: 0.85,
   stress_share: 0.7, // of the planned sale
-  haul_eur: 300, // crane lorry at about 145 € an hour, two units a trip
+  haul_eur: 450, // 430 to 880 € net a crane trip, at best two units on it
   dismantle_eur: 250, // more crane time for units that are joined or stacked
-  material_eur: 200, // paint, seals, floor, locks
-  yard_eur: 120, // half a year on a rented place, adverts
+  material_eur: 400, // paint, seals, floor, locks, electrician
+  yard_eur: 200, // half a year on a rented place, adverts
   liability_share: 0.05,
   hours: 14,
   hourly_eur: 25,

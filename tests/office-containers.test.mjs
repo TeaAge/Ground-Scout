@@ -59,12 +59,12 @@ test('Marktpreis: Händler zählen je Ort einmal, Gesuche deckeln den Verkaufspr
 });
 
 test('Höchstpreis: Anlagen und offene Seiten drücken ihn, der schlechte Fall bleibt ohne Verlust', () => {
-  const single = highestPrice(2000);
-  const joined = highestPrice(2000, { joined: true });
-  const open = highestPrice(2000, { joined: true, open: true });
+  const single = highestPrice(5000);
+  const joined = highestPrice(5000, { joined: true });
+  const open = highestPrice(5000, { joined: true, open: true });
   assert.ok(single.safe_eur < single.max_eur);
   assert.ok(joined.max_eur < single.max_eur && open.max_eur < joined.max_eur);
-  const market = { sale_eur: 2000 };
+  const market = { sale_eur: 5000 };
   const at = (price) => judgeOffer({ title: 'Bürocontainer', text: '', price_eur: price }, market);
   assert.equal(at(single.safe_eur).verdict, 'besteht');
   assert.ok(at(single.safe_eur).bad_gain_eur >= 0);

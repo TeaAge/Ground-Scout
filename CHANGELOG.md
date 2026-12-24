@@ -7,6 +7,7 @@ Neueste Änderungen zuerst. Ältere Prüfberichte liegen in [docs/archiv](docs/a
 - Neuer Befehl `npm run containers` (`src/office-containers.mjs`): sucht billige gebrauchte Büro- und Wohncontainer, erkennt Stückzahl, zusammengebaute Anlagen und offene Seiten, leitet den Verkaufspreis aus Anzeigen und Kaufgesuchen ab und nennt den Höchstpreis je Container. Zeigt auch offene Anlagen und bezahlte Preise bei VEBEG.
 - Neuer Befehl `npm run auctions` (`src/auction-goods.mjs`): vergleicht für Dinge, die Behörden immer wieder verkaufen, die Zuschläge mit Gebrauchtanzeigen und nennt Höchstgebot und Gewinnchance. Nennt außerdem häufige Lose, die noch keinen Vergleich haben, und merkt sich alte Zuschläge.
 - VEBEG-Listen lassen sich jetzt vollständig lesen; bisher kamen nur die ersten 20 Lose einer Gruppe.
+- Kosten für Container nach der Gegenprüfung erhöht (Kran-Lkw, Elektriker, Stellfläche).
 - Suche nach Online-Programmen (`npm run apps`) entfernt: ohne Treffer und ohne Sachwert.
 - `npm run business` rechnet jetzt auch einfache Wohnmobilstellplätze auf fremden Flächen durch (`src/motorhome-stops.mjs`).
 - Neuer Befehl `npm run parking` (`src/vehicle-yard.mjs`): vergleicht Mieten für Wohnwagen- und Wohnmobilstellplätze mit angebotenen Gewerbeflächen in der Nähe und nennt die höchste tragbare Pacht oder Beteiligung.
