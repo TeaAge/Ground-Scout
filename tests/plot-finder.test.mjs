@@ -10,15 +10,20 @@ import {
   housesOnBoundary,
   judgePlot,
   likelyParcels,
+  markNew,
   parcelSlope,
   plotFinderPages,
   plotsMarkdown,
+  portalPages,
   publishedValue,
+  samePlots,
   slopeOf,
   thuringiaValue,
   widthOf,
+  wrongParcel,
   zonedFor,
 } from '../src/plot-finder.mjs';
+import { portalCards } from '../src/live-offers.mjs';
 
 const answer = (text) => async () => ({ text });
 const parcel = (number, name = 'Neuer Weg', extra = {}) => ({
@@ -286,6 +291,58 @@ test('unreadable pages are reported, not taken for an empty market', async () =>
     throw new Error('HTTP 429');
   };
   const found = await findPlots({ pages: 1, fetcher, pauseMs: 0 });
-  assert.equal(found.errors.length, plotFinderPages(1).length);
+  assert.equal(found.errors.length, plotFinderPages(1).length + portalPages().length);
   assert.match(plotsMarkdown(found), /Kein Angebot trägt seinen Preis/);
+});
+
+test('a parcel of the right size in the wrong place is not a find', () => {
+  const said = (extra) => offer({ brief: true, ...extra });
+  const [plain, housed] = [parcel('120/1'), parcel('120/1', 'Am Weinberg 8')];
+  assert.equal(wrongParcel(said(), [plain]), null);
+  assert.match(wrongParcel(said(), [housed]), /Hausnummer/);
+  assert.equal(wrongParcel(said({ text: 'Bauplatz Am Weinberg' }), [housed]), null);
+  assert.match(
+    wrongParcel(said(), [{ ...plain, district: 'Neuerburg' }]),
+    /liegt in Neuerburg, die Anzeige nennt 35000 Musterdorf/,
+  );
+  const both = said({ text: 'Die Flurstücke 3019 + 3020/2 und 740 m² Wiese' });
+  assert.match(wrongParcel(both, [plain]), /nennt Flurstück 3019, 3020\/2, gefunden wurde 120\/1/);
+  assert.equal(wrongParcel(both, [parcel('3020/2')]), null);
+
+  const judge = (o, p) =>
+    judgePlot({ offer: o, matches: [match(90, { parcel: p })], budget_eur: 30000 });
+  assert.equal(judge(said(), housed).verdict, 'UNKNOWN');
+  const brief = judge(said(), plain);
+  assert.equal(brief.verdict, 'MARGINAL');
+  assert.ok(brief.reasons.some((r) => /Kurzfassung/.test(r)));
+});
+
+test('the same plot on two portals keeps the cheap advert and remembers the dear one', () => {
+  const [a, b] = [offer(), offer({ url: 'https://example.org/2', price_eur: 39990 })];
+  assert.deepEqual(samePlots([b, a]), [{ ...a, old_price_eur: 39990 }]);
+  // A round size says nothing.
+  assert.equal(samePlots([a, b].map((o) => ({ ...o, area_m2: 1000 }))).length, 2);
+});
+
+test('the list of the portal is read: price, size, place, text and source', () => {
+  const [card] = portalCards(
+    `<div class="js-serp-item" data-lat-lng="50.98,12.43"><button class="js-bookmark-btn" data-id="X1" data-title="Bauplatz" data-url="/immobilien/bauplatz-X1" data-price="22.000,00 € : ''" data-space="1.043" data-address="04600 Altenburg"></button><a itemprop="clickout" href="https://example.org/expose/?id=7&amp;utm_source=immobilo.de">example.org</a><span class="js-show-more-item-sm">Ruhige Lage,</span><span class="js-show-more-item">Flurstück 12/3</span></div>`,
+  );
+  assert.equal(card.price_eur, 22000);
+  assert.equal(card.area_m2, 1043);
+  assert.equal(card.state, 'th');
+  assert.equal(card.latitude, 50.98);
+  assert.equal(card.url, 'https://example.org/expose/?id=7');
+  assert.equal(card.text, 'Ruhige Lage, Flurstück 12/3');
+});
+
+test('adverts that were not there in the last run are marked', () => {
+  const one = (url, verdict) => ({ offer: offer({ url }), matches: [], verdict, reasons: [] });
+  const now = [one('https://example.org/1', 'UNKNOWN'), one('https://example.org/2', 'UNKNOWN')];
+  assert.deepEqual(markNew(now, []), now);
+  const report = (candidates) => plotsMarkdown({ cards: 2, candidates, errors: [] });
+  assert.doesNotMatch(report(now), /NEU/);
+  const text = report(markNew(now, [now[0]]));
+  assert.match(text, /Neu seit dem letzten Lauf: 1, davon zuerst ansehen: 1/);
+  assert.equal(text.match(/NEU, /g).length, 1);
 });

@@ -16,7 +16,13 @@ import {
 } from './cadastre.mjs';
 import { deNumber as number } from './core.mjs';
 import { evaluatePlot, notForBuilding, officialLandValue, plotFaults } from './court-plots.mjs';
-import { classifiedCards, classifiedOffer, readPages } from './live-offers.mjs';
+import {
+  classifiedCards,
+  classifiedOffer,
+  portalCards,
+  portalURL,
+  readPages,
+} from './live-offers.mjs';
 import { fetchPublic } from './network.mjs';
 
 export const PLOT_FINDER = {
@@ -72,6 +78,12 @@ export const plotFinderPages = (pages = 3) => {
     ),
   ];
 };
+
+// Twenty adverts a page; no state had more than 174 in December 2026.
+export const portalPages = (budget_eur = 30000, pages = 9) =>
+  Object.values(STATES).flatMap(([name]) =>
+    Array.from({ length: pages }, (_, i) => portalURL(name, i + 1, budget_eur)),
+  );
 
 const AVE = 'http://repository.gdi-de.org/schemas/adv/produkt/alkis-vereinfacht/2.0';
 export function parcelsBySizeURL(state, [x, y], area, radius = PLOT_FINDER.radius_m) {
@@ -352,12 +364,14 @@ const NEVER_BUILT = /wald|laubholz|nadelholz|verkehr|weingarten|gewässer|graben
 // "ca. 1.000 m²" is a guess and would find a stranger's land.
 export const exactSize = (area) => Number.isInteger(area) && area % 50 !== 0;
 
+// "Flurstücke 238/1 und 850/238"; a number followed by a unit is a size or a price.
+const NUMBER = String.raw`\d+(?:\/\d+)?(?![\d.,/]*\d)(?!\s*(?:m²|m2|qm|€|euro))`;
+const NAMED = new RegExp(
+  String.raw`(?:Flurst(?:ück(?:en?|s?nummern?)?|\.)?|Fl(?:st)?\.)[\s:-]*(?:Nrn?\.?[\s:]*)?(${NUMBER}(?:\s*(?:,|\+|&|und)\s*${NUMBER})*)`,
+  'gi',
+);
 const namedParcels = (said) =>
-  new Set(
-    [...said.matchAll(/(?:Flurst(?:ück|\.)?|Fl(?:st)?\.)\s*(?:Nr\.?\s*)?(\d+(?:\/\d+)?)/gi)].map(
-      (m) => m[1],
-    ),
-  );
+  new Set([...said.matchAll(NAMED)].flatMap((m) => m[1].match(/\d+(?:\/\d+)?/g)));
 // A parcel the seller names is taken even if it looks too narrow to build on.
 const namedBy = (said, parcel) => namedParcels(said).has(parcel.number);
 const sameSize = (list, area) => Math.abs(list.reduce((sum, p) => sum + p.area_m2, 0) - area) <= 1;
@@ -454,6 +468,25 @@ export function likelyParcels(parcels, said) {
   return left;
 }
 
+// The size alone can hit a stranger's land. Says why the parcel found is probably not the one offered.
+export function wrongParcel(offer, parcels) {
+  const said = `${offer.title} ${offer.text} ${offer.location ?? ''}`;
+  const numbers = namedParcels(said);
+  if (offer.point || parcels.some((p) => numbers.has(p.number))) return null;
+  const [{ name, district, number }] = parcels;
+  if (numbers.size)
+    return `Die Anzeige nennt Flurstück ${[...numbers].join(', ')}, gefunden wurde ${number}.`;
+  const street = name.split(';')[0].replace(/\s*\d.*$/, '');
+  if (street.length > 3 && said.toLowerCase().includes(street.toLowerCase())) return null;
+  const words = (text) => text.toLowerCase().match(/\p{L}{4,}/gu) ?? [];
+  const places = words(said);
+  if (district && !words(district).some((w) => places.includes(w)))
+    return `Das gefundene Flurstück liegt in ${district}, die Anzeige nennt ${offer.location}.`;
+  return /\d/.test(name)
+    ? `Das gefundene Flurstück hat schon eine Hausnummer (${name}) und ist wohl bebaut.`
+    : null;
+}
+
 const euro = (n) => `${Math.round(n).toLocaleString('de-DE', { useGrouping: 'always' })} €`;
 
 export function judgePlot({ offer, matches, budget_eur, income_tax_percent = 35 }) {
@@ -503,6 +536,7 @@ export function judgePlot({ offer, matches, budget_eur, income_tax_percent = 35 
   const narrow = Math.max(...(worst.parcels ?? [worst.parcel]).map(widthOf));
   const tight = matches.length === 1 && narrow < PLOT_FINDER.tight_m;
   const good = !faults.length && max >= offer.price_eur;
+  const wrong = matches.length === 1 ? wrongParcel(offer, worst.parcels ?? [worst.parcel]) : null;
   const top = Math.max(...matches.map((m) => m.value.eur_m2));
   // Several places fit and only the better ones would carry the price: worth a question.
   const open =
@@ -519,9 +553,11 @@ export function judgePlot({ offer, matches, budget_eur, income_tax_percent = 35 
     }).max_purchase_price_eur >= offer.price_eur;
   return {
     verdict: good
-      ? matches.length === 1 && !openLand && !tight && !worst.walls?.length
-        ? 'MAX_BID'
-        : 'MARGINAL'
+      ? wrong
+        ? 'UNKNOWN'
+        : matches.length === 1 && !openLand && !tight && !worst.walls?.length && !offer.brief
+          ? 'MAX_BID'
+          : 'MARGINAL'
       : open
         ? 'UNKNOWN'
         : 'REJECT',
@@ -529,6 +565,7 @@ export function judgePlot({ offer, matches, budget_eur, income_tax_percent = 35 
     model,
     reasons: [
       ...faults,
+      ...(wrong ? [`${wrong} Der Richtwert gilt dann nicht: Flurstück erfragen.`] : []),
       `Amtlicher Richtwert ${worst.value.eur_m2} €/m² (${worst.value.use ?? 'Bauland'}, ${worst.value.date ?? 'ohne Datum'}), zusammen ${euro(worst.value.eur_m2 * offer.area_m2)}. Geplant wird ein Verkauf für ${Math.round(PLOT_FINDER.resale_share * 100)} % davon.`,
       matches.length > 1
         ? `${matches.length} Flurstücke dieser Größe in Bauland-Zonen (${worst.value.eur_m2} bis ${top} €/m²): Lage beim Verkäufer erfragen. Gerechnet mit dem niedrigsten Richtwert.`
@@ -559,6 +596,11 @@ export function judgePlot({ offer, matches, budget_eur, income_tax_percent = 35 
       ...(worst.slope_pct >= PLOT_FINDER.sloping_pct && worst.slope_pct < PLOT_FINDER.steep_pct
         ? [`Hanglage: ${worst.slope_pct} % Gefälle, Mehrkosten beim Bauen.`]
         : []),
+      ...(offer.brief
+        ? [
+            'Nur die Kurzfassung der Anzeige gelesen: Original öffnen, Verkaufsstand und Lage prüfen.',
+          ]
+        : []),
       ...(BY_BID.test(said)
         ? ['Verkauf gegen Gebot: Der Preis ist nur die Untergrenze. Frist und Stand erfragen.']
         : []),
@@ -576,12 +618,32 @@ export async function findPlots({
   const read = { fetcher, workers: 3, pauseMs };
   const list = await readPages(plotFinderPages(pages), classifiedCards, read);
   const cards = list.pages.flatMap((x) => x.value);
-  const { candidates, errors } = await checkPlots(cards, { budget_eur, fetcher, pauseMs });
+  const portal = await readPages(portalPages(budget_eur), portalCards, read);
+  const all = samePlots([...cards, ...portal.pages.flatMap((x) => x.value)]);
+  const { candidates, errors } = await checkPlots(all, { budget_eur, fetcher, pauseMs });
   return {
-    cards: new Set(cards.map((c) => c.url)).size,
+    cards: all.length,
     candidates,
-    errors: [...list.errors, ...errors],
+    errors: [...list.errors, ...portal.errors, ...errors],
   };
+}
+
+// The same size in the same postcode is the same plot on another portal. The cheapest advert stays;
+// the dearest price is what nobody has paid so far.
+export function samePlots(cards) {
+  const plots = new Map();
+  for (const c of new Map(cards.map((x) => [x.url, x])).values()) {
+    const code = /\b\d{5}\b/.exec(c.location ?? '')?.[0];
+    const key = code && exactSize(c.area_m2) ? `${code} ${c.area_m2}` : c.url;
+    plots.set(key, [...(plots.get(key) ?? []), c]);
+  }
+  return [...plots.values()].map((same) => {
+    const [best, ...rest] = same.sort(
+      (a, b) => a.price_eur - b.price_eur || Boolean(a.brief) - Boolean(b.brief),
+    );
+    const dearest = Math.max(0, ...rest.map((c) => c.price_eur));
+    return dearest > best.price_eur ? { ...best, old_price_eur: dearest } : best;
+  });
 }
 
 export async function checkPlots(
@@ -602,15 +664,16 @@ export async function checkPlots(
       !NO_SALE.test(c.title),
   );
   const details = await readPages(
-    wanted.map((c) => c.url),
+    wanted.filter((c) => !c.brief).map((c) => c.url),
     classifiedOffer,
     read,
   );
   const errors = [...details.errors];
+  details.pages.push(...wanted.filter((c) => c.brief).map((c) => ({ url: c.url, value: c })));
   const byURL = new Map(wanted.map((c) => [c.url, c]));
   const candidates = [];
-  for (const { url, value } of details.pages) {
-    if (!value) continue;
+  const check = async ({ url, value }) => {
+    if (!value) return;
     const card = byURL.get(url);
     const place = value.state && value.latitude ? value : card;
     const offer = {
@@ -621,6 +684,7 @@ export async function checkPlots(
       state: place.state,
       latitude: place.latitude,
       longitude: place.longitude,
+      old_price_eur: Math.max(card.old_price_eur ?? 0, value.old_price_eur ?? 0) || null,
     };
     const matches = [];
     try {
@@ -640,10 +704,17 @@ export async function checkPlots(
       }
     } catch (e) {
       errors.push({ url, error: String(e.message || e).slice(0, 200) });
-      continue;
+      return;
     }
     candidates.push({ offer, matches, ...judgePlot({ offer, matches, budget_eur }) });
-  }
+  };
+  // Three at a time: every plot asks several state services in turn.
+  const queue = [...details.pages];
+  await Promise.all(
+    [1, 2, 3].map(async () => {
+      while (queue.length) await check(queue.shift());
+    }),
+  );
   const rank = { MAX_BID: 0, MARGINAL: 1, UNKNOWN: 2, REJECT: 3 };
   candidates.sort(
     (a, b) =>
@@ -651,6 +722,13 @@ export async function checkPlots(
       (b.max_price_eur ?? 0) / b.offer.price_eur - (a.max_price_eur ?? 0) / a.offer.price_eur,
   );
   return { candidates, errors };
+}
+
+// Good plots go within days, those with a flaw stay for years: what is new deserves the first look.
+export function markNew(candidates, earlier) {
+  if (!earlier?.length) return candidates;
+  const known = new Set(earlier.map((c) => c.offer.url));
+  return candidates.map((c) => ({ ...c, is_new: !known.has(c.offer.url) }));
 }
 
 const NAMES = {
@@ -663,14 +741,22 @@ export function plotsMarkdown({ cards, candidates, errors }) {
   const line = (c) => {
     const base = c.model?.base;
     const [m] = c.matches;
-    return `| ${NAMES[c.verdict]} | [${c.offer.title.replace(/[|[\]]/g, ' ')}](${c.offer.url}) | ${c.offer.location} | ${euro(c.offer.price_eur)} | ${m ? `${m.value.eur_m2} €/m²` : '–'} | ${c.matches.length === 1 && m.slope_pct != null ? `${m.slope_pct} %` : '–'} | ${c.max_price_eur ? euro(c.max_price_eur) : '–'} | ${base ? `${base.irr_after_labour_pct} %` : '–'} | ${c.model ? `${c.model.stress.irr_after_labour_pct} %` : '–'} |`;
+    return `| ${c.is_new ? 'NEU, ' : ''}${NAMES[c.verdict]} | [${c.offer.title.replace(/[|[\]]/g, ' ')}](${c.offer.url}) | ${c.offer.location} | ${euro(c.offer.price_eur)} | ${m ? `${m.value.eur_m2} €/m²` : '–'} | ${c.matches.length === 1 && m.slope_pct != null ? `${m.slope_pct} %` : '–'} | ${c.max_price_eur ? euro(c.max_price_eur) : '–'} | ${base ? `${base.irr_after_labour_pct} %` : '–'} | ${c.model ? `${c.model.stress.irr_after_labour_pct} %` : '–'} |`;
   };
   const best = candidates.filter((c) => ['MAX_BID', 'MARGINAL'].includes(c.verdict));
+  const compared = candidates.some((c) => c.is_new !== undefined);
+  const fresh = candidates.filter((c) => c.is_new);
   return [
     '# Bauplätze unter Richtwert',
     '',
-    `${cards} Anzeigen gelesen, ${candidates.length} billige Bauplätze mit genauer Fläche geprüft (Hessen, Niedersachsen, Rheinland-Pfalz und Ostdeutschland ohne Sachsen-Anhalt).`,
+    `${cards} Anzeigen gelesen, ${candidates.length} billige Bauplätze mit genauer Fläche geprüft (Hessen, Niedersachsen, Nordrhein-Westfalen, Rheinland-Pfalz und Ostdeutschland ohne Sachsen-Anhalt).`,
     '',
+    ...(compared
+      ? [
+          `Neu seit dem letzten Lauf: ${fresh.length}, davon zuerst ansehen: ${fresh.filter((c) => c.verdict !== 'REJECT').length}.`,
+          '',
+        ]
+      : []),
     '| Urteil | Anzeige | Ort | Preis | Richtwert | Hang | Höchstpreis | Plan | schlechter Fall |',
     '|---|---|---|---|---|---|---|---|---|',
     ...candidates.map(line),

@@ -64,7 +64,7 @@ Erst Baurecht, dann Kauf (billige Gärten und Wiesen neben Bauplätzen, etwa 10 
 npm run option -- --budget 30000
 ```
 
-Billige Bauplätze gegen den amtlichen Richtwert prüfen (Hessen, Niedersachsen, Nordrhein-Westfalen, Rheinland-Pfalz, Ostdeutschland ohne Sachsen-Anhalt; findet über die genaue Fläche das Flurstück, misst Hang und Hochwasser; rund 7 Minuten, höchstens einmal am Tag):
+Billige Bauplätze gegen den amtlichen Richtwert prüfen (Hessen, Niedersachsen, Nordrhein-Westfalen, Rheinland-Pfalz, Ostdeutschland ohne Sachsen-Anhalt; liest Kleinanzeigen und die Portalsammlung immobilo.de, findet über die genaue Fläche das Flurstück, misst Hang und Hochwasser; markiert mit `NEU`, was seit dem letzten Lauf dazukam; rund 20 Minuten, höchstens einmal am Tag):
 
 ```bash
 npm run plots -- --budget 30000
@@ -137,6 +137,9 @@ Bestanden heißt: am Angebotspreis NICHT SCHLECHT oder GUT.
 - Baulücke zwischen Häusern: im Kataster nachsehen, ob ein Nachbarhaus auf der Grenze steht. Dann gibt es oft eine Abstandsbaulast, die das Bauen verhindert; ein Auszug aus dem Baulastenverzeichnis klärt es für wenig Geld. In Nordrhein-Westfalen prüft das Werkzeug die Grenze selbst. Von der Breite je 3 m Abstand abziehen.
 - Der Richtwert gilt oft nur für den vorderen Teil: Bei großen Plätzen am Hang war nur die Hälfte Bauland, der Rest Wald im Naturschutzgebiet. Auf Preissenkungen und Anzeigen unter falschem Ort achten.
 - Flächennutzungsplan in Rheinland-Pfalz: Suche nach „Siedlungsflächen FNP“ auf `https://www.geoportal.rlp.de`; der Norden ist im Werkzeug eingebaut.
+- Billige Plätze stehen nicht zufällig lange im Netz: Bei der Durchsicht von rund 320 Bauplätzen hatte jeder, der zu seinem Preis zu bestehen schien, einen handfesten Grund (falsches Flurstück, Steilhang, Schutt eines Abbruchs, Teich und Biotop, schon Jahre zu sinkendem Preis im Angebot). Zuerst Treffer mit `NEU` ansehen und die Fläche samt Ort suchen: Alte Anzeigen auf anderen Portalen zeigen frühere Preise.
+- `grundradar.de` nennt in manchen Gemeinden einen einzigen Wert für alles, auch für Felder. Bei Wiesen und Gärten den amtlichen Wert der Gemeinde suchen.
+- Mehrere Bauplätze als Paket zum Preis von einem: Der frühere, nicht bezahlte Paketpreis deckelt den Wiederverkauf. Provision mit Mindestbetrag einrechnen; bei 9.999 € kostete sie über ein Drittel des Preises.
 - Verkauf gegen Mindestgebot: Der Preis ist nur die Untergrenze. Ein Platz mit 80 €/m² Richtwert für 20.000 € galt einem Prüfer als `NICHT SCHLECHT` (55 %), war aber schon verkauft.
 - Landgesellschaften der Länder setzen das Mindestgebot nahe am Richtwert an: 17.000 € für 2.450 m² klangen billig, der Richtwert lag bei 9 €/m².
 - Richtwert, Bahnlärm und Hochwasser für jeden Punkt in Deutschland zeigt kostenlos `https://grundradar.de/grundstueck-pruefen/punkt/<Breite>,<Länge>`. Das hilft in Ländern, die im Werkzeug fehlen; vor dem Kauf amtlich bestätigen.

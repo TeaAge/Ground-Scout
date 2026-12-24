@@ -45,6 +45,48 @@ export function classifiedCards(html) {
   });
 }
 
+// immobilo.de repeats the offers of many portals; its list already carries the advert's text.
+const PORTAL = 'https://www.immobilo.de';
+export const portalURL = (state, page = 1, budget = 30000) =>
+  `${PORTAL}/kaufen/grundstueck/${state}?${new URLSearchParams({ pf: '1000', pt: String(budget), sf: '250', page: String(page) })}`;
+
+export function portalCards(html) {
+  const { document } = parseHTML(String(html || ''));
+  return [...document.querySelectorAll('.js-serp-item')].flatMap((el) => {
+    const button = el.querySelector('.js-bookmark-btn');
+    const data = (name) => clean(button?.getAttribute(`data-${name}`));
+    if (!data('url')) return [];
+    const location = data('address');
+    const geo = postalLocation(/\b\d{5}\b.*/.exec(location)?.[0] ?? '');
+    const [lat, lon] = (el.getAttribute('data-lat-lng') ?? '').split(',').map(Number);
+    const source = el.querySelector('a[itemprop="clickout"]')?.getAttribute('href');
+    return [
+      {
+        id: data('id'),
+        url: source ? source.replace(/[?&]utm_.*$/, '') : new URL(data('url'), PORTAL).href,
+        title: data('title'),
+        text: clean(
+          [...el.querySelectorAll('[class*="js-show-more-item"]')]
+            .map((x) => x.textContent)
+            .join(' '),
+        ),
+        price_eur: priceOf(data('price').replace(/,\d\d\b/, '')),
+        negotiable: false,
+        // "1.043" is one thousand and forty-three.
+        area_m2: /^\d{1,3}(\.\d{3})+$/.test(data('space'))
+          ? Number(data('space').replaceAll('.', ''))
+          : Number(data('space').replace(',', '.')) || null,
+        location: location || null,
+        state: geo?.state ?? null,
+        latitude: lat || (geo?.latitude ?? null),
+        longitude: lon || (geo?.longitude ?? null),
+        // Read from a list: photos, plans and the note "sold" were not seen.
+        brief: true,
+      },
+    ];
+  });
+}
+
 export function classifiedOffer(html, url) {
   const { document } = parseHTML(String(html || ''));
   const heading = document.querySelector('#viewad-title');

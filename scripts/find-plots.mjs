@@ -1,6 +1,6 @@
 // npm run plots [-- --budget 30000 --pages 3 --dir ergebnis/bauplaetze]
 // Cheap building plots checked against the official land value, slope and flood maps.
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -21,13 +21,16 @@ const { values } = parseArgs({
     dir: { type: 'string', default: join('ergebnis', 'bauplaetze') },
   },
 });
-const { findPlots, plotsMarkdown } = await import('../src/plot-finder.mjs');
+const { findPlots, markNew, plotsMarkdown } = await import('../src/plot-finder.mjs');
 const found = await findPlots({
   budget_eur: Number(values.budget),
   pages: Number(values.pages),
 });
+const data = join(values.dir, 'daten.json');
+const earlier = existsSync(data) ? JSON.parse(readFileSync(data, 'utf8')).candidates : [];
+found.candidates = markNew(found.candidates, earlier);
 const report = plotsMarkdown(found);
 mkdirSync(values.dir, { recursive: true });
 writeFileSync(join(values.dir, 'bericht.md'), report);
-writeFileSync(join(values.dir, 'daten.json'), JSON.stringify(found, null, 2));
+writeFileSync(data, JSON.stringify(found, null, 2));
 console.log(report);
