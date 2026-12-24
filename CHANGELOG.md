@@ -4,6 +4,7 @@ Neueste Änderungen zuerst. Ältere Prüfberichte liegen in [docs/archiv](docs/a
 
 ## Investitionssuche für kleine Budgets
 
+- `npm run business` rechnet jetzt auch die berufliche rechtliche Betreuung durch (`src/legal-guardian.mjs`), Monat für Monat mit gesetzlicher Vergütung 2026, Zahlen aus der Befragung des Justizministeriums und verspäteter Zahlung.
 - Neuer Befehl `npm run watch` (`src/watch.mjs`): tägliche Suche nach neuen Bauplätzen und Gärten in rund drei Minuten, mit klarer Zeile `NEUE TREFFER` oder `KEINE NEUEN TREFFER`. `AGENTS.md` enthält den Auftragstext für eine geplante Aufgabe mit beliebigen Agenten.
 - Alter von Anzeigen (`src/offer-age.mjs`): Die Nummern der Portale verraten den ersten Tag, auch bei neu eingestellten Anzeigen. Plätze, die über 60 Tage im Netz stehen, bekommen einen Hinweis.
 - `npm run gardens` fand beim vollständigen Lauf nichts, weil die Suchadressen mit Preisfilter gesperrt sind. Behoben; liest jetzt auch immobilo.de.

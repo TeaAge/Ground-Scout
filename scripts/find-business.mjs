@@ -22,12 +22,13 @@ const { values } = parseArgs({
   },
 });
 const { businessMarkdown, rankBusinesses } = await import('../src/service-business.mjs');
+const { evaluateGuardian, guardianMarkdown } = await import('../src/legal-guardian.mjs');
 const { findFirms, firmsMarkdown } = await import('../src/firm-offers.mjs');
 
 const budget_eur = Number(values.budget);
 const ideas = rankBusinesses({ budget_eur });
-const data = { ideas };
-let report = businessMarkdown(ideas);
+const data = { ideas, guardian: [1, 2].map((grade) => evaluateGuardian({ budget_eur, grade })) };
+let report = `${businessMarkdown(ideas)}\n${guardianMarkdown({ budget_eur })}`;
 if (values.offers) {
   data.offers = await findFirms({ budget_eur });
   report += `\n${firmsMarkdown(data.offers)}`;
