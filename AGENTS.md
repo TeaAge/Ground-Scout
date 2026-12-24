@@ -85,6 +85,14 @@ npm run watch -- --budget 30000
 
 Einrichtung als tägliche Aufgabe: siehe „Tägliche Suche“.
 
+Grundstücke aus Zwangsversteigerungen, deren Boden mehr wert ist als der Gerichtswert (ganz Deutschland, mit dem Grund des Abschlags in Euro, etwa Abbruch oder Baulast; markiert Lose, bei denen das Mindestgebot weggefallen ist; rund 2 Minuten, lohnt jede Woche):
+
+```bash
+npm run gaps -- --budget 30000
+```
+
+Urteil `Last von Hand klären`: Wert steckt unter einem Recht oder einer Baulast. `niedriges Gebot, kleine Chance`: Ein Gebot bis zum Höchstgebot kostet nur die Fahrt, wird aber selten reichen.
+
 Ein Waldstück messen (Baumhöhe, Masse, Arten, Höchstpreis; Sachsen, Thüringen, Brandenburg, Mecklenburg-Vorpommern; wenige Sekunden):
 
 ```bash
@@ -208,6 +216,10 @@ Bestanden heißt: am Angebotspreis NICHT SCHLECHT oder GUT.
 - Erst Baurecht, dann Kauf: Der sofortige Kauf einer Wiese neben Häusern galt einem Prüfer als `SCHLECHTES INVESTMENT`; nur mit formloser Anfrage bei der Gemeinde, dann Bauvoranfrage und Kaufvertrag unter aufschiebender Bedingung als `NICHT SCHLECHT` (55 %), Erwartungswert nahe null. Besser sind Flächen, die im Flächennutzungsplan als Wohn- oder Mischfläche stehen, mit Häusern auf beiden Seiten, unter 10 % Hang, Bauland ab 80 €/m², ohne FFH, Biotop, Hochwasser und Provision. § 246e BauGB gilt bis Ende 2030.
 - Ökokonto M-V: Mageren Acker dafür zu kaufen galt einem Prüfer nur weit unter dem Richtwert als `NICHT SCHLECHT` (55 %, Zuschlag rund 5 %), bei 0,60 €/m² als `SCHLECHTES INVESTMENT`. Anbieter mit einem einzigen Konto verkaufen langsamer als Agenturen, Konten unter 100.000 Punkten besonders. Neue Konten kommen seit 2024 viel schneller dazu als früher. Ausstieg ohne Schaden geht nur vor der ersten Buchung und bevor nach fünf Jahren Dauergrünland entsteht. Immer das Kataster ringsum ansehen: Straße, Häuser oder Deponie kosten bis zur Hälfte der Punkte.
 - Ökokonten auf fremdem Land entwickeln (Firma, Anteil am Erlös): ab 8 ha `NICHT SCHLECHT` (55 %), unter 8 ha `SCHLECHTES INVESTMENT`. Der Engpass ist der Eigentümer: Der Prüfer schätzt 15 % Chance auf ein Projekt, bei Erfolg 10 bis 15 % im Jahr nach Lohn. Deshalb erst Behörde und Käufer fragen, dann den Vertrag, dann Geld ausgeben. Magere Böden sind auch für Solarparks gefragt, die mehr Pacht zahlen.
+- Lose ohne Mindestgebot: Hat das Gericht einen Zuschlag schon einmal wegen zu niedrigen Gebots versagt, fällt die Untergrenze weg. Im Dezember 2026 galt das für 242 von rund 3.400 Losen, aber nur für zwei Bauplätze im Budget. Ein ebener, erschlossener Platz im Bebauungsplan eines Dorfes mit 500 Einwohnern galt einem Prüfer bis 6.200 € (17 % des Gerichtswerts) als `NICHT SCHLECHT` (55 %), bei 9.700 € als `SCHLECHTES INVESTMENT`. Er schätzt 15 bis 25 % Chance auf den Zuschlag und 2.000 bis 3.000 € Gewinn. Der Gläubiger kann einen zu niedrigen Zuschlag durch Einstellung verhindern; ist es die Gemeinde, vorher dort nach Bauplätzen und Abgaben fragen.
+- Freie Plätze im selben Baugebiet auf dem Luftbild zählen: Ein Los mit gutem Richtwert lag neben rund acht leeren Plätzen.
+- Boden unter einer Stellplatzbaulast (Richtwert 13-mal so hoch wie der Gerichtswert) galt einem Prüfer als `SCHLECHTES INVESTMENT` (70 %): Die Behörde löscht sie nur, wenn niemand die Plätze mehr braucht, und wer das begünstigte Haus kauft, bietet selbst mit. Stehen beide im selben Grundbuch, gehören sie meist demselben Eigentümer.
+- Der Ort eines Gerichtsloses steht mit Koordinaten in den Daten. Die Suche nach gleicher Fläche fand für dasselbe Los ein fremdes Flurstück 400 m weiter.
 - Kleine Gartenstücke im Raum Stuttgart: Einzeln mit rund 700 € erwartetem Gewinn `NICHT SCHLECHT`, als Serie `SCHLECHTES INVESTMENT` (gewerblicher Handel, zu wenige Objekte). Im Landschaftsschutzgebiet zählt eine Wiese als Grünland, nicht als Garten. Bezahlte Preise stehen im Bericht des Gutachterausschusses, immer den neuesten nehmen. Für Fellbach, Kernen und Weinstadt liegen Karten und Berichte offen unter `https://www.fellbach.de/brw`; Gartenhausgebiete sind dort als `SE` eingezeichnet.
 - Gartenhausgebiete in Baden-Württemberg: Derselbe Hang kostet als Streuobstwiese 1 bis 3 €/m², als Garten mit Recht auf eine Hütte 12 bis 30 €/m². Anzeigen verraten den Unterschied oft nicht. Ein verwildertes Stück im Gartenhausgebiet für rund 3 €/m² galt einem Prüfer zum inserierten Preis als `NICHT SCHLECHT` (65 %), zum doppelten Preis als `SCHLECHTES INVESTMENT`; er rechnet ohne Hütte nur mit 8 bis 10 €/m² und rund 1.500 bis 2.000 € Gewinn. Danach immer von Hand: Bebauungsplan (liegt ein Baufenster auf dem Flurstück?), Hang messen, Leitungen mit Schutzstreifen, Zufahrt. Gerodet wird nur von Oktober bis Februar.
 - Verkäufer nennen Flächen gern „Bauland laut Flächennutzungsplan“. Immer prüfen, ob der Punkt in einer Bauland-Zone der Bodenrichtwerte liegt: In einem Fall umfasste die Zone beide Nachbarn und sparte genau das angebotene Grundstück aus. Der Prüfer vertrat dann nur einen Preis nahe am Ackerwert.

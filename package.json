@@ -13,6 +13,7 @@
     "meadows": "node scripts/find-meadows.mjs",
     "yards": "node scripts/find-yards.mjs",
     "parking": "node scripts/find-parking.mjs",
+    "gaps": "node scripts/find-gaps.mjs",
     "containers": "node scripts/find-containers.mjs",
     "auctions": "node scripts/find-auctions.mjs",
     "option": "node scripts/find-building-options.mjs",

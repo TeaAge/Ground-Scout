@@ -4,6 +4,8 @@ Neueste Änderungen zuerst. Ältere Prüfberichte liegen in [docs/archiv](docs/a
 
 ## Investitionssuche für kleine Budgets
 
+- Neuer Befehl `npm run gaps` (`src/court-gaps.mjs`): vergleicht bei allen unbebauten Gerichtslosen in Deutschland den Bodenwert mit dem Gerichtswert, nennt den Grund des Abschlags in Euro, das Höchstgebot und Lose ohne Mindestgebot. Merkt sich Gesehenes und markiert Neues.
+- Bauplatzsuche lehnt jetzt Erbbaurechte (Jahreszins statt Kaufpreis), abgelaufene Gebotsfristen, alte Auktionskataloge und weitergereichte Zwangsversteigerungen ab.
 - Neuer Befehl `npm run containers` (`src/office-containers.mjs`): sucht billige gebrauchte Büro- und Wohncontainer, erkennt Stückzahl, zusammengebaute Anlagen und offene Seiten, leitet den Verkaufspreis aus Anzeigen und Kaufgesuchen ab und nennt den Höchstpreis je Container. Zeigt auch offene Anlagen und bezahlte Preise bei VEBEG.
 - Neuer Befehl `npm run auctions` (`src/auction-goods.mjs`): vergleicht für Dinge, die Behörden immer wieder verkaufen, die Zuschläge mit Gebrauchtanzeigen und nennt Höchstgebot und Gewinnchance. Nennt außerdem häufige Lose, die noch keinen Vergleich haben, und merkt sich alte Zuschläge.
 - VEBEG-Listen lassen sich jetzt vollständig lesen; bisher kamen nur die ersten 20 Lose einer Gruppe.

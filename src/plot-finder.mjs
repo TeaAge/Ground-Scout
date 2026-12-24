@@ -488,11 +488,38 @@ export function wrongParcel(offer, parcels) {
     : null;
 }
 
+// The price shown is no purchase price, or the sale is over.
+export function saleFaults(said, now = Date.now()) {
+  const faults = [];
+  if (/erbbau|erbpacht/i.test(said))
+    faults.push('Erbbaurecht: Der Preis ist meist nur der Zins für ein Jahr.');
+  // Agents repeat court lots under their own title and leave out the burdens the expert found.
+  if (/zwangsversteigerung|zuschlag ist (?:gegebenenfalls )?schon ab|amtsgericht/i.test(said))
+    faults.push('Zwangsversteigerung: mit `npm run gaps` prüfen, dort stehen Lasten und Termin.');
+  const day = ([, d, m, y]) => Date.UTC(Number(y), Number(m) - 1, Number(d) + 1);
+  const end =
+    /(?:gebotsabgabe|gebotsfrist|gebote?[^.]{0,30}\bbis)[^\d]{0,40}(\d{1,2})\.\s?(\d{1,2})\.\s?(20\d\d)/i.exec(
+      said,
+    );
+  if (end && day(end) < now)
+    faults.push(`Frist für Gebote abgelaufen am ${end[1]}.${end[2]}.${end[3]}.`);
+  const printed = /auktions-?\s?katalog[^\d]{0,40}(\d{1,2})\.(\d{1,2})\.(20\d\d)/i.exec(said);
+  if (printed && day(printed) < now - 120 * 86400000)
+    faults.push(`Auktion vorbei: Katalog vom ${printed[1]}.${printed[2]}.${printed[3]}.`);
+  return faults;
+}
+
 const euro = (n) => `${Math.round(n).toLocaleString('de-DE', { useGrouping: 'always' })} €`;
 
-export function judgePlot({ offer, matches, budget_eur, income_tax_percent = 35 }) {
+export function judgePlot({
+  offer,
+  matches,
+  budget_eur,
+  income_tax_percent = 35,
+  now = Date.now(),
+}) {
   const said = `${offer.title} ${offer.text}`;
-  const faults = plotFaults(said);
+  const faults = [...plotFaults(said), ...saleFaults(said, now)];
   if (notForBuilding(offer.title)) faults.push('Laut Titel kein Bauplatz.');
   if (NOT_BUILDABLE.test(said)) faults.push('Laut Text kein Bauplatz.');
   if (offer.unavailable) faults.push(`Anzeige: ${offer.unavailable}.`);
