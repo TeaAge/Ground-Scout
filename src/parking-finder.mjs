@@ -1,0 +1,215 @@
+// Garages and parking spaces for sale, judged by the rent and the monthly fee named in the advert.
+import { clean, deNumber } from './core.mjs';
+import { classifiedCards, classifiedOffer, classifiedURL, readPages } from './live-offers.mjs';
+import { DECISION_RULE, evaluateInvestmentModel } from './investment-models.mjs';
+
+const TERMS = [
+  'tiefgaragenstellplatz-kaufen',
+  'tiefgaragenstellplatz-verkaufen',
+  'tiefgaragenstellplatz-vermietet',
+  'stellplatz-zu-verkaufen',
+  'stellplatz-kapitalanlage',
+  'garage-zu-verkaufen',
+  'garage-vermietet-verkaufen',
+  'garagen-kapitalanlage',
+  'duplex-stellplatz-kaufen',
+];
+export const PARKING_DETAIL_LIMIT = 150;
+// What an owner pays when the advert is silent: fee of the community and property tax.
+const FEE_EUR_MONTH = 20;
+const TAX_EUR_YEAR = 30;
+const NOT_A_PLOT =
+  /blechhalle|isolierte (?:halle|garage)|fertiggarage|blechgarage|container|bausatz|sandwichpaneel|zelt|wohnwagen|carport/i;
+const LEASED_LAND = /pachtgarage|pachtland|pachtgrund|pachtvertrag|die pacht|erbpacht|erbbau/i;
+
+// robots.txt closes the lists filtered by price or type, so rentals are sorted out here.
+export const parkingPages = (pages = 3) =>
+  TERMS.flatMap((term) =>
+    Array.from({ length: pages }, (_, i) =>
+      classifiedURL({ category: 'garage-lagerraum', code: 197, term, page: i + 1 }),
+    ),
+  );
+
+const MONEY = String.raw`(\d{1,3}(?:[.,]\d{2})?)(?:,-+)?\s*(?:€|eur\b|euro\b)`;
+const amount = (text) => {
+  const n = deNumber(text);
+  return Number.isFinite(n) ? n : null;
+};
+const first = (text, patterns, min, max) => {
+  for (const pattern of patterns)
+    for (const m of text.matchAll(new RegExp(pattern, 'gi'))) {
+      const n = amount(m[1]);
+      if (n != null && n >= min && n <= max) return n;
+    }
+  return null;
+};
+
+const WORDS = { zwei: 2, drei: 3, vier: 4, fünf: 5 };
+const unitsIn = (title) => {
+  const m =
+    /\b(\d{1,2}|zwei|drei|vier|fünf)\s*x?\s+(?:\p{L}+\s+){0,2}?\p{L}*(?:stellpl|garagen|parker)/iu.exec(
+      title ?? '',
+    );
+  return m ? (WORDS[m[1].toLowerCase()] ?? Number(m[1])) : 1;
+};
+
+export function parkingTerms(offer) {
+  const text = clean(`${offer.title}. ${offer.text}`);
+  const rent = first(
+    text,
+    [
+      String.raw`(?:grundmiete|kaltmiete|nettomiete|mieteinnahmen?|miete|vermietet|mietpreis)[^.;!?\d]{0,45}?${MONEY}`,
+      String.raw`${MONEY}\s*(?:miete|kaltmiete|vermietet)`,
+      String.raw`${MONEY}\s*(?:im monat|pro monat|monatlich|mtl\.?|\/\s*monat)[^.;!?\d]{0,20}(?:miet|vermietet)`,
+    ],
+    15,
+    400,
+  );
+  const fee = first(
+    text,
+    [
+      String.raw`(?:hausgeld|wohngeld|hausgeldzahlung|nebenkosten|nk)\b[^.;!?\d]{0,45}?${MONEY}`,
+      String.raw`${MONEY}[^.;!?\d]{0,12}(?:hausgeld|wohngeld)`,
+    ],
+    3,
+    150,
+  );
+  // "Zwei Stellplätze, 100 € je Stellplatz": the price covers all of them, the rent only one.
+  const units = unitsIn(offer.title);
+  const per_unit =
+    units > 1 &&
+    /(?:pro|je|jeder?)\s+(?:stellplatz|garage|platz|einheit)/i.test(text) &&
+    !/preis\s+(?:versteht sich\s+)?(?:pro|je)\b|\bje\s+\d{1,2}\.\d{3}/i.test(text);
+  const times = per_unit ? units : 1;
+  return {
+    units,
+    rent_eur_month: rent && rent * times,
+    fee_eur_month: fee && fee * times,
+    leased_land: LEASED_LAND.test(text),
+  };
+}
+
+// Exit at the price paid: parking spaces are held for the rent, not for a gain.
+function returns(offer, terms, price, budget_eur) {
+  const result = evaluateInvestmentModel({
+    model: 'garage_parking_hold',
+    parameters: {
+      purchase_price_eur: price,
+      state: offer.state ?? 'unknown',
+      monthly_rent_eur: terms.rent_eur_month,
+      diy_refurb_eur: 0,
+      diy_hours: 0,
+      broker_percent: /mit provision|käuferprovision:?\s*\d|courtage/i.test(
+        `${offer.details} ${offer.text}`,
+      )
+        ? 3.57
+        : 0,
+      non_recoverable_opex_eur_year: (terms.fee_eur_month ?? FEE_EUR_MONTH) * 12 + TAX_EUR_YEAR,
+      budget_eur,
+    },
+  });
+  return {
+    capital_eur: result.equity_required_eur,
+    base_irr_pct: result.irr_base_pct,
+    stress_irr_pct: result.irr_stress_pct,
+  };
+}
+
+const passesRule = (r, budget_eur) =>
+  r.base_irr_pct >= DECISION_RULE.base_irr_min_pct &&
+  r.stress_irr_pct >= DECISION_RULE.stress_irr_min_pct &&
+  r.capital_eur <= budget_eur;
+
+export function judgeParking(offer, { budget_eur = 25000 } = {}) {
+  const terms = parkingTerms(offer);
+  const row = {
+    url: offer.url,
+    title: offer.title,
+    location: offer.location,
+    price_eur: offer.price_eur,
+    ...terms,
+    notes: [],
+  };
+  if (offer.unavailable) return { ...row, verdict: 'nicht mehr verfügbar' };
+  if (terms.leased_land) {
+    // The building falls to the land owner in the end, so a yield without that end would mislead.
+    row.notes.push('Boden ist gepachtet oder Erbbaurecht: Am Ende der Laufzeit bleibt wenig.');
+    return { ...row, verdict: 'abgelehnt' };
+  }
+  if (!terms.rent_eur_month) return { ...row, verdict: 'nicht prüfbar' };
+  if (terms.units > 1) row.notes.push(`${terms.units} Plätze: Gilt der Preis für alle zusammen?`);
+  if (terms.fee_eur_month == null)
+    row.notes.push(`Hausgeld nicht genannt, mit ${FEE_EUR_MONTH} € im Monat gerechnet.`);
+  const at_price = returns(offer, terms, offer.price_eur, budget_eur);
+  // Highest price that still meets the rule, in steps of 100 EUR.
+  let max = 0;
+  for (let p = 500; p <= offer.price_eur; p += 100)
+    if (passesRule(returns(offer, terms, p, budget_eur), budget_eur)) max = p;
+  const verdict = passesRule(at_price, budget_eur)
+    ? 'besteht'
+    : max >= offer.price_eur * 0.8
+      ? 'nur bis Höchstpreis'
+      : 'abgelehnt';
+  return { ...row, ...at_price, max_price_eur: max || null, verdict };
+}
+
+export async function findParking({ budget_eur = 25000, pages = 3, reader = readPages } = {}) {
+  const lists = await reader(parkingPages(pages), classifiedCards);
+  const cards = [
+    ...new Map(lists.pages.flatMap((p) => p.value).map((card) => [card.id, card])).values(),
+  ].filter(
+    (c) => c.price_eur >= 2500 && c.price_eur <= budget_eur && !NOT_A_PLOT.test(`${c.title}`),
+  );
+  const details = await reader(
+    cards.slice(0, PARKING_DETAIL_LIMIT).map((c) => c.url),
+    classifiedOffer,
+  );
+  const order = ['besteht', 'nur bis Höchstpreis', 'nicht prüfbar', 'abgelehnt'];
+  const offers = details.pages
+    .map((p) => p.value)
+    .filter((o) => o?.price_eur)
+    .map((o) => judgeParking(o, { budget_eur }))
+    .filter((o) => order.includes(o.verdict))
+    .sort(
+      (a, b) =>
+        order.indexOf(a.verdict) - order.indexOf(b.verdict) ||
+        (b.base_irr_pct ?? -99) - (a.base_irr_pct ?? -99),
+    );
+  return {
+    cards: cards.length,
+    read: details.pages.length,
+    offers,
+    errors: [...lists.errors, ...details.errors],
+  };
+}
+
+const eur = (n) => (n == null ? '–' : `${Math.round(n).toLocaleString('de-DE')} €`);
+const pct = (n) => (n == null ? '–' : `${n.toFixed(1).replace('.', ',')} %`);
+
+export function parkingMarkdown({ cards, read, offers, errors }) {
+  const priced = offers.filter((o) => o.rent_eur_month);
+  return [
+    '# Stellplätze und Garagen zum Vermieten',
+    '',
+    `${cards} Angebote gefunden, ${read} Anzeigen gelesen, ${priced.length} nennen eine Miete.`,
+    '',
+    `Regel: im Plan mindestens ${DECISION_RULE.base_irr_min_pct} % im Jahr nach Steuern, im schlechten Fall mindestens ${DECISION_RULE.stress_irr_min_pct} %. Gerechnet wird mit Verkauf nach zehn Jahren zum Kaufpreis, ohne Wertzuwachs.`,
+    '',
+    '| Urteil | Anzeige | Ort | Preis | Miete | Hausgeld | Kapital | Plan | schlechter Fall | Höchstpreis |',
+    '| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |',
+    ...priced.map(
+      (o) =>
+        `| ${o.verdict} | [${o.title.replace(/[|[\]]/g, ' ').slice(0, 70)}](${o.url}) | ${o.location} | ${eur(o.price_eur)} | ${eur(o.rent_eur_month)} | ${eur(o.fee_eur_month)} | ${eur(o.capital_eur)} | ${pct(o.base_irr_pct)} | ${pct(o.stress_irr_pct)} | ${eur(o.max_price_eur)} |`,
+    ),
+    '',
+    `${offers.length - priced.length} Anzeigen ohne genannte Miete stehen in daten.json.`,
+    '',
+    '- Miete und Hausgeld stammen aus dem Anzeigentext und können falsch zugeordnet sein: Anzeige immer selbst lesen.',
+    '- Vor dem Kauf: Mietvertrag, letzte drei Hausgeldabrechnungen, Rücklage, Protokolle der Eigentümerversammlung, Maße, Grundbuch.',
+    '- Ohne Prozentzahl: Boden nur gepachtet oder Erbbaurecht.',
+    '- Bei Duplexparkern kostet eine neue Hebeanlage je Platz mehrere tausend Euro.',
+    ...(errors.length ? ['', `${errors.length} Seiten waren nicht lesbar:`] : []),
+    ...errors.slice(0, 10).map((e) => `  - ${e.url}: ${e.error}`),
+    '',
+  ].join('\n');
+}

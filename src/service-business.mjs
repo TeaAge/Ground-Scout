@@ -1,6 +1,8 @@
 // Small service firms a person can start with own labour: what is left after the own hours are
 // paid, how many jobs are needed and how much is lost when customers stay away.
 import { calculateIRR } from './investment-models.mjs';
+import { REVIEWS } from './business-reviews.mjs';
+import { IDEAS } from './service-ideas.mjs';
 
 export const BUSINESS_RULE = {
   base_irr_min_pct: 9,
@@ -17,13 +19,14 @@ export const SERVICES = {
   stone: {
     title: 'Pflaster und Terrassen reinigen, Fugen neu füllen',
     season: 'März bis Oktober',
-    base: { price: 480, site_h: 6, around_h: 2.5, cost: 75, jobs: [20, 35, 50] },
-    stress: { price: 300, site_h: 7, around_h: 3, cost: 75, jobs: [10, 15, 20] },
+    // Loose sand (about 4 kg/m²) and a second trip once the surface is dry.
+    base: { price: 480, site_h: 6.5, around_h: 4, cost: 130, jobs: [15, 25, 35] },
+    stress: { price: 300, site_h: 7, around_h: 3.5, cost: 75, jobs: [10, 15, 20] },
     equipment_eur: 2500,
     resale_eur: 1000,
     test: 'Hochdruckreiniger und Flächenreiniger am Wochenende im Baumarkt leihen (rund 60 €).',
     basis:
-      '60 m² je Auftrag; 8 €/m² im Plan (unteres Ende für Reinigung mit Fugen), 5 €/m² im schlechten Fall (unteres Ende nur Reinigung).',
+      '60 m² je Auftrag; 8 €/m² im Plan (unteres Ende für Reinigung mit Fugen), 5 €/m² im schlechten Fall (unteres Ende nur Reinigung, darum ohne Sand).',
     assumed: ['Stunden je Auftrag', 'Material und Fahrt', 'Zahl der Aufträge', 'Wiederverkauf'],
     rules: [
       'Ohne Chemie arbeiten; Regeln für das Schmutzwasser bei der Stadtentwässerung erfragen.',
@@ -179,6 +182,7 @@ export const SERVICES = {
       'https://www.nexxt-change.org/suche/verkaufsangebote/786036',
     ],
   },
+  ...IDEAS,
 };
 
 // Costs any of these firms has: first website, flyers and registration, then insurance, adverts,
@@ -215,7 +219,9 @@ export function businessCase(parts, scene, rule = BUSINESS_RULE) {
       if (y < from) continue;
       const jobs = Math.round(s.jobs[y - from] * share);
       if (y === from) bought += SERVICES[service].equipment_eur;
-      cash += (jobs * (s.price - s.cost)) / (SERVICES[service].net_prices ? 1 : vat);
+      const wages = s.wages ?? 0;
+      const taxed = (s.price - s.cost + wages) / (SERVICES[service].net_prices ? 1 : vat);
+      cash += jobs * (taxed - wages);
       // Insurance and adverts for a service that is added to another one.
       if (service !== parts[0].service) cash -= SERVICES[service].added_fixed_eur ?? 0;
       income += jobs * s.price;
@@ -328,7 +334,7 @@ export function businessMarkdown(list) {
   const lines = [
     '# Kleine Firmen mit Eigenarbeit',
     '',
-    `Regel: Im Plan bleibt nach ${BUSINESS_RULE.hourly_rate_eur} € Lohn je eigener Stunde eine Rendite von mindestens ${BUSINESS_RULE.base_irr_min_pct} % im Jahr, im schlechten Fall geht über den Zeitraum kein Geld verloren, und ein Abbruch nach der ersten Saison kostet höchstens ${BUSINESS_RULE.max_loss_share_of_budget_pct} % des Budgets. Zeitraum drei Jahre, bei der Hausverwaltung fünf; Gerät danach verkauft.`,
+    `Regel: Im Plan bleibt nach ${BUSINESS_RULE.hourly_rate_eur} € Lohn je eigener Stunde eine Rendite von mindestens ${BUSINESS_RULE.base_irr_min_pct} % im Jahr, im schlechten Fall geht über den Zeitraum kein Geld verloren, und ein Abbruch nach der ersten Saison kostet höchstens ${BUSINESS_RULE.max_loss_share_of_budget_pct} % des Budgets. Zeitraum drei Jahre, bei der Hausverwaltung fünf; alle Beträge vor der eigenen Kranken- und Rentenversicherung; Gerät danach verkauft.`,
     '',
     '| Urteil | Firma | Startgeld (gesamt) | Plan: Gewinn vor Steuer | Verdienst je Stunde | Schlechter Fall | je Stunde | Abbruch nach Saison 1 |',
     '| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |',
@@ -337,15 +343,34 @@ export function businessMarkdown(list) {
         `| ${LABEL[x.verdict]} | ${x.title} | ${eur(x.first_step_eur)} (${eur(x.capital_eur)}) | ${eur(x.base.profit_before_tax_eur)} | ${x.base.earned_per_hour_eur} € | ${eur(x.stress.profit_before_tax_eur)} | ${x.stress.earned_per_hour_eur} € | ${eur(x.quit_after_first_season_eur)} |`,
     ),
   ];
+  const reviewed = list
+    .filter((x) => x.parts.length === 1 && REVIEWS[x.parts[0].service])
+    .map((x) => ({ ...x, review: REVIEWS[x.parts[0].service] }))
+    .sort(
+      (a, b) =>
+        b.review.ok - a.review.ok ||
+        (a.review.ok ? 1 : -1) * (b.review.confidence_pct - a.review.confidence_pct),
+    );
+  lines.push(
+    '',
+    '## Urteile unabhängiger Prüfer (Dezember 2026)',
+    '',
+    'Die Prüfer sollten jede Idee widerlegen. „Nicht schlecht“ heißt: vertretbar, wenn die Bedingung vor der ersten größeren Ausgabe erfüllt ist. Es ist milder als die Regel oben, denn die verlangt 25 € je Stunde und Rendite.',
+    '',
+    '| Urteil | Firma | Sicherheit | Verdienst je Stunde laut Prüfer | Höchstens einsetzen | Hauptrisiko |',
+    '| --- | --- | ---: | --- | ---: | --- |',
+    ...reviewed.map(
+      ({ title, review: v }) =>
+        `| ${v.ok ? 'nicht schlecht' : 'schlecht'} | ${title} | ${v.confidence_pct} % | ${v.per_hour} | ${eur(v.max_eur)} | ${v.risk} |`,
+    ),
+  );
   const passed = list.filter((r) => r.verdict !== 'REJECT');
   if (!passed.length)
     lines.push(
       '',
-      'Keine Idee erfüllt die Regel. Zum Vergleich die drei mit dem höchsten Verdienst je Stunde:',
+      'Keine Idee erfüllt die Regel. Einzelheiten zu denen, die die Prüfer überstanden:',
     );
-  const shown = passed.length
-    ? passed
-    : [...list].sort((a, b) => b.base.earned_per_hour_eur - a.base.earned_per_hour_eur).slice(0, 3);
+  const shown = passed.length ? passed : reviewed.filter((x) => x.review.ok);
   for (const x of shown) {
     lines.push('', `## ${x.title}`, '');
     lines.push(
@@ -354,6 +379,8 @@ export function businessMarkdown(list) {
       `- Ab ${x.jobs_to_cover_costs} Aufträgen im Jahr sind die festen Kosten gedeckt${x.jobs_to_cover_own_pay ? `, ab ${x.jobs_to_cover_own_pay} auch die eigene Arbeitszeit` : ''}.`,
       `- Nach bezahlter Eigenarbeit bleiben im Plan ${eur(x.base.surplus_after_own_pay_eur)} nach Steuern, im schlechten Fall ${eur(x.stress.surplus_after_own_pay_eur)}.`,
     );
+    const when = x.parts.length === 1 && REVIEWS[x.parts[0].service]?.when;
+    if (when) lines.push(`- Bedingung der Prüfer: ${when}.`);
     for (const p of x.parts) {
       const s = SERVICES[p.service];
       lines.push(

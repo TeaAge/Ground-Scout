@@ -1,0 +1,515 @@
+// More one-person firms, all possible without a trade licence. Same fields as in
+// service-business.mjs: prices from the linked pages, assumed values listed in `assumed`.
+const CHAMBER = 'Zulassungsfreies Handwerk: vor dem Start bei der Handwerkskammer anmelden.';
+const CLEANER =
+  'https://www.clean-invoice.com/wissen/allgemein/selbststaendig-als-gebaeudereiniger';
+
+const CRAFT_GUIDE =
+  'https://amberg.de/fileadmin/Ordnungsamt/DIHK_DHKT_Leitfaden_Abgrenzung_plus_Handreichung_PV-Anlagen.pdf';
+const BUILDING_PARTS =
+  'https://www.hwk-do.de/wp-content/uploads/2026/01/Einbau_genormter_Baufertigteile.pdf';
+
+export const IDEAS = {
+  guardian: {
+    title: 'Rechtliche Betreuung als Beruf',
+    season: 'ganzjährig',
+    // One job is one person looked after for a year; the court pays a fixed sum per month.
+    base: { price: 1860, site_h: 53, around_h: 4, cost: 120, jobs: [8, 16, 24] },
+    stress: { price: 1500, site_h: 55, around_h: 4, cost: 120, jobs: [5, 11, 17] },
+    // The course alone takes 270 hours; they are spread over the first cases here.
+    onboarding_h: 20,
+    net_prices: true,
+    equipment_eur: 800,
+    resale_eur: 200,
+    start_eur: 4200,
+    fixed_eur: 4500,
+    test: 'Zuerst eine ehrenamtliche Betreuung übernehmen und bei zwei Betreuungsbehörden nach dem Bedarf fragen, erst dann den Lehrgang bezahlen.',
+    basis:
+      'Vergütungsstufe ohne Studium: im ersten Jahr 208 bis 247 € je Monat für Mittellose, danach 98 bis 144 €. Plan 155 €, schlechter Fall 125 €; 4,1 Stunden je Fall und Monat laut amtlicher Studie von 2018, seit der Reform eher 4,9.',
+    assumed: ['Zahl der zugeteilten Betreuungen', 'Mischung der Fälle', 'feste Kosten'],
+    rules: [
+      'Registrierung bei der Betreuungsbehörde mit Sachkundelehrgang (270 Stunden, 3.000 bis 6.000 €, manche Städte zahlen die Hälfte), Führungszeugnis, Schuldnerauskunft und Haftpflicht über 250.000 €.',
+      'Das Gericht teilt die Fälle zu; abgerechnet wird erst nach je drei Monaten.',
+    ],
+    sources: [
+      'https://www.lexikon-betreuungsrecht.de/Betreuervergütung_2026',
+      'https://www.berufsbetreuung.de/berufsbetreuung/berufsbetreuer-werden/',
+      'https://landkreistag.de/images/Betreuungsbehordenstatistik%202025.pdf',
+      'https://www.bayreuth.de/wp-content/uploads/2025/11/Information-Zuschuss-Betreuer.pdf',
+    ],
+  },
+  childcare: {
+    title: 'Kindertagespflege zu Hause',
+    season: 'ganzjährig',
+    // One job is one place filled for a year.
+    base: { price: 11316, site_h: 460, around_h: 40, cost: 1700, jobs: [3, 4, 4] },
+    stress: { price: 8970, site_h: 650, around_h: 60, cost: 1700, jobs: [2, 3, 3] },
+    net_prices: true,
+    equipment_eur: 3500,
+    resale_eur: 500,
+    start_eur: 800,
+    fixed_eur: 1200,
+    test: 'Beim Jugendamt fragen, wie viele Eltern unter 3 Jahren warten und ob die Wohnung geeignet ist, vor dem Kurs.',
+    basis:
+      'Nur Baden-Württemberg 2026: 8,20 € je Kind und Stunde unter 3 Jahren; 30 Stunden in 46 Wochen. Schlechter Fall 6,50 € und ein Platz weniger; in Hessen und Sachsen ist das eher der Normalwert. Das Jugendamt erstattet zusätzlich die Hälfte von Kranken-, Pflege- und Rentenversicherung; das ist nicht eingerechnet.',
+    assumed: ['Belegung', 'Verpflegung und Material', 'Ausstattung', 'Eigenanteil am Kurs'],
+    rules: [
+      'Pflegeerlaubnis des Jugendamts, Kurs, Führungszeugnisse aller Erwachsenen im Haushalt, geeignete Räume, bei Miete Zustimmung klären.',
+      'Höchstens fünf Kinder gleichzeitig. Die Zahl der betreuten Kinder sank 2026 um 5,6 %, freie Plätze gibt es selbst in Stuttgart.',
+      'Der Kurs umfasst 300 Unterrichtseinheiten, 50 davon vor dem Start; diese Stunden sind nicht eingerechnet. Bei Krankheit fällt das Geld ganz oder teilweise aus.',
+    ],
+    sources: [
+      'https://kindertagespflege-bw.de/wp-content/uploads/2025/09/RS-103_2025-Anlage-1-Rahmenbedingungen-in-der-Kindertagespflege-ab-2026.pdf',
+      'https://www.dresden.de/media/pdf/kitas/kindertagespflege/Uebersicht-Geldleistung-fuer-Kindertagespflege-ab-01072026.pdf',
+      'https://www.destatis.de/DE/Themen/Gesellschaft-Umwelt/Soziales/Kindertagesbetreuung/Tabellen/kinder-tagespflege.html',
+    ],
+  },
+  windows: {
+    title: 'Fenster putzen für feste Kunden',
+    season: 'ganzjährig, im Winter weniger',
+    base: { price: 95, site_h: 2.5, around_h: 0.9, cost: 8, jobs: [120, 250, 350] },
+    stress: { price: 75, site_h: 2.75, around_h: 1, cost: 8, jobs: [60, 150, 220] },
+    equipment_eur: 900,
+    resale_eur: 200,
+    test: 'Gewerbe und Haftpflicht anmelden, mit Gerät für 100 € zehn Haushalte in einem Ort putzen und nach einem festen Rhythmus fragen.',
+    basis:
+      'Einfamilienhaus mit rund 12 Fenstern. Ein Preisportal rechnet im Mittel 7,75 € je Fenster mit Rahmen und 25 € Anfahrt; feste Kunden erwarten weniger, darum rund 8 € ohne Anfahrt. Schlechter Fall rund 6 €.',
+    assumed: ['Stunden je Haus', 'Zahl der Aufträge', 'Anteil fester Kunden'],
+    rules: [CHAMBER, 'Schäden an Glas und Rahmen müssen in der Haftpflicht stehen.'],
+    sources: [
+      'https://www.hausjournal.net/fensterreinigung-preise',
+      'https://meister-job.de/was-kosten-fensterreinigung/',
+      'https://trustlocal.de/kosten/fensterputzer-kosten/',
+      CLEANER,
+    ],
+  },
+  household_help: {
+    title: 'Haushaltshilfe und Begleitung für Senioren',
+    season: 'ganzjährig',
+    base: { price: 93, site_h: 3, around_h: 0.7, cost: 5, jobs: [130, 250, 300] },
+    stress: { price: 78, site_h: 3, around_h: 0.8, cost: 5, jobs: [70, 150, 210] },
+    equipment_eur: 300,
+    resale_eur: 0,
+    start_eur: 900,
+    fixed_eur: 1400,
+    test: 'Erst drei feste Haushalte über Pflegestützpunkt und Aushang finden, dann das Gewerbe anmelden.',
+    basis:
+      'Einsatz von drei Stunden zu 31 €, schlechter Fall 26 €. Ab 2027 zahlt die Pflegekasse bei Pflegegrad 2 bis 5 bis zu 393 € je Vierteljahr, wenn das Land die Person anerkennt.',
+    assumed: ['Zahl der Einsätze', 'Fahrzeit', 'Kurskosten'],
+    rules: [
+      'Ob Einzelne über die Pflegekasse abrechnen dürfen, regelt jedes Land anders: Niedersachsen ja, Sachsen und Berlin nein, Bayern nur mit Fachabschluss.',
+      'Pflegereform ab 2027: Neue Fälle mit Pflegegrad 1 bekommen keinen Entlastungsbetrag mehr, alte nur bis Mitte 2028.',
+      'Keine Pflege am Körper und keine Medikamente. Mit Anerkennung umsatzsteuerfrei.',
+      'Mehrere Auftraggeber, eigene Preise und eigene Zeiten, sonst droht Scheinselbständigkeit.',
+    ],
+    sources: [
+      'https://www.bundesgesundheitsministerium.de/themen/pflege/online-ratgeber-pflege/leistungen-der-pflegeversicherung/leistungen-im-ueberblick/entlastungsbetrag.html',
+      'https://dserver.bundestag.de/brd/2026/0727-26.pdf',
+      'https://www.ihk.de/nordwestfalen/gruendung/durchstarten/seniorenbetreuung-5780750',
+      'https://www.tagesspiegel.de/wirtschaft/regierung-plant-zuschusse-haushaltshilfe-dringend-gesucht-340030.html',
+    ],
+  },
+  garden_care: {
+    title: 'Garten- und Objektpflege mit Jahresverträgen',
+    season: 'März bis November, im Winter Räumdienst nur nach Absprache',
+    base: { price: 114, site_h: 3, around_h: 1.25, cost: 16, jobs: [90, 190, 260] },
+    stress: { price: 96, site_h: 3, around_h: 1.4, cost: 18, jobs: [40, 110, 160] },
+    equipment_eur: 4000,
+    resale_eur: 1800,
+    fixed_eur: 2500,
+    test: 'Mit geliehenem oder eigenem Mäher fünf Gärten im Umkreis pflegen und Jahrespreise anbieten.',
+    basis:
+      'Einsatz von drei Stunden zu 38 €; Gartenhelfer nehmen 25 bis 40 €, Jahresverträge sind billiger als Einzelaufträge. Schlechter Fall 32 €.',
+    assumed: ['Zahl der Einsätze', 'Fahrt und Entsorgung', 'Gerätepreis und Wiederverkauf'],
+    rules: [
+      'Reine Pflege ist kein zulassungspflichtiges Handwerk; Pflastern und Mauern gehören nicht dazu.',
+      'Hecken von März bis September nur schonend schneiden. Entsorgung extra berechnen.',
+      'Die landwirtschaftliche Berufsgenossenschaft (SVLFG) ist auch ohne Mitarbeiter Pflicht.',
+    ],
+    sources: [
+      'https://hausjournal.net/gartenpflege-kosten',
+      'https://www.clean-invoice.com/wissen/gewerke/gartenpflege-kosten',
+      'https://trustlocal.de/kosten/hausmeisterservice-kosten/',
+    ],
+  },
+  furniture_assembly: {
+    title: 'Möbel und Küchen für Händler montieren',
+    season: 'ganzjährig',
+    // One job is one day for a dealer, billed without VAT risk because dealers deduct it.
+    base: { price: 310, site_h: 8.5, around_h: 2, cost: 45, jobs: [40, 75, 115] },
+    stress: { price: 260, site_h: 9, around_h: 2, cost: 45, jobs: [20, 45, 70] },
+    net_prices: true,
+    equipment_eur: 3500,
+    resale_eur: 1500,
+    fixed_eur: 3800,
+    test: 'Einige Monate als angestellter Monteur arbeiten, dann drei Händler nach festen Tagessätzen fragen.',
+    basis:
+      'Tagessatz 310 € für einen Subunternehmer; die 40 bis 65 € je Stunde auf Preisseiten zahlen Endkunden. Schlechter Fall 260 €.',
+    assumed: ['Zahl der Tage', 'Fahrt', 'feste Kosten', 'Können des Gründers'],
+    rules: [
+      'Möbel und Küchen aufstellen ist kein Handwerk; große Anpassungen gehören dem Tischler, Strom, Wasser und Gas dem Fachbetrieb.',
+      'Mehrere Händler als Auftraggeber, sonst droht Scheinselbständigkeit.',
+      'Haftpflicht mit Schäden an der bearbeiteten Küche und beim Kunden.',
+    ],
+    sources: [
+      'https://www.clean-invoice.com/kuechenmontage/kosten-und-kalkulation-kuechenmontage',
+      BUILDING_PARTS,
+      'https://www.auftragsbank.de/suche-kuechenmonteur/baden-wuerttemberg/65566',
+      'https://www.marquardt-kuechen.de/footer/jobs/selbststaendiger-kuechenmonteur-m-w',
+      'https://www.woodworker.de/forum/threads/subunternehmer-f%C3%BCr-k%C3%BCchemontage.105183/',
+    ],
+  },
+  flooring: {
+    title: 'Laminat und Klick-Vinyl verlegen',
+    season: 'ganzjährig',
+    base: { price: 900, site_h: 16, around_h: 5, cost: 110, jobs: [12, 24, 34] },
+    stress: { price: 600, site_h: 18, around_h: 5.5, cost: 110, jobs: [8, 16, 25] },
+    equipment_eur: 2500,
+    resale_eur: 1000,
+    fixed_eur: 2400,
+    test: 'Zwei Räume bei Bekannten zum Materialpreis verlegen, Zeit mitschreiben und Fotos sammeln.',
+    basis:
+      '40 m² mit Leisten; Arbeitslohn 22,50 €/m² bei üblichen 15 bis 35 €. Schlechter Fall 15 €. Der Kunde kauft das Material.',
+    assumed: ['Stunden je Auftrag', 'Zahl der Aufträge', 'Gerät und Wiederverkauf'],
+    rules: [
+      'Bodenleger ist ein handwerksähnliches Gewerbe (Anlage B2): ohne Meister erlaubt, anmelden bei der Handwerkskammer.',
+      'Unebenen Boden vorher schriftlich melden: Dafür haftet sonst der Verleger.',
+    ],
+    sources: [
+      'https://hausjournal.net/laminat-verlegen-kosten',
+      'https://www.clean-invoice.com/bodenleger/kosten-und-kalkulation-bodenleger',
+      'https://www.aroundhome.de/bodenverlegung/laminat-verlegen-kosten/',
+      CRAFT_GUIDE,
+    ],
+  },
+  drains: {
+    title: 'Verstopfte Abflüsse reinigen zum Festpreis',
+    season: 'ganzjährig, auch abends',
+    base: { price: 190, site_h: 1.25, around_h: 1.25, cost: 80, jobs: [60, 120, 180] },
+    stress: { price: 130, site_h: 1.75, around_h: 1.5, cost: 80, jobs: [30, 70, 110] },
+    equipment_eur: 3500,
+    resale_eur: 1700,
+    fixed_eur: 3500,
+    test: 'Spirale leihen und zehn Einsätze für Hausverwaltungen zum Festpreis machen.',
+    basis:
+      'Einfacher Einsatz 100 bis 300 € laut ADAC; Kosten enthalten 60 € Werbung je Auftrag, weil Kunden im Notfall über Suchanzeigen kommen.',
+    assumed: ['Werbung je Auftrag', 'Zahl der Aufträge', 'Stunden', 'Gerätepreis'],
+    rules: [
+      'Rohr- und Kanalreiniger ist ein handwerksähnliches Gewerbe (Anlage B2): bei der Handwerkskammer anmelden.',
+      'Nur reinigen: Reparaturen an Wasser- und Abwasserleitungen gehören dem Installateur.',
+    ],
+    sources: [
+      'https://www.adac.de/der-adac/ueber-uns-se/zuhause/rohrreinigung-kosten/',
+      'https://www.selbststaendig.de/geschaeftsideen/rohrreinigungsfirma',
+      'https://hwk-flensburg.de/_Resources/Persistent/f/6/2/d/f62d6158d16cccc99ae76ba9150f492388e85ef8/Taetigkeitsverzeichnis_Rohr_und_Kanalreiniger_04.pdf',
+    ],
+  },
+  clearance: {
+    title: 'Wohnungen und Keller entrümpeln',
+    season: 'ganzjährig',
+    // The helper's wage carries no VAT that could be refunded.
+    base: { price: 1250, site_h: 11, around_h: 6, cost: 700, wages: 250, jobs: [12, 28, 40] },
+    stress: { price: 1000, site_h: 14, around_h: 7, cost: 720, wages: 250, jobs: [6, 14, 22] },
+    equipment_eur: 1500,
+    resale_eur: 600,
+    start_eur: 3500,
+    fixed_eur: 3200,
+    test: 'Drei Räumungen, bei denen der Kunde den Container selbst bestellt und nur getragen wird.',
+    basis:
+      'Zwei-Zimmer-Wohnung 800 bis 1.800 €, im Schnitt 900 bis 1.500 €. Kosten: Transporter, ein Helfer, rund 1,2 Tonnen Entsorgung. Startgeld samt Lehrgang.',
+    assumed: ['Gewicht und Gebühren', 'Helferlohn', 'Zahl der Aufträge', 'eigene Stunden'],
+    rules: [
+      'Wer Abfall selbst wegfährt, braucht die Anzeige bei der Abfallbehörde und Fachkunde: zwei Jahre Praxis oder ein Lehrgang (rund 2.000 €) vor dem ersten Auftrag.',
+      'Helfer anmelden (Minijob) und über die Berufsgenossenschaft versichern.',
+    ],
+    sources: [
+      'https://trustlocal.de/kosten/entrumpelung-kosten/',
+      'https://www.clean-invoice.com/entruempelung/kosten-und-kalkulation-entruempelung',
+      'https://www.immobilienscout24.de/wissen/mieten/haushaltsaufloesung.html',
+      'https://www.bundesumweltministerium.de/fileadmin/Daten_BMU/Download_PDF/Abfallwirtschaft/vo_abfall_ueberwachung_vollzugshilfe_bf.pdf',
+    ],
+  },
+  funeral_speaker: {
+    title: 'Trauerreden halten',
+    season: 'ganzjährig',
+    base: { price: 350, site_h: 1.5, around_h: 8, cost: 25, jobs: [10, 25, 45] },
+    stress: { price: 300, site_h: 1.5, around_h: 9, cost: 25, jobs: [5, 12, 20] },
+    equipment_eur: 500,
+    resale_eur: 100,
+    start_eur: 2300,
+    fixed_eur: 1200,
+    test: 'Fünf bezahlte Reden über Bestatter bekommen, bevor ein Kurs gebucht wird.',
+    basis:
+      'Üblich 190 bis 900 € je Rede, einfache im Schnitt 300 €; mit Gespräch und Schreiben 6 bis 11 Stunden. Ein bekannter Redner in Leipzig kommt auf rund 65 im Jahr.',
+    assumed: ['Zahl der Reden', 'Kursgebühr'],
+    rules: ['Keine Zulassung nötig. Aufträge kommen fast nur über Bestatter.'],
+    sources: [
+      'https://www.ergo.de/de/Ratgeber/todesfall/trauerrede',
+      'https://trustlocal.de/kosten/freie-redner-kosten/',
+      'https://www.versicherungsriese.de/trauerredner-kosten/',
+    ],
+  },
+  foot_care: {
+    title: 'Mobile kosmetische Fußpflege',
+    season: 'ganzjährig',
+    base: { price: 40, site_h: 0.75, around_h: 0.7, cost: 6, jobs: [250, 500, 650] },
+    stress: { price: 32, site_h: 0.8, around_h: 0.8, cost: 6, jobs: [120, 320, 450] },
+    equipment_eur: 2200,
+    resale_eur: 500,
+    start_eur: 2700,
+    fixed_eur: 1700,
+    test: 'Zwei Seniorenheime und einen Pflegedienst nach festen Tagen fragen, bevor Kurs und Gerät bezahlt werden.',
+    basis:
+      'Hausbesuch 40 €, schlechter Fall 32 €; mehrere Kunden am selben Ort senken die Fahrzeit.',
+    assumed: ['Zahl der Behandlungen', 'Fahrzeit', 'Kurs und Gerät'],
+    rules: [
+      'Kosmetische Fußpflege ist erlaubnisfrei; „medizinische Fußpflege“ und kranke Füße (etwa bei Diabetes) sind Podologen vorbehalten.',
+      'Hygieneverordnung des Landes und Anmeldung beim Gesundheitsamt prüfen.',
+    ],
+    sources: [
+      'https://www.selbststaendig.de/geschaeftsideen/fusspflege',
+      'https://www.11880.com/preisvergleich/fusspflege',
+      'https://www.verivox.de/krankenversicherung/themen/fusspflege/',
+    ],
+  },
+  grave_care: {
+    title: 'Gräber pflegen mit Jahresvertrag',
+    season: 'März bis November',
+    // One job is one grave for a year.
+    base: { price: 240, site_h: 4.5, around_h: 1, cost: 70, jobs: [15, 45, 80] },
+    stress: { price: 180, site_h: 5, around_h: 1.25, cost: 65, jobs: [8, 20, 40] },
+    equipment_eur: 400,
+    resale_eur: 100,
+    start_eur: 700,
+    fixed_eur: 1100,
+    test: 'Auf einem einzigen großen Friedhof fünf Gräber von Angehörigen übernehmen, die weit weg wohnen.',
+    basis:
+      'Hamburger Friedhöfe verlangen 184 bis 259 € je Folgejahr für Bodendecker, mit drei Bepflanzungen 319 bis 539 €.',
+    assumed: ['Stunden je Grab', 'Pflanzen', 'Zahl der Gräber'],
+    rules: [
+      'Viele Friedhöfe (etwa Köln und Braunschweig) lassen nur Betriebe mit Meisterprüfung oder gleichwertiger Qualifikation zu.',
+    ],
+    sources: [
+      'https://www.friedhof-hamburg.de/fileadmin/Ablage/Akkordeonbilder/Friehoefe/Leistungen/Grabpflege.pdf',
+      'https://www.aeternitas.de/fileadmin/user_upload/Downloads/Spalte1/ratgeber_preisvergleich_gaertner.pdf',
+      'https://www.ergo.de/de/Ratgeber/todesfall/grabpflege',
+      'https://www.stadt-koeln.de/service/produkt/zulassung-fuer-taetigkeiten-auf-friedhoefen',
+    ],
+  },
+  mini_digger: {
+    title: 'Minibagger mit Fahrer, Gerät tageweise gemietet',
+    season: 'März bis November',
+    base: { price: 500, site_h: 7, around_h: 3, cost: 280, jobs: [25, 55, 75] },
+    stress: { price: 420, site_h: 7, around_h: 3.5, cost: 290, jobs: [12, 28, 40] },
+    equipment_eur: 500,
+    resale_eur: 200,
+    fixed_eur: 2800,
+    test: 'Die ersten zehn Tage nur mit Mietbagger arbeiten; kaufen erst ab 40 gebuchten Tagen im Jahr.',
+    basis:
+      'Tag mit sieben Baggerstunden zu rund 71 € samt Fahrer und Transport. Kosten: Miete mit Anhänger, Diesel, Fahrt.',
+    assumed: ['Mietpreis', 'Zahl der Tage', 'Können des Gründers'],
+    rules: [
+      'Leitungsauskunft vor jedem Aushub einholen; Haftpflicht muss Leitungsschäden einschließen.',
+      'Zuglast und Führerschein für Anhänger prüfen (meist BE). Mauern und Pflastern gehören nicht dazu.',
+    ],
+    sources: [
+      'https://www.hausjournal.net/baggerarbeiten-kosten-pro-stunde',
+      'https://www.hausjournal.net/bagger-mieten-kosten',
+      'https://bau.de/text/231220-minibagger-miete-betrieb.php',
+    ],
+  },
+  upholstery: {
+    title: 'Polster und Teppiche vor Ort reinigen',
+    season: 'ganzjährig',
+    base: { price: 130, site_h: 1.5, around_h: 1.25, cost: 35, jobs: [60, 120, 180] },
+    stress: { price: 85, site_h: 1.75, around_h: 1.25, cost: 35, jobs: [25, 70, 110] },
+    equipment_eur: 1800,
+    resale_eur: 700,
+    test: 'Sprühsauger leihen und fünf Sofas reinigen, erst danach ein eigenes Gerät kaufen.',
+    basis:
+      'Dreisitzer 150 bis 240 € bei Fachbetrieben, auf Kleinanzeigen ab 49 €. Kosten enthalten rund 25 € Werbung, weil Kunden selten wiederkommen.',
+    assumed: ['Stunden', 'Zahl der Aufträge', 'Gerät und Wiederverkauf'],
+    rules: [CHAMBER, 'Vorher an verdeckter Stelle testen; Haftpflicht mit Bearbeitungsschäden.'],
+    sources: ['https://www.hausjournal.net/polsterreinigung-sofa-kosten', CLEANER],
+  },
+  insect_screens: {
+    title: 'Insektenschutz nach Maß verkaufen und einbauen',
+    season: 'März bis August',
+    base: { price: 700, site_h: 3, around_h: 5, cost: 340, jobs: [15, 25, 36] },
+    stress: { price: 520, site_h: 3.5, around_h: 5.5, cost: 300, jobs: [8, 15, 22] },
+    equipment_eur: 1000,
+    resale_eur: 300,
+    fixed_eur: 2200,
+    test: 'Drei Bekannte ausmessen, Rahmen online nach Maß bestellen und einbauen.',
+    basis: 'Vier Elemente; Preisseite nennt rund 220 € je Fenster mit Einbau.',
+    assumed: ['Wareneinkauf', 'Stunden', 'Zahl der Aufträge'],
+    rules: [
+      'Mit der Handwerkskammer klären, ob der Einbau zulassungsfrei bleibt (Abgrenzung zum Rollladen- und Sonnenschutztechniker).',
+      'Falsch gemessene Ware bezahlt der Betrieb.',
+    ],
+    sources: [
+      'https://hausjournal.net/fliegengitter-einbauen-lassen-kosten',
+      'https://www.bauhaus.info/s/service/produkte-nach-mass/insektenschutz-nach-mass',
+    ],
+  },
+  fencing: {
+    title: 'Doppelstabmattenzäune aufstellen',
+    season: 'März bis November',
+    base: { price: 1125, site_h: 16, around_h: 8, cost: 250, jobs: [8, 15, 23] },
+    stress: { price: 750, site_h: 17, around_h: 8, cost: 250, jobs: [5, 10, 16] },
+    equipment_eur: 1500,
+    resale_eur: 600,
+    fixed_eur: 2400,
+    test: 'Zuerst schriftliche Auskunft der Handwerkskammer einholen; ohne Freigabe nichts ausgeben.',
+    basis:
+      '25 Meter zu 45 € Arbeitslohn; Preisseite nennt 30 bis 70 € je Meter. Kunde kauft den Zaun.',
+    assumed: ['Stunden je Meter', 'Zahl der Aufträge', 'Kosten für Beton und Miete'],
+    rules: [
+      'Zäune mit Fundament zählen Kammern zum Metallbauer (Meisterpflicht); frei sind nur einfache Draht- und Jägerzäune ohne Fundament. Schriftliche Auskunft vor jeder Ausgabe.',
+      'Grenze und erlaubte Höhe bestätigt der Kunde schriftlich.',
+    ],
+    sources: [
+      'https://www.hausjournal.net/doppelstabmattenzaun-montagekosten',
+      'https://www.clean-invoice.com/zaun-und-torservice/kosten-und-kalkulation-zaun-und-torservice',
+      CRAFT_GUIDE,
+      BUILDING_PARTS,
+    ],
+  },
+  swim_lessons: {
+    title: 'Schwimmkurse für Kinder in gemieteter Wasserzeit',
+    season: 'Schuljahr, in den Ferien Kompaktkurse',
+    // One job is one course of ten lessons; two or three courses follow each other in one slot.
+    base: { price: 1050, site_h: 7.5, around_h: 7, cost: 500, jobs: [6, 12, 18] },
+    stress: { price: 700, site_h: 7.5, around_h: 8, cost: 500, jobs: [2, 6, 10] },
+    equipment_eur: 400,
+    resale_eur: 50,
+    start_eur: 1900,
+    fixed_eur: 1000,
+    test: 'Zuerst bei Bädern nach freier Wasserzeit fragen und bei einer Schwimmschule oder der DLRG mithelfen, erst mit Zusage den Lehrgang bezahlen.',
+    basis:
+      'Sieben Kinder zu 150 € für zehn Stunden; schlechter Fall fünf Kinder zu 140 €. Privater Anbieter in Potsdam 155 €, Hannover 75 bis 140 €, private Schulen auch über 225 €. Wasserzeit in Düsseldorf 39,25 € netto für 45 Minuten.',
+    assumed: ['Zuschlag für Wasserzeiten', 'Zahl der Kurse', 'Belegung', 'Nebenzeiten'],
+    rules: [
+      'Rettungsfähigkeit (Abzeichen Bronze, oft Silber), Erste Hilfe und ein Lehrgang für Anfängerschwimmen (rund 630 € für Externe) sind praktisch Pflicht.',
+      'Ohne Wasserzeit kein Geschäft: Bäder vergeben sie meist einmal im Jahr. Aufsichtspflicht und Haftpflicht für Unfälle im Wasser.',
+      'Vereine und Länder bieten billigere oder kostenlose Kurse an, aber oft mit langer Warteliste.',
+    ],
+    sources: [
+      'https://www.baeder-duesseldorf.de/site/assets/files/21388/ausschreibung_wasserzeiten_ab_september_2026.pdf',
+      'https://swba.it4sport.de/filerepository/swba/B4236849-0109-4B3C-B48D-4FF0CD54F1E0.pdf',
+      'https://www.sparkasse.de/aktuelles/kosten-schwimmkurs.html',
+      'https://www.volksstimme.de/lokal/osterburg/schwimmkurse-im-kreis-stendall-ausgebucht-wo-es-freie-platze-gibt-und-wie-eltern-ihr-kind-auf-das-seepferdchen-vorbereiten-4296848',
+    ],
+  },
+  holiday_flats: {
+    title: 'Ferienwohnungen beim Gästewechsel reinigen und betreuen',
+    season: 'ganzjährig, Spitzen in den Ferien und am Wochenende',
+    base: { price: 78, site_h: 2.5, around_h: 0.6, cost: 8, jobs: [100, 260, 380] },
+    stress: { price: 65, site_h: 2.75, around_h: 0.8, cost: 9, jobs: [50, 130, 220] },
+    equipment_eur: 500,
+    resale_eur: 100,
+    start_eur: 900,
+    fixed_eur: 1500,
+    test: 'Drei Eigentümer im Umkreis von zehn Kilometern fragen, die Wechsel bisher selbst machen, und fünf Wechsel mit Zeitmessung reinigen.',
+    basis:
+      'Wohnung mit rund 65 m²; ein Anbieter im Harz nimmt ab 65 €, Gäste zahlen 60 bis 120 € Endreinigung. Ein Vermieter nennt 2,5 Stunden für 70 m².',
+    assumed: ['Zahl der Wechsel', 'Fahrzeit', 'Preis über dem Einstiegspreis'],
+    rules: [
+      CHAMBER,
+      'Wechsel müssen meist zwischen 10 und 16 Uhr fertig sein, oft am Samstag: Das begrenzt die Zahl je Tag.',
+      'Wäsche nur gegen Aufpreis; Schlüssel und Schäden in der Haftpflicht. Vermieter suchen auch Minijobber für 15 € je Stunde.',
+    ],
+    sources: [
+      'https://www.smoobu.com/de/guides/reinigung/',
+      'https://www.traum-ferienwohnungen.de/vermieter-magazin/?p=5917',
+      CLEANER,
+    ],
+  },
+  dog_grooming: {
+    title: 'Hundepflege mit festen Terminen, zu Hause oder mobil',
+    season: 'ganzjährig',
+    base: { price: 58, site_h: 1.6, around_h: 0.4, cost: 6, jobs: [120, 330, 480] },
+    stress: { price: 45, site_h: 1.8, around_h: 0.5, cost: 6, jobs: [60, 170, 270] },
+    equipment_eur: 2500,
+    resale_eur: 900,
+    start_eur: 3200,
+    fixed_eur: 1800,
+    test: 'In einem Salon einige Tage mitarbeiten und fünf Hunde aus dem Bekanntenkreis pflegen, vor Kurs und Geräten.',
+    basis:
+      'Kleine bis mittlere Hunde. Angebote in Hamburg 45 € und Berlin ab 60 €; Ratgeber nennen 30 bis 100 € je Stunde. Pudel und Verwandte brauchen etwa alle sechs bis acht Wochen Pflege.',
+    assumed: ['Zahl der Hunde', 'Kurskosten', 'Gerät und Wiederverkauf', 'Stunden je Hund'],
+    rules: [
+      'Kein geregelter Beruf und kein Meisterzwang; ein privater Kurs ist trotzdem nötig. Verletzte Tiere und Bisse in der Haftpflicht.',
+      'Zu Hause: Zustimmung des Vermieters und Nutzung mit der Gemeinde klären.',
+    ],
+    sources: [
+      'https://www.selbststaendig.de/geschaeftsideen/hundesalon',
+      'https://www.bezahlen.net/ratgeber/hundefriseur-kosten/',
+      'https://testundtipps.de/familie-haustiere/haustierpflege/hunde-pflege-tech/hundefriseur-kosten',
+    ],
+  },
+  office_service: {
+    title: 'Büroarbeit für kleine Handwerksbetriebe',
+    season: 'ganzjährig',
+    // One job is one billed hour.
+    base: { price: 33, site_h: 1, around_h: 0.25, cost: 0, jobs: [200, 550, 800] },
+    stress: { price: 25, site_h: 1, around_h: 0.4, cost: 0, jobs: [80, 220, 380] },
+    net_prices: true,
+    equipment_eur: 800,
+    resale_eur: 200,
+    start_eur: 1000,
+    fixed_eur: 1500,
+    test: 'Drei Betrieben im Ort je zehn Stunden für Angebote, Rechnungen, Termine und Telefon anbieten.',
+    basis: 'Einsteiger 20 bis 30 €, üblich 20 bis 50 € je Stunde; gerechnet mit 33 €.',
+    assumed: ['Zahl der Stunden', 'unbezahlte Zeit', 'Preis über dem Einstiegspreis'],
+    rules: [
+      'Buchen laufender Belege und Lohn nur mit kaufmännischer Ausbildung und drei Jahren Praxis; Umsatzsteuer-Voranmeldung und Inkasso nicht.',
+      'Mehrere Kunden, sonst droht Scheinselbständigkeit oder Rentenversicherungspflicht. Datenschutzvertrag mit jedem Kunden.',
+    ],
+    sources: ['https://www.selbststaendig.de/geschaeftsideen/bueroservice'],
+  },
+  office_cleaning: {
+    title: 'Kleine Büros und Praxen reinigen (je Objekt und Monat)',
+    season: 'ganzjährig, früh oder abends',
+    // Twice a week 1.5 hours make 13 hours a month.
+    base: { price: 400, site_h: 13, around_h: 3.5, cost: 25, jobs: [15, 45, 75] },
+    stress: { price: 325, site_h: 13.5, around_h: 4.5, cost: 25, jobs: [8, 25, 45] },
+    net_prices: true,
+    equipment_eur: 600,
+    resale_eur: 100,
+    start_eur: 1100,
+    fixed_eur: 2000,
+    test: 'Zehn kleine Büros und Praxen im eigenen Ort ansprechen und zwei Probemonate vereinbaren.',
+    basis: 'Üblich 25 bis 40 € netto je Stunde; gerechnet mit 31 €, im schlechten Fall 25 €.',
+    assumed: ['Zahl der Objekte', 'Fahrzeit', 'Kündigungen'],
+    rules: [
+      CHAMBER,
+      'Vertretung bei Krankheit und Urlaub vorher regeln; Praxen haben Hygienepläne.',
+    ],
+    sources: [
+      'https://www.clean-invoice.com/gebaeudereinigung/kosten-und-kalkulation-gebaeudereinigung',
+      'https://trustlocal.de/kosten/reinigungsfirma-kosten/',
+      CLEANER,
+    ],
+  },
+  tutoring: {
+    title: 'Nachhilfe einzeln und in kleinen Gruppen',
+    season: 'Schuljahr, Loch in den Sommerferien',
+    // One job is one lesson of 60 minutes; about every fourth is a group of three.
+    base: { price: 32, site_h: 1, around_h: 0.45, cost: 2, jobs: [180, 420, 600] },
+    stress: { price: 22, site_h: 1, around_h: 0.6, cost: 2, jobs: [80, 220, 350] },
+    equipment_eur: 400,
+    resale_eur: 100,
+    start_eur: 600,
+    fixed_eur: 800,
+    test: 'Fünf Schüler über Schule und Bekannte finden, bevor Werbung bezahlt wird.',
+    basis:
+      'Privat 15 bis 35 € je Stunde, ausgebildete Lehrkräfte mehr; Gruppen 12 bis 20 € je Kopf.',
+    assumed: ['Zahl der Stunden', 'Anteil der Gruppen', 'Vorbereitung und Fahrt', 'Fachkenntnis'],
+    rules: ['Keine Zulassung nötig. Selbständige Lehrer sind rentenversicherungspflichtig.'],
+    sources: [
+      'https://schulferien-deutschland.org/aktuelles/nachhilfe-kosten-2026-vergleich',
+      'https://sevdesk.de/ratgeber/gruenden/selbststaendig-machen/nachhilfelehrer-werden/',
+    ],
+  },
+};

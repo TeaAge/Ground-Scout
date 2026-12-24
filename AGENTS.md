@@ -50,7 +50,13 @@ npm run business                              # rechnet Firmenideen durch, sofor
 npm run business -- --offers --budget 30000   # dazu Firmen mit Kundenstamm von nexxt-change, etwa 1 Minute
 ```
 
-Verkäuferzahlen sind ungeprüft; deshalb gibt es bei Übernahmen höchstens `nur bis Höchstpreis`.
+Der Bericht zeigt neben der strengen Regel die Urteile unabhängiger Prüfer mit Stundenverdienst, höchstem Einsatz und Bedingung (`src/business-reviews.mjs`; nach jeder neuen Prüfung ergänzen). Verkäuferzahlen sind ungeprüft; deshalb gibt es bei Übernahmen höchstens `nur bis Höchstpreis`.
+
+Garagen und Stellplätze mit Miete, Hausgeld und Höchstpreis (Kleinanzeigen, 2 bis 3 Minuten, höchstens einmal am Tag):
+
+```bash
+npm run parking -- --budget 30000
+```
 
 Nur Neues, für jeden Tag (Bauplätze und Gärten, die höchstens drei Tage im Netz stehen; rund 3 Minuten):
 
@@ -141,6 +147,8 @@ Bestanden heißt: am Angebotspreis NICHT SCHLECHT oder GUT.
 - Häufigste Todesursachen: nicht eingetragene Risiken im Katalog (Bodendenkmal), fehlende Zufahrt, fehlender Kanal, Schutzgebiet, Käuferkreis aus einer Person.
 - Auktionen in Ostdeutschland bringen für Bauplätze meist 47 bis 80 % des Richtwerts, für abgelegene Äcker oft nur rund 1 €/m².
 - Kleine Firmen: Der Engpass sind die Kunden, nicht das Gerät. Steinreinigung und Hausverwaltung für kleine Gemeinschaften galten Prüfern als `NICHT SCHLECHT`, bringen aber realistisch nur rund 11 € je Stunde. Vergessen werden leicht Bürostunden, der späte erste Umsatz und Kündigungen.
+- Neue Firmenideen rechnet man leicht zu schön: Sieben von 16 erfüllten zuerst die strenge Regel, nach der Gegenprüfung keine mehr. Typische Fehler: Endkundenpreise statt Subunternehmersätze, vergessene Werbung je Auftrag, zu wenig unbezahlte Zeit, Auftragszahlen ohne Beleg, Preis der falschen Wohnungsgröße. Was die Prüfer überstand, hat Stammkunden, wenig Startgeld und bringt 15 bis 25 € je Stunde vor eigener Krankenversicherung; hauptberuflich entspricht der Mindestlohn rund 20 € als Selbständiger.
+- Handwerksrecht vor der ersten Ausgabe klären: Zäune mit Fundament zählen Kammern zum Metallbauer, Friedhöfe verlangen oft einen Meister, wer Entrümpeltes wegfährt, braucht vorher Fachkunde und Anzeige bei der Abfallbehörde. Quelle zum Nachschlagen: Leitfaden „Abgrenzung“ von DIHK und DHKT.
 - Pflichtprüfungen als Firma: Kleinkläranlagen, Feuerlöscher, Spielplätze und DGUV V3 verlangen eine technische Ausbildung oder Berufspraxis. Offen für Ungelernte ist der Austausch batteriebetriebener Rauchwarnmelder; Prüferurteil `NICHT SCHLECHT` nur klein (höchstens 1.000 €, erst Zusagen für drei Häuser), im Plan rund 16 € je Stunde. Engpass ist der Zugang neben Messdiensten, die Melder vermieten.
 - Lagerräume weitervermieten (`npm run sublet`, unter 1 Minute): Mit fester Miete gehen im schlechten Fall über 12.000 € verloren. Mit reiner Umsatzmiete galt es einem Prüfer als `NICHT SCHLECHT`, aber nur als Test bis 2.500 €; er schätzt rund 10 € je Stunde und findet kaum Eigentümer, die zustimmen. Immer den Grundriss ansehen: Gefangene Räume lassen sich nicht einzeln vermieten. Proberäume sind knapp, werden in Bunkern und Kellern aber oft wegen Brandschutz geschlossen.
 - Vermieten von Anhängern: Ratgeber nennen 10 bis 48 Mieten im Monat. Gezählt wurden 2026 bei sechs Saunen eines etablierten Verleihers 17 bis 30 Mieten im ganzen Jahr, bei einem Kühlanhänger 12, bei zwei Motorradanhängern zusammen 30 belegte Tage. Damit trägt sich neu gekauftes Gerät nicht. Wer eine neue Geräteart prüft, sucht zuerst einen Verleiher mit offenem Buchungskalender und trägt ihn in `CALENDARS` ein (`src/rental-assets.mjs`).
@@ -161,6 +169,7 @@ Bestanden heißt: am Angebotspreis NICHT SCHLECHT oder GUT.
 - Landgesellschaften der Länder setzen das Mindestgebot nahe am Richtwert an: 17.000 € für 2.450 m² klangen billig, der Richtwert lag bei 9 €/m².
 - Richtwert, Bahnlärm und Hochwasser für jeden Punkt in Deutschland zeigt kostenlos `https://grundradar.de/grundstueck-pruefen/punkt/<Breite>,<Länge>`. Das hilft in Ländern, die im Werkzeug fehlen; vor dem Kauf amtlich bestätigen.
 - Dorfkerne in Köthen, Nordhessen und der Lausitz liegen oft bei 7 bis 40 €/m². Mittelwerte einer Stadt aus Preisportalen sagen über ihre Dörfer nichts.
+- Stellplätze: Von 25 inserierten Plätzen mit bekannter Miete trug keiner seinen Preis, die meisten bringen nach Steuern 0 bis 4 % im Jahr. Zwei auffällig billige Plätze (Duplex in München, Garagenbox in Köln-Porz) galten einem Prüfer zum inserierten Preis als `SCHLECHTES INVESTMENT`, erst rund 35 bis 40 % darunter als `NICHT SCHLECHT`. Gründe: fehlende Rücklage bei alter Hebeanlage, Sonderumlagen allein für die Tiefgarage, unklares Sondereigentum bei alten Duplexplätzen. Garagenpakete mit „14 % Rendite“ stehen auf gepachtetem Boden.
 - Garagen brachten netto 1 bis 5 % im Jahr, Wiesen im Landschaftsschutzgebiet rund 1 €/m².
 - Erst Baurecht, dann Kauf: Der sofortige Kauf einer Wiese neben Häusern galt einem Prüfer als `SCHLECHTES INVESTMENT`; nur mit formloser Anfrage bei der Gemeinde, dann Bauvoranfrage und Kaufvertrag unter aufschiebender Bedingung als `NICHT SCHLECHT` (55 %), Erwartungswert nahe null. Besser sind Flächen, die im Flächennutzungsplan als Wohn- oder Mischfläche stehen, mit Häusern auf beiden Seiten, unter 10 % Hang, Bauland ab 80 €/m², ohne FFH, Biotop, Hochwasser und Provision. § 246e BauGB gilt bis Ende 2030.
 - Ökokonto M-V: Mageren Acker dafür zu kaufen galt einem Prüfer nur weit unter dem Richtwert als `NICHT SCHLECHT` (55 %, Zuschlag rund 5 %), bei 0,60 €/m² als `SCHLECHTES INVESTMENT`. Anbieter mit einem einzigen Konto verkaufen langsamer als Agenturen, Konten unter 100.000 Punkten besonders. Neue Konten kommen seit 2024 viel schneller dazu als früher. Ausstieg ohne Schaden geht nur vor der ersten Buchung und bevor nach fünf Jahren Dauergrünland entsteht. Immer das Kataster ringsum ansehen: Straße, Häuser oder Deponie kosten bis zur Hälfte der Punkte.
