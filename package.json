@@ -12,6 +12,7 @@
     "sublet": "node scripts/find-sublets.mjs",
     "meadows": "node scripts/find-meadows.mjs",
     "yards": "node scripts/find-yards.mjs",
+    "parking": "node scripts/find-parking.mjs",
     "option": "node scripts/find-building-options.mjs",
     "plots": "node scripts/find-plots.mjs",
     "gardens": "node scripts/find-gardens.mjs",
