@@ -194,6 +194,7 @@ Bestanden heißt: am Angebotspreis NICHT SCHLECHT oder GUT.
 - Selbsterntegarten (Mietparzellen): Als Kauf nannte ein Prüfer alle drei Flächen `SCHLECHTES INVESTMENT` (60 bis 88 %), Verdienst realistisch rund 6 € je Stunde statt der gerechneten 22; nur ein Test auf Pachtland mit 10 bis 15 vorab verkauften Parzellen und höchstens 2.000 € galt als `NICHT SCHLECHT` (55 %). Braucht Acker, Wasser, höchstens rund 8 km zur Stadt.
 - Gewächshaus: Land kaufen und Folientunnel aufstellen galt einem Prüfer in allen Fassungen als `SCHLECHTES INVESTMENT` (82 bis 93 %): im Außenbereich nur für lebensfähige Betriebe zulässig, rund 6 € je Stunde; nur Miete eines vorhandenen Gewächshauses bis 1.500 € `NICHT SCHLECHT` (53 %).
 - Pächter in der Zwangsversteigerung: § 57a ZVG erlaubt die Kündigung nur zum ersten möglichen Termin und gilt bei Teilungsversteigerungen nicht (§ 183 ZVG).
+- Portale zeigen Auktionslose noch ein Jahr nach dem Verkauf mit dem alten Mindestgebot: Zwei Dorfgrundstücke in Mecklenburg-Vorpommern mit 1.500 und 2.000 € Limit brachten in Wahrheit 7.000 und 6.500 €. Ergebnislisten der Häuser zuerst ansehen.
 
 ## Regeln
 

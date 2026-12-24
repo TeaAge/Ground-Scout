@@ -62,6 +62,13 @@ test('a parcel that is half forest counts its gaps', async () => {
   assert.ok(Math.abs(stand.biomass_t_ha - 71) <= 3);
   assert.equal(stand.height_m, 17.5);
   assert.deepEqual(stand.species, [{ name: 'Kiefer', pct: 100 }]);
+
+  // Only the species layer answers with an error: height and mass are still measured.
+  const broken = (layer) => async (url) =>
+    url.includes(layer) ? Buffer.from('<ServiceExceptionReport/>') : read(url);
+  assert.deepEqual(await readStand([ring], 33, broken('SPECIES')), { ...stand, species: null });
+  await assert.rejects(readStand([ring], 33, broken('RH95')), /kein PNG/);
+  await assert.rejects(readStand([ring], 33, broken('AGBD')), /kein PNG/);
 });
 
 test('average forest at the usual price fails, a gift passes, and nobody fells at a loss', () => {

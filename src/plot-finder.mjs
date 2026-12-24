@@ -504,8 +504,23 @@ export function wrongParcel(offer, parcels) {
 
 const euro = (n) => `${Math.round(n).toLocaleString('de-DE', { useGrouping: 'always' })} €`;
 
-export function judgePlot({ offer, matches, budget_eur, income_tax_percent = 35 }) {
+// Portals keep showing auction lots long after the sale; the catalogue date gives them away.
+export function oldCatalogue(said, today = new Date()) {
+  const hit = /katalog[\s-]*stand\s*:?\s*(?:vom\s+)?(\d{1,2})\.(\d{1,2})\.(\d{4})/i.exec(said);
+  if (!hit) return null;
+  const [, day, month, year] = hit.map(Number);
+  const age_days = (new Date(today) - Date.UTC(year, month - 1, day)) / 86_400_000;
+  return age_days > 120 ? `${hit[1]}.${hit[2]}.${hit[3]}` : null;
+}
+
+export function judgePlot({ offer, matches, budget_eur, income_tax_percent = 35, today }) {
   const said = `${offer.title} ${offer.text}`;
+  const stale = oldCatalogue(said, today);
+  const sold = stale
+    ? [
+        `Alter Auktionskatalog vom ${stale}: vermutlich verkauft, Ergebnisliste des Auktionshauses ansehen.`,
+      ]
+    : [];
   const faults = plotFaults(said);
   if (notForBuilding(offer.title)) faults.push('Laut Titel kein Bauplatz.');
   if (NOT_BUILDABLE.test(said)) faults.push('Laut Text kein Bauplatz.');
@@ -513,7 +528,9 @@ export function judgePlot({ offer, matches, budget_eur, income_tax_percent = 35 
   if (!matches.length)
     return {
       verdict: 'UNKNOWN',
+      ...(stale && { old_catalogue: stale }),
       reasons: [
+        ...sold,
         'Kein Flurstück dieser Größe in einer Bauland-Zone. Vielleicht besteht der Platz aus mehreren Flurstücken: Kartenfotos der Anzeige ansehen.',
       ],
     };
@@ -566,7 +583,7 @@ export function judgePlot({ offer, matches, budget_eur, income_tax_percent = 35 
       income_tax_percent,
       budget_eur,
     }).max_purchase_price_eur >= offer.price_eur;
-  return {
+  const judged = {
     verdict: good
       ? wrong
         ? 'UNKNOWN'
@@ -579,6 +596,7 @@ export function judgePlot({ offer, matches, budget_eur, income_tax_percent = 35 
     max_price_eur: max,
     model,
     reasons: [
+      ...sold,
       ...faults,
       ...(wrong ? [`${wrong} Der Richtwert gilt dann nicht: Flurstück erfragen.`] : []),
       `Amtlicher Richtwert ${worst.value.eur_m2} €/m² (${worst.value.use ?? 'Bauland'}, ${worst.value.date ?? 'ohne Datum'}), zusammen ${euro(worst.value.eur_m2 * offer.area_m2)}. Geplant wird ein Verkauf für ${Math.round(PLOT_FINDER.resale_share * 100)} % davon.`,
@@ -624,6 +642,13 @@ export function judgePlot({ offer, matches, budget_eur, income_tax_percent = 35 
         : []),
       max ? `Höchstens ${euro(max)} zahlen.` : 'Kein Preis erfüllt die Regel.',
     ],
+  };
+  if (!stale) return judged;
+  // A rejected plot stays rejected.
+  return {
+    ...judged,
+    verdict: judged.verdict === 'REJECT' ? 'REJECT' : 'UNKNOWN',
+    old_catalogue: stale,
   };
 }
 
@@ -790,6 +815,9 @@ export function plotsMarkdown({ cards, candidates, errors }) {
     '|---|---|---|---|---|---|---|---|---|',
     ...candidates.map(line),
     '',
+    ...candidates
+      .filter((c) => c.old_catalogue)
+      .flatMap((c) => [`- ${c.offer.url}: ${c.reasons[0]}`, '']),
     ...best.flatMap((c) => [
       `## ${c.offer.title}`,
       '',

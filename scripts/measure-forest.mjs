@@ -68,10 +68,12 @@ for (const p of own) {
   const s = await readStand(p.rings, zone, readBytes);
   tonnes += (s.biomass_t_ha * p.area_m2) / 10000;
   console.log(
-    `Bestand: ${s.forest_pct} % der Fläche hoher Wald, mittlere Höhe ${s.height_m ?? '–'} m, ${s.biomass_t_ha} t/ha; ${s.species
-      .slice(0, 4)
-      .map((k) => `${k.name} ${k.pct} %`)
-      .join(', ')}`,
+    `Bestand: ${s.forest_pct} % der Fläche hoher Wald, mittlere Höhe ${s.height_m ?? '–'} m, ${s.biomass_t_ha} t/ha; ${
+      s.species
+        ?.slice(0, 4)
+        .map((k) => `${k.name} ${k.pct} %`)
+        .join(', ') ?? 'Baumarten nicht lesbar'
+    }`,
   );
 }
 const r = evaluateForest({

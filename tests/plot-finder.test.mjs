@@ -347,6 +347,35 @@ test('the list of the portal is read: price, size, place, text and source', () =
   assert.equal(card.text, 'Ruhige Lage, Flurstück 12/3');
 });
 
+test('an old auction catalogue is probably sold and cannot be judged', () => {
+  const today = '2026-12-24';
+  const judge = (text, price_eur = 9000) =>
+    judgePlot({
+      offer: offer({ text, price_eur }),
+      matches: [match(120)],
+      budget_eur: 30000,
+      today,
+    });
+  for (const text of ['Katalog-Stand 24.10.2025, Mindestgebot', 'Katalogstand: 24.10.2025']) {
+    const old = judge(text);
+    assert.equal(old.verdict, 'UNKNOWN');
+    assert.equal(
+      old.reasons[0],
+      'Alter Auktionskatalog vom 24.10.2025: vermutlich verkauft, Ergebnisliste des Auktionshauses ansehen.',
+    );
+    assert.match(
+      plotsMarkdown({
+        cards: 1,
+        candidates: [{ offer: offer(), matches: [], ...old }],
+        errors: [],
+      }),
+      /Alter Auktionskatalog vom 24\.10\.2025/,
+    );
+  }
+  assert.notEqual(judge('Katalog-Stand 24.10.2026').verdict, 'UNKNOWN');
+  assert.equal(judge('Katalog-Stand 24.10.2025, Gartenland').verdict, 'REJECT');
+});
+
 test('adverts that were not there in the last run are marked', () => {
   const one = (url, verdict) => ({ offer: offer({ url }), matches: [], verdict, reasons: [] });
   const now = [one('https://example.org/1', 'UNKNOWN'), one('https://example.org/2', 'UNKNOWN')];

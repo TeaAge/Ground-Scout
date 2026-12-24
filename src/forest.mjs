@@ -158,9 +158,12 @@ export async function readStand(rings, zone, readBytes) {
         `${WMS}?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS=${layer}&STYLES=&SRS=EPSG:4326&BBOX=${[west, south, east, north].map((v) => v.toFixed(7)).join(',')}&WIDTH=${width}&HEIGHT=${height}&FORMAT=image/png&TRANSPARENT=TRUE`,
       ),
     );
-  const [tall, mass, kinds] = await Promise.all(
-    [RAMPS.height_m.layer, RAMPS.biomass_t_ha.layer, SPECIES_LAYER].map(map),
-  );
+  // The species layer fails on its own at times. It does not enter the price, so measure on.
+  const [tall, mass, kinds] = await Promise.all([
+    map(RAMPS.height_m.layer),
+    map(RAMPS.biomass_t_ha.layer),
+    map(SPECIES_LAYER).catch(() => null),
+  ]);
   const cells = [];
   for (let y = lo[1] + 5; y < hi[1]; y += 10)
     for (let x = lo[0] + 5; x < hi[0]; x += 10) {
@@ -168,7 +171,7 @@ export async function readStand(rings, zone, readBytes) {
       const g = fromUTM([x, y], zone);
       const i = Math.min(width - 1, Math.floor(((g.lon - west) / (east - west)) * width));
       const j = Math.min(height - 1, Math.floor(((north - g.lat) / (north - south)) * height));
-      const k = kinds.at(i, j);
+      const k = kinds?.at(i, j) ?? [0, 0, 0, 0];
       const color = Buffer.from(k.slice(0, 3)).toString('hex').toUpperCase();
       cells.push({
         height_m: legendValue(tall.at(i, j), RAMPS.height_m.stops),
@@ -178,7 +181,7 @@ export async function readStand(rings, zone, readBytes) {
     }
   if (!cells.length) throw new Error('Grundstück zu klein für die Baumkarte');
   const wood = cells.filter((c) => c.biomass_t_ha != null);
-  const species = Object.entries(Object.groupBy(wood, (c) => c.species ?? 'unbekannt'))
+  const known = Object.entries(Object.groupBy(wood, (c) => c.species ?? 'unbekannt'))
     .map(([name, list]) => ({ name, pct: Math.round((list.length / wood.length) * 100) }))
     .toSorted((a, b) => b.pct - a.pct);
   return {
@@ -187,7 +190,8 @@ export async function readStand(rings, zone, readBytes) {
     height_m: middle(wood.map((c) => c.height_m).filter((v) => v != null)),
     // Averaged over the whole parcel, so gaps count as zero.
     biomass_t_ha: Math.round(wood.reduce((s, c) => s + c.biomass_t_ha, 0) / cells.length),
-    species,
+    // null: the species map could not be read.
+    species: kinds ? known : null,
   };
 }
 
