@@ -23,16 +23,20 @@ test('a weak first booth ends the test and nothing more is bought', () => {
   assert.equal(r.months, BOOTHS.stress.venue_every + BOOTHS.used.test_months);
   assert.ok(r.profit_before_tax_eur < 0);
   assert.ok(boothCase('stress').months > r.months);
+  assert.equal(boothCase('base', { used: true, change: { sales: 80 } }).booths, 1);
 });
 
-test('the used plan changes only the machine and the steps, never sales, price or shares', () => {
+test('the used plan changes only machine price and building hours, never sales or resale', () => {
   for (const scene of ['base', 'stress'])
-    assert.deepEqual(Object.keys(BOOTHS.used[scene]).sort(), ['booth', 'build_hours', 'resale']);
+    assert.deepEqual(Object.keys(BOOTHS.used[scene]).sort(), ['booth', 'build_hours']);
 });
 
-test('the verdicts follow the rule: new booths fail, used ones pass narrowly', () => {
+test('the verdicts follow the rule: new and used booths both fail', () => {
   assert.equal(judgeBooths().verdict, 'REJECT');
-  assert.equal(judgeBooths({ used: true }).verdict, 'MARGINAL');
+  assert.equal(judgeBooths({ used: true }).verdict, 'REJECT');
+  // The plan itself would do; the bad case loses more than a fifth of the budget.
+  assert.ok(boothCase('base', { used: true }).irr_after_own_pay_pct > 9);
+  assert.ok(boothCase('stress', { used: true }).profit_before_tax_eur < -4000);
   assert.equal(judgeBooths({ used: true, most: 1 }).verdict, 'REJECT');
   const least = salesNeeded({ used: true });
   assert.ok(least > 50 && least <= BOOTHS.base.sales);

@@ -57,6 +57,12 @@ npm run yards
 npm run meadows
 ```
 
+Stellplätze für Wohnwagen und Wohnmobile auf leeren Gewerbeflächen (rund 1 Minute):
+
+```bash
+npm run parking
+```
+
 Verkäuferzahlen sind ungeprüft; deshalb gibt es bei Übernahmen höchstens `nur bis Höchstpreis`.
 
 Nur Neues, für jeden Tag (Bauplätze und Gärten, die höchstens drei Tage im Netz stehen; rund 3 Minuten):
@@ -151,6 +157,11 @@ Bestanden heißt: am Angebotspreis NICHT SCHLECHT oder GUT.
 - Berufliche rechtliche Betreuung (`npm run business`, letzter Abschnitt): Hier teilt das Gericht die Kunden zu und meist zahlt der Staat, der übliche Engpass fehlt also. Ein Prüfer nannte den direkten Start ohne Studium `NICHT SCHLECHT` (55 %), aber nur bei vorher bestätigtem Bedarf der Betreuungsbehörde, höchstens 15.000 € Einsatz und sechs Monaten Lebensunterhalt extra. Erst als Angestellter bei einem Betreuungsverein: `GUT` (65 %), eine Stelle ohne Studium ist aber selten (20 %). Mit Studium `GUT` (70 %). Einige Kreise erstatten den Lehrgang. Engpass ist die späte Zahlung der Gerichte. Die strenge Regel des Werkzeugs besteht der direkte Start nicht.
 - Mietcontainer: Auf Bestellung kaufen und beim Kunden aufstellen galt einem Prüfer als `SCHLECHTES INVESTMENT` (65 %), auch mit späterem eigenem Platz (55 %). Es fehlt der Stellplatz nach dem Mietende, für zwölf Monate ist Kaufen für den Kunden kaum teurer, und Gesuche nach Mietcontainern gibt es fast nicht. Der US-Marktführer hat nur gut die Hälfte seiner Lagercontainer vermietet. Mit gepachteter Fläche frisst die Pacht den Überschuss, bis fast alles belegt ist.
 - Billiger, genehmigter Lagerplatz aus einer Zwangsversteigerung: Selbst zum halben Verkehrswert bleibt für Container zu wenig Geld übrig. Solche Lose heißen „gewerblich genutztes Grundstück“ oder „Eckgrundstück“ und fehlen in der Bauplatzsuche. Haben zwei Flurstücke im Ort dieselbe Fläche, entscheidet die Nutzungsart im Kataster. Bei Parkplätzen nach Stellplatzbaulasten suchen.
+- Stellplätze für Wohnwagen auf leeren Gewerbeflächen (`npm run parking`, rund 1 Minute): Ein Prüfer nannte den ersten Platz als Test bis 2.500 € `NICHT SCHLECHT` (60 %), den Ausbau auf mehrere Plätze `SCHLECHTES INVESTMENT` (65 %). Nur schon befestigte, eingezäunte und genehmigte Flächen taugen; ein Zaun für 8.000 € kippt die Rechnung. In Nordrhein-Westfalen sind Stellplätze nur bis 300 m² verfahrensfrei. Eigentümer verlangen oft das Sechs- bis Fünfzehnfache der tragbaren Pacht.
+- Fotoautomaten in Bars und Kinos (`npm run business`): Ein Prüfer nannte Test und Ausbau bis vier Boxen `NICHT SCHLECHT` (je 55 %), die Regel des Werkzeugs besteht der Plan aber nicht. Nötig sind rund 110 Verkäufe im Monat zu 4 €; für gewöhnliche Orte schätzt der Prüfer 30 bis 70. Belegte Zahlen fehlen. Zuerst an vier bis sechs Wochenenden am Wunschort zählen. Mehrere Betreiber stellen schon kostenlos auf.
+- Schlaffässer: Mit Umsatzbeteiligung `SCHLECHTES INVESTMENT` (ein Fass 55 %, mehrere 85 %). Besser wäre feste Jahresmiete, vor dem Bau unterschrieben; läuft der Vertrag auf Finanzierungsleasing hinaus, braucht es eine Erlaubnis der BaFin.
+- Wohnwagen und Wohnmobile verleihen: In einer Stichprobe von 820 Inseraten hatten die Fahrzeuge im Mittel null Bewertungen im Jahr, das beste Zehntel drei. Waschmaschinen in Häusern und auf Campingplätzen stellen große Anbieter schon ohne Kosten für den Eigentümer auf. Eigene Weihnachtsmarktbuden zum Vermieten verloren schon im Plan Geld.
+- Bei neuen Fassungen eines Plans, der durchfiel, nie nebenbei Annahmen wie den Wiederverkaufswert verbessern: Ein Prüfer fand genau das, und das Urteil hing allein daran.
 - Werbetafeln an fremden Wänden: Verlangt werden meist 100 bis 290 € im Monat für 5 bis 10 m², in Kleinstädten stehen Flächen aber über ein Jahr leer. Mit Suche, Genehmigung und Kundenwerbung bleibt im Plan weniger als der eigene Lohn.
 - Hundewiese zum Stundenpreis: Ein gut gebuchter Platz in Leipzig (rund 190 Buchungen im Monat) ist ein Ausreißer, gewöhnliche Plätze haben 6 bis 55. Hüpfburgen werden rund 20-mal im Jahr verliehen.
 - Schlaffässer auf fremden Campingplätzen (`npm run business`): Die Belegung ist gemessen, siehe `src/sleeping-pods.mjs`. Hersteller rechnen mit 140 Nächten im Jahr, die Studie ergibt im Mittel nur rund 80. Private Dauerplätze taugen nicht: In 73 Anzeigen erlaubte keine die Vermietung.

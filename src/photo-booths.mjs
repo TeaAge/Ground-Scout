@@ -13,8 +13,9 @@ import { BUSINESS_RULE } from './service-business.mjs';
 export const BOOTHS = {
   months: 60,
   most: 6,
-  // A booth is given up for good when it earns less than this a month after its own costs.
-  worth_eur: 60,
+  // Less than this a month after its own costs ends the test: about 110 sales at 4 €. It was 60 €
+  // at first; the reviewer showed that the plan then went on buying booths that never paid the work.
+  worth_eur: 215,
   vat_limit_eur: 25000,
   vat_pct: 19,
   base: {
@@ -51,13 +52,14 @@ export const BOOTHS = {
   },
   // Second plan, added after the first result: buy a used event booth with a printer (58 offers in
   // December 2026: 1,200 / 2,250 / 2,799 € for the quarters), build only the cabin around it, count
-  // for six months and sell it again when it does not pay; stay below the VAT limit with four
-  // booths. Sales, price, venue share and running costs are the same as in the first plan.
+  // for six months and stay below the VAT limit with four booths. Machine price and building hours
+  // differ from the first plan. The resale share must not: a higher one had no source, and a
+  // reviewer showed that the verdict hung on it alone.
   used: {
     most: 4,
     test_months: 6,
-    base: { booth: 2900, resale: 0.5, build_hours: 40 },
-    stress: { booth: 3400, resale: 0.35, build_hours: 60 },
+    base: { booth: 2900, build_hours: 40 },
+    stress: { booth: 3400, build_hours: 60 },
   },
   // Paper for two strips from a box of 1,400 prints for about 160 €; card fee of a small terminal.
   paper: 0.12,
@@ -96,7 +98,9 @@ export function boothCase(
     h = BOOTHS.hours.month + booths * BOOTHS.hours.booth_month;
     const each = boothMonth(s, vat);
     // The first booth is the test; more only while they are worth it and pay back in time.
-    const go_on = booths === 0 || each >= BOOTHS.worth_eur;
+    // Judged without VAT: the tax arrives later and must not end a booth that passed its test.
+    const passes = boothMonth(s) >= BOOTHS.worth_eur;
+    const go_on = booths === 0 || passes;
     if (booths < most && go_on && m <= BOOTHS.months - 24) {
       h += s.sale_hours / s.venue_every;
       if (m >= next) {
@@ -123,7 +127,7 @@ export function boothCase(
     hours += h;
     flows.push({ t: m / 12, amount: surplus - paid - tax - h * rate });
     // A test that does not pay is ended and the booth is sold.
-    if (booths && each < BOOTHS.worth_eur && m >= s.venue_every + test_months) break;
+    if (booths && !passes && m >= s.venue_every + test_months) break;
   }
   const back = booths * s.booth * s.resale;
   cash += back;
@@ -172,7 +176,7 @@ const eur = (n) => `${Math.round(n).toLocaleString('de-DE')} €`;
 const de = (n) => (n == null ? 'unter 0' : String(n).replace('.', ','));
 
 export function boothMarkdown({ budget_eur = 20000 } = {}) {
-  const { base, stress, used } = BOOTHS;
+  const { base, stress } = BOOTHS;
   const ways = [
     ['Neu bauen, bis sechs Boxen, nach einem Jahr entscheiden', {}],
     ['Gebraucht kaufen, bis vier Boxen, nach sechs Monaten entscheiden', { used: true }],
@@ -181,7 +185,7 @@ export function boothMarkdown({ budget_eur = 20000 } = {}) {
   return [
     '## Fotoautomaten in Bars, Kinos und Bowlingbahnen',
     '',
-    `Der Ort stellt Platz und Strom und bekommt einen Anteil. Jede Box wird erst gekauft, wenn ein Ort schriftlich zugesagt hat. Plan: ${base.sales} Verkäufe im Monat zu ${eur(base.price)}, ${base.venue_share * 100} % für den Ort. Schlechter Fall: ${stress.sales} Verkäufe, ${stress.venue_share * 100} % für den Ort, danach Verkauf der Technik für ${used.stress.resale * 100} % (gebraucht) oder ${stress.resale * 100} % (selbst gebaut).`,
+    `Der Ort stellt Platz und Strom und bekommt einen Anteil. Jede Box wird erst gekauft, wenn ein Ort schriftlich zugesagt hat. Plan: ${base.sales} Verkäufe im Monat zu ${eur(base.price)}, ${base.venue_share * 100} % für den Ort. Schlechter Fall: ${stress.sales} Verkäufe, ${stress.venue_share * 100} % für den Ort, danach Verkauf der Technik für ${stress.resale * 100} % des Kaufpreises.`,
     '',
     '| Weg | Urteil | Überschuss im Monat (Plan, vor Steuern) | Stunden im Monat | Geldeinsatz | Plan nach fünf Jahren vor Steuern | Rendite nach Eigenlohn und Steuern | Schlechter Fall |',
     '| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |',

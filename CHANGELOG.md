@@ -4,6 +4,8 @@ Neueste Änderungen zuerst. Ältere Prüfberichte liegen in [docs/archiv](docs/a
 
 ## Investitionssuche für kleine Budgets
 
+- Neuer Befehl `npm run parking` (`src/vehicle-yard.mjs`): vergleicht Mieten für Wohnwagen- und Wohnmobilstellplätze mit angebotenen Gewerbeflächen in der Nähe und nennt die höchste tragbare Pacht oder Beteiligung.
+- `npm run business` rechnet jetzt auch Fotoautomaten in Bars, Kinos und Bowlingbahnen durch (`src/photo-booths.mjs`), mit Test einer ersten Box und Abbruchschwelle.
 - `npm run business` rechnet jetzt auch Schlaffässer auf fremden Campingplätzen (`src/sleeping-pods.mjs`, mit gemessener Belegung aus der Brandenburger Campingstudie) und Werbetafeln (`src/billboards.mjs`) durch.
 - Neuer Befehl `npm run yards` (`src/storage-yard.mjs`): vergleicht Mieten für Lagercontainer mit angebotenen Flächen in der Nähe und nennt die höchste tragbare Pacht.
 - Neuer Befehl `npm run meadows` (`src/dog-meadow.mjs`): zählt Buchungen eingezäunter Hundewiesen und prüft angebotene Wiesen nahe großer Städte.
