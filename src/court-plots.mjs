@@ -24,10 +24,24 @@ const FAULTS = [
     'Bebaubarkeit fraglich.',
   ],
   [/rohbauland|bauerwartungsland/i, 'Noch kein baureifes Land.'],
+  [
+    /(?<!(?:nicht|kein|außerhalb|keinem)[^.]{0,40})überschwemmungsgebiet|jegliche[^.]{0,20}bebauung|bebauung[^.]{0,20}unzulässig/i,
+    'Überschwemmungsgebiet oder Bauverbot (§ 78 WHG).',
+  ],
 ];
 
+// "Plot for a detached house" or "after demolition of the house" describe land, not a building.
+const plotWords = (text) =>
+  text
+    .replace(/wohnungsbau(?:fläche|land)/gi, 'Wohnbaufläche')
+    .replace(
+      /\b(?:für|mit)\s+(?:(?:ein|eine|einem|einer|freistehende[sn]?)\s+)*(?:ein-?\s*(?:und|oder|\/)\s*zwei)?(?:ein|zwei|mehr)?(?:familien|wohn|doppel)(?:wohn)?h(?:aus|äuser)\w*(?=[^.]{0,30}\b(?:baureif|bebaubar))/gi,
+      '',
+    )
+    .replace(/nach (?:dem )?ab(?:bruch|riss) (?:de[sr]|eines)[^.;,]{0,60}/gi, '');
+
 export function parsePlotLot(lot, appraisal = null) {
-  const own = clean(`${lot.title}. ${lot.text || ''}`);
+  const own = plotWords(clean(`${lot.title}. ${lot.text || ''}`));
   const expert = appraisal
     ? [
         appraisal.condition,

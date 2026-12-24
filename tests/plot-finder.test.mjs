@@ -106,6 +106,17 @@ test('flood maps: names of the hits, and an unreadable answer is an error', asyn
   assert.deepEqual(await floodAt('sn', [1, 2], answer('{"results":[]}')), []);
   assert.equal(await floodAt('th', [1, 2], answer('')), null);
   await assert.rejects(floodAt('sn', [1, 2], answer('{"error":{}}')));
+  // Hesse: a small river missing from the hazard map still counts when it is fixed by decree.
+  const asked = [];
+  const hesse = async (url) => {
+    asked.push(url);
+    const results = url.includes('/hwrm/hwrm/')
+      ? [{ layerName: 'ÜG festgesetzt (nachrichtlich)', attributes: { OBJECTID: '2984' } }]
+      : [];
+    return { text: JSON.stringify({ results }) };
+  };
+  assert.match((await floodAt('he', [1, 2], hesse))[0], /Bauen verboten/);
+  assert.equal(asked.length, 2);
 });
 
 test('the advert picks the parcel: number, street, village, then land without a house', () => {

@@ -13,6 +13,7 @@
     "option": "node scripts/find-building-options.mjs",
     "plots": "node scripts/find-plots.mjs",
     "parking": "node scripts/find-parking.mjs",
+    "landuse": "node scripts/find-land-use.mjs",
     "gardens": "node scripts/find-gardens.mjs",
     "watch": "node scripts/watch.mjs",
     "tenders": "node scripts/find-tenders.mjs",

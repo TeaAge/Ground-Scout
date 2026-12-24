@@ -114,6 +114,14 @@ Geräte zum Vermieten (zählt echte Buchungen in öffentlichen Kalendern, rund 4
 npm run rental
 ```
 
+Land kaufen und selbst nutzen (Äcker nahe Städten für einen Selbsterntegarten, Lagerplätze und Garagengrundstücke aus Zwangsversteigerungen; rund 2 Minuten, höchstens einmal am Tag):
+
+```bash
+npm run landuse -- --budget 25000
+```
+
+Ergebnis in `ergebnis/landnutzung/`. „Nebenverdienst möglich“ ist keine Kapitalanlage: Nach bezahlter eigener Arbeit bleibt keine Rendite.
+
 Jede Suche schreibt in ihren eigenen Ordner. Unabhängige Suchen können gleichzeitig laufen.
 
 ## Tägliche Suche
@@ -181,6 +189,9 @@ Bestanden heißt: am Angebotspreis NICHT SCHLECHT oder GUT.
 - Verkäufer nennen Flächen gern „Bauland laut Flächennutzungsplan“. Immer prüfen, ob der Punkt in einer Bauland-Zone der Bodenrichtwerte liegt: In einem Fall umfasste die Zone beide Nachbarn und sparte genau das angebotene Grundstück aus. Der Prüfer vertrat dann nur einen Preis nahe am Ackerwert.
 - Die BVVG verkauft zum Verkehrswert. Ein Höchstgebot unter der Hälfte des Richtwerts gewinnt dort selten.
 - Automatische Bodenrichtwerte gibt es für Brandenburg und Sachsen (Bauland, Acker) und Mecklenburg-Vorpommern (Acker). Wo sie fehlen, nennt der Bericht den nötigen Richtwert. Andere Länder erscheinen als `nicht prüfbar`; dort lohnt Handarbeit, besonders bei auffällig niedrigem Preis je m².
+- Bauplatz aus der Zwangsversteigerung weit unter dem Richtwert: zuerst das festgesetzte Überschwemmungsgebiet prüfen. In einem Fall in Nordhessen lag der Platz ganz darin, Bauen ist dort nach § 78 WHG verboten, der Prüfer nannte jeden Preis ein `SCHLECHTES INVESTMENT` (93 bis 99 %). Gefahrenkarten lassen kleine Bäche aus; in Hessen fragt das Werkzeug jetzt beide Karten ab, in Sachsen nur die Gefahrenkarte.
+- Lagerplätze: 77 Mietanzeigen brachten im billigsten Zehntel 0,38 €, in der Mitte 1,27 €/m² im Monat. Lagercontainer kosten im Mittel 100 € Miete im Monat (107 Anzeigen) und gebraucht rund 2.000 €. Trotzdem trug kein Platz aus der Zwangsversteigerung seinen Verkehrswert.
+- Selbsterntegarten (Mietparzellen) braucht Acker, nicht Wiese, dazu Wasser am Feld und höchstens rund 8 km zur Stadt; üblich sind 3,00 bis 5,20 € je m² Parzelle und Saison (Leitfaden des FiBL).
 
 ## Regeln
 

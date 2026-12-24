@@ -4,6 +4,8 @@ Neueste Änderungen zuerst. Ältere Prüfberichte liegen in [docs/archiv](docs/a
 
 ## Investitionssuche für kleine Budgets
 
+- Neuer Befehl `npm run landuse` (`src/land-use.mjs`, `src/harvest-garden.mjs`, `src/court-yards.mjs`, `src/towns.json`): sucht Äcker nahe Städten für einen Selbsterntegarten sowie Lagerplätze und Garagengrundstücke aus Zwangsversteigerungen.
+- Behoben: Die Hochwasserprüfung in Hessen übersah festgesetzte Überschwemmungsgebiete. Bauplätze mit Bauverbot im Text fallen jetzt heraus. Texte wie „Bauplatz für ein Einfamilienhaus“ werden nicht mehr als Gebäude verworfen.
 - Firmenrechnung (`npm run business`): 25 weitere Ideen für eine Person (`src/service-ideas.mjs`), etwa Bodenverlegen, rechtliche Betreuung, Haushaltshilfe, Schwimmkurse. Der Bericht zeigt dazu die Urteile unabhängiger Prüfer mit Stundenverdienst, höchstem Einsatz und Bedingung (`src/business-reviews.mjs`). Lohn für Helfer mindert die Umsatzsteuer nicht mehr. Steinreinigung vorsichtiger gerechnet (Sand, zweite Anfahrt).
 - Neuer Befehl `npm run parking` (`src/parking-finder.mjs`): liest inserierte Garagen und Stellplätze, erkennt Miete, Hausgeld, Zahl der Plätze und gepachteten Boden im Text und nennt den Höchstpreis.
 - Neuer Befehl `npm run watch` (`src/watch.mjs`): tägliche Suche nach neuen Bauplätzen und Gärten in rund drei Minuten, mit klarer Zeile `NEUE TREFFER` oder `KEINE NEUEN TREFFER`. `AGENTS.md` enthält den Auftragstext für eine geplante Aufgabe mit beliebigen Agenten.

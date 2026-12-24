@@ -282,15 +282,23 @@ export function widthOf(parcel) {
   return Math.round(((half - Math.sqrt(Math.max(0, root))) / 2) * 10) / 10;
 }
 
+// Each state's flood services with the layers that count. A hazard map alone is not enough: it
+// skips small rivers, while building is already banned in the areas fixed by decree.
 const FLOOD = {
-  he: [
-    'https://geodienste-umwelt.hessen.de/arcgis/rest/services/hwrm/gefahrenkarten/MapServer/identify',
-    25832,
-  ],
-  sn: [
-    'https://luis.sachsen.de/arcgis/rest/services/wasser/hochwassergefaehrdung/MapServer/identify',
-    25833,
-  ],
+  he: {
+    sr: 25832,
+    services: [
+      ['https://geodienste-umwelt.hessen.de/arcgis/rest/services/hwrm/gefahrenkarten', 'all'],
+      ['https://geodienste-umwelt.hessen.de/arcgis/rest/services/hwrm/hwrm', 'all:1,2,3,25'],
+    ],
+  },
+  // Areas fixed by decree have no complete open service in Saxony.
+  sn: {
+    sr: 25833,
+    services: [
+      ['https://luis.sachsen.de/arcgis/rest/services/wasser/hochwassergefaehrdung', 'all'],
+    ],
+  },
 };
 // Names of the flood maps that show water at this spot; null where no service is known.
 // Effective zoning plan of northern Rhineland-Palatinate: building use such as "M" or "W",
@@ -335,30 +343,36 @@ export async function zonedFor(state, [x, y], fetcher) {
 
 export async function floodAt(state, [x, y], fetcher) {
   if (!FLOOD[state]) return null;
-  const [url, sr] = FLOOD[state];
-  const { text } = await fetcher(
-    `${url}?${new URLSearchParams({
-      geometry: `${x.toFixed(1)},${y.toFixed(1)}`,
-      geometryType: 'esriGeometryPoint',
-      sr: String(sr),
-      layers: 'all',
-      tolerance: '2',
-      mapExtent: [x - 100, y - 100, x + 100, y + 100].map((n) => n.toFixed(0)).join(','),
-      imageDisplay: '800,800,96',
-      returnGeometry: 'false',
-      f: 'json',
-    })}`,
-  );
-  const answer = JSON.parse(text);
-  if (!Array.isArray(answer.results)) throw new Error('Hochwasserkarte nicht lesbar');
-  return [
-    ...new Set(
-      answer.results
-        .filter((r) => /HQ|überschwemm/i.test(r.layerName))
+  const { sr, services } = FLOOD[state];
+  const names = [];
+  for (const [service, layers] of services) {
+    const { text } = await fetcher(
+      `${service}/MapServer/identify?${new URLSearchParams({
+        geometry: `${x.toFixed(1)},${y.toFixed(1)}`,
+        geometryType: 'esriGeometryPoint',
+        sr: String(sr),
+        layers,
+        tolerance: '2',
+        mapExtent: [x - 100, y - 100, x + 100, y + 100].map((n) => n.toFixed(0)).join(','),
+        imageDisplay: '800,800,96',
+        returnGeometry: 'false',
+        f: 'json',
+      })}`,
+    );
+    const answer = JSON.parse(text);
+    if (!Array.isArray(answer.results)) throw new Error('Hochwasserkarte nicht lesbar');
+    names.push(
+      ...answer.results
+        .filter((r) => /HQ|überschwemm|^ÜG|abfluss/i.test(r.layerName))
         .filter((r) => !/^NoData$/i.test(Object.values(r.attributes ?? {})[0] ?? ''))
-        .map((r) => r.layerName),
-    ),
-  ];
+        .map((r) =>
+          /^ÜG festgesetzt/i.test(r.layerName)
+            ? 'festgesetztes Überschwemmungsgebiet, Bauen verboten (§ 78 WHG)'
+            : r.layerName,
+        ),
+    );
+  }
+  return [...new Set(names)];
 }
 
 const NEVER_BUILT = /wald|laubholz|nadelholz|verkehr|weingarten|gewässer|graben|friedhof/i;
