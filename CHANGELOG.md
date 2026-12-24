@@ -4,6 +4,8 @@ Neueste Änderungen zuerst. Ältere Prüfberichte liegen in [docs/archiv](docs/a
 
 ## Investitionssuche für kleine Budgets
 
+- Neuer Befehl `npm run apps` (`src/app-offers.mjs`): bewertet kleine Online-Programme zum Kauf mit Höchstpreis. Erkennt Umsatzsprünge vor dem Verkauf, fallende Umsätze und Zahlungskonten, in denen mehrere Geschäfte stecken.
+- `npm run business` rechnet jetzt auch einfache Wohnmobilstellplätze auf fremden Flächen durch (`src/motorhome-stops.mjs`).
 - Neuer Befehl `npm run parking` (`src/vehicle-yard.mjs`): vergleicht Mieten für Wohnwagen- und Wohnmobilstellplätze mit angebotenen Gewerbeflächen in der Nähe und nennt die höchste tragbare Pacht oder Beteiligung.
 - `npm run business` rechnet jetzt auch Fotoautomaten in Bars, Kinos und Bowlingbahnen durch (`src/photo-booths.mjs`), mit Test einer ersten Box und Abbruchschwelle.
 - `npm run business` rechnet jetzt auch Schlaffässer auf fremden Campingplätzen (`src/sleeping-pods.mjs`, mit gemessener Belegung aus der Brandenburger Campingstudie) und Werbetafeln (`src/billboards.mjs`) durch.

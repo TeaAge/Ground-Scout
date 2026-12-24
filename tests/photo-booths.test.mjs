@@ -7,6 +7,7 @@ import {
   boothMonth,
   judgeBooths,
   salesNeeded,
+  weekendTest,
 } from '../src/photo-booths.mjs';
 
 test('the month of one booth adds up by hand, with and without VAT', () => {
@@ -47,4 +48,12 @@ test('many booths cross the VAT limit and the report names the open question', (
   assert.equal(boothCase('base', { most: 10 }).vat, true);
   assert.equal(boothCase('base', { used: true }).vat, false);
   assert.match(boothMarkdown(), /unbelegt/);
+});
+
+test('counting on weekends costs less than a failed booth', () => {
+  const bad = weekendTest('stress');
+  assert.ok(bad.profit_before_tax_eur < 0);
+  assert.ok(
+    bad.profit_before_tax_eur > boothCase('stress', { used: true }).profit_before_tax_eur / 1.5,
+  );
 });

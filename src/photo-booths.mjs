@@ -61,6 +61,17 @@ export const BOOTHS = {
     base: { booth: 2900, build_hours: 40 },
     stress: { booth: 3400, build_hours: 60 },
   },
+  // Before anything is bought: count on five weekends at the wanted venue with a rented event booth
+  // (120 to 250 € a day are asked). Advice of the reviewer; it does not change the verdict, because
+  // sales can still fall once the novelty is gone.
+  weekends: {
+    count: 5,
+    share_of_month: 0.6,
+    go_on_sales: 110,
+    base: { rent: 200, travel: 30, start: 300 },
+    stress: { rent: 300, travel: 60, start: 500 },
+    hours: { search: 25, weekend: 12 },
+  },
   // Paper for two strips from a box of 1,400 prints for about 160 €; card fee of a small terminal.
   paper: 0.12,
   card_fee: 0.22,
@@ -149,6 +160,19 @@ export function boothCase(
   };
 }
 
+/** Money and hours that the weekend count costs before the first booth is bought. */
+export function weekendTest(scene) {
+  const w = BOOTHS.weekends;
+  const s = { ...BOOTHS[scene], ...w[scene] };
+  const sales = ((s.sales * w.share_of_month) / 4.3) * w.count;
+  const left = sales * (s.price * (1 - s.venue_share) - BOOTHS.paper - BOOTHS.card_fee);
+  return {
+    sales: Math.round(sales),
+    profit_before_tax_eur: Math.round(left - s.start - w.count * (s.rent + s.travel)),
+    hours: w.hours.search + w.count * w.hours.weekend,
+  };
+}
+
 export function judgeBooths(options = {}, rule = BUSINESS_RULE) {
   const budget = options.budget_eur ?? 20000;
   const base = boothCase('base', options, rule);
@@ -193,6 +217,8 @@ export function boothMarkdown({ budget_eur = 20000 } = {}) {
       const r = judgeBooths({ ...options, budget_eur });
       return `| ${name} | ${LABEL[r.verdict]} | ${eur(r.base.settled_eur_month)} | ${de(r.base.hours_month)} | ${eur(r.base.capital_eur)} | ${eur(r.base.profit_before_tax_eur)} | ${de(r.base.irr_after_own_pay_pct)} % | ${eur(r.stress.profit_before_tax_eur)} |`;
     }),
+    '',
+    `Vorher zählen: Fünf Wochenenden am Wunschort mit einer gemieteten Box kosten im Plan ${eur(-weekendTest('base').profit_before_tax_eur)}, im schlechten Fall ${eur(-weekendTest('stress').profit_before_tax_eur)}, und ${weekendTest('base').hours} Stunden. Gekauft wird nur, wenn das hochgerechnet mindestens ${BOOTHS.weekends.go_on_sales} Verkäufe im Monat ergibt.`,
     '',
     `Nötig sind mit gebrauchten Boxen mindestens ${salesNeeded({ used: true })} Verkäufe im Monat und Box, bei 5 € Preis ${salesNeeded({ used: true, change: { price: 5 } })}. Zum Vergleich: Ein deutscher Betreiber nennt 160 bis 400 Streifen in Clubs (eigene Angabe), der Weltmarktführer nimmt im Schnitt 5.437 £ im Jahr je Automat ein (Geschäftsbericht 2025, vor allem Passbilder). Was ein gewöhnlicher Ort bringt, ist unbelegt: deshalb zuerst eine Box und sechs Monate zählen.`,
   ].join('\n');

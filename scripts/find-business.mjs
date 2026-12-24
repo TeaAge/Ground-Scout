@@ -25,13 +25,14 @@ const { businessMarkdown, rankBusinesses } = await import('../src/service-busine
 const { evaluateGuardian, guardianMarkdown } = await import('../src/legal-guardian.mjs');
 const { boardMarkdown } = await import('../src/billboards.mjs');
 const { boothMarkdown } = await import('../src/photo-booths.mjs');
+const { stopsMarkdown } = await import('../src/motorhome-stops.mjs');
 const { podMarkdown } = await import('../src/sleeping-pods.mjs');
 const { findFirms, firmsMarkdown } = await import('../src/firm-offers.mjs');
 
 const budget_eur = Number(values.budget);
 const ideas = rankBusinesses({ budget_eur });
 const data = { ideas, guardian: [1, 2].map((grade) => evaluateGuardian({ budget_eur, grade })) };
-let report = `${businessMarkdown(ideas)}\n${boothMarkdown({ budget_eur })}\n\n${podMarkdown({ budget_eur })}\n\n${boardMarkdown({ budget_eur })}\n\n${guardianMarkdown({ budget_eur })}`;
+let report = `${businessMarkdown(ideas)}\n${boothMarkdown({ budget_eur })}\n\n${stopsMarkdown({ budget_eur })}\n\n${podMarkdown({ budget_eur })}\n\n${boardMarkdown({ budget_eur })}\n\n${guardianMarkdown({ budget_eur })}`;
 if (values.offers) {
   data.offers = await findFirms({ budget_eur });
   report += `\n${firmsMarkdown(data.offers)}`;
