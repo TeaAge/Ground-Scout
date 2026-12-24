@@ -404,7 +404,7 @@ export const SOURCE_CATALOG = [
     category: 'public_auction',
     state: 'all',
     asset_class: 'movable_equipment',
-    url: `https://www.vebeg.de/de/verkauf/suchen.htm?DO_SUCHE=1&SUCH_MATGRUPPE=${code}`,
+    url: `https://www.vebeg.de/de/verkauf/suchen.htm?DO_SUCHE=1&SUCH_MATGRUPPE=${code}&SUCH_STARTREC=0&SUCH_NOPAGINATION=1`,
     role: 'movable_equipment_auction',
     default_enabled: false,
     max_pages: 2,
