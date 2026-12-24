@@ -378,25 +378,28 @@ export const IDEAS = {
   swim_lessons: {
     title: 'Schwimmkurse für Kinder in gemieteter Wasserzeit',
     season: 'Schuljahr, in den Ferien Kompaktkurse',
-    // One job is one course of ten lessons; two or three courses follow each other in one slot.
-    base: { price: 1050, site_h: 7.5, around_h: 7, cost: 500, jobs: [6, 12, 18] },
-    stress: { price: 700, site_h: 7.5, around_h: 8, cost: 500, jobs: [2, 6, 10] },
+    // One job is one course of ten lessons. Pools rent out blocks for a whole school year, so
+    // the cost of a course includes its share of unused weeks.
+    base: { price: 1000, site_h: 7.5, around_h: 9, cost: 550, jobs: [6, 11, 16] },
+    stress: { price: 700, site_h: 7.5, around_h: 9.5, cost: 580, jobs: [2, 6, 10] },
     equipment_eur: 400,
     resale_eur: 50,
     start_eur: 1900,
     fixed_eur: 1000,
     test: 'Zuerst bei Bädern nach freier Wasserzeit fragen und bei einer Schwimmschule oder der DLRG mithelfen, erst mit Zusage den Lehrgang bezahlen.',
     basis:
-      'Sieben Kinder zu 150 € für zehn Stunden; schlechter Fall fünf Kinder zu 140 €. Privater Anbieter in Potsdam 155 €, Hannover 75 bis 140 €, private Schulen auch über 225 €. Wasserzeit in Düsseldorf 39,25 € netto für 45 Minuten.',
+      'Sechs bis sieben Kinder zu 155 € für zehn Stunden; schlechter Fall fünf Kinder zu 140 €. Privater Anbieter in Potsdam 155 €, Hannover 75 bis 140 €, private Schulen auch über 225 €. Wasserzeit in Düsseldorf 39,25 € netto für 45 Minuten.',
     assumed: ['Zuschlag für Wasserzeiten', 'Zahl der Kurse', 'Belegung', 'Nebenzeiten'],
     rules: [
       'Rettungsfähigkeit (Abzeichen Bronze, oft Silber), Erste Hilfe und ein Lehrgang für Anfängerschwimmen (rund 630 € für Externe) sind praktisch Pflicht.',
-      'Ohne Wasserzeit kein Geschäft: Bäder vergeben sie meist einmal im Jahr. Aufsichtspflicht und Haftpflicht für Unfälle im Wasser.',
+      'Ohne Wasserzeit kein Geschäft: Bäder vergeben sie meist einmal im Jahr als Block für das Schuljahr (kleinster Block in Düsseldorf rund 3.550 €). Leere Kurse zahlt man trotzdem. Manche Bäder verlangen schon zur Bewerbung eine Lizenz und das Abzeichen Silber.',
+      'Aufsichtspflicht und Haftpflicht für Unfälle im Wasser. Selbständige Lehrer sind rentenversicherungspflichtig (18,6 %).',
       'Vereine und Länder bieten billigere oder kostenlose Kurse an, aber oft mit langer Warteliste.',
     ],
     sources: [
       'https://www.baeder-duesseldorf.de/site/assets/files/21388/ausschreibung_wasserzeiten_ab_september_2026.pdf',
       'https://swba.it4sport.de/filerepository/swba/B4236849-0109-4B3C-B48D-4FF0CD54F1E0.pdf',
+      'https://www.new.de/mediathek/Belegungsmanagement_2026.pdf',
       'https://www.sparkasse.de/aktuelles/kosten-schwimmkurs.html',
       'https://www.volksstimme.de/lokal/osterburg/schwimmkurse-im-kreis-stendall-ausgebucht-wo-es-freie-platze-gibt-und-wie-eltern-ihr-kind-auf-das-seepferdchen-vorbereiten-4296848',
     ],
@@ -404,8 +407,8 @@ export const IDEAS = {
   holiday_flats: {
     title: 'Ferienwohnungen beim Gästewechsel reinigen und betreuen',
     season: 'ganzjährig, Spitzen in den Ferien und am Wochenende',
-    base: { price: 78, site_h: 2.5, around_h: 0.6, cost: 8, jobs: [100, 260, 380] },
-    stress: { price: 65, site_h: 2.75, around_h: 0.8, cost: 9, jobs: [50, 130, 220] },
+    base: { price: 72, site_h: 2.75, around_h: 0.75, cost: 8.5, jobs: [80, 180, 260] },
+    stress: { price: 65, site_h: 3, around_h: 0.9, cost: 9, jobs: [50, 130, 200] },
     equipment_eur: 500,
     resale_eur: 100,
     start_eur: 900,
@@ -416,7 +419,7 @@ export const IDEAS = {
     assumed: ['Zahl der Wechsel', 'Fahrzeit', 'Preis über dem Einstiegspreis'],
     rules: [
       CHAMBER,
-      'Wechsel müssen meist zwischen 10 und 16 Uhr fertig sein, oft am Samstag: Das begrenzt die Zahl je Tag.',
+      'Wechsel müssen meist zwischen 10 und 16 Uhr fertig sein, oft am Samstag: allein höchstens zwei am Tag. An der Ostsee bleiben Gäste sechs bis sieben Nächte, dort bringt eine Wohnung wenige Wechsel.',
       'Wäsche nur gegen Aufpreis; Schlüssel und Schäden in der Haftpflicht. Vermieter suchen auch Minijobber für 15 € je Stunde.',
     ],
     sources: [
@@ -428,19 +431,19 @@ export const IDEAS = {
   dog_grooming: {
     title: 'Hundepflege mit festen Terminen, zu Hause oder mobil',
     season: 'ganzjährig',
-    base: { price: 58, site_h: 1.6, around_h: 0.4, cost: 6, jobs: [120, 330, 480] },
-    stress: { price: 45, site_h: 1.8, around_h: 0.5, cost: 6, jobs: [60, 170, 270] },
+    base: { price: 58, site_h: 1.75, around_h: 0.45, cost: 7, jobs: [110, 280, 400] },
+    stress: { price: 45, site_h: 1.9, around_h: 0.5, cost: 7, jobs: [60, 170, 270] },
     equipment_eur: 2500,
     resale_eur: 900,
     start_eur: 3200,
-    fixed_eur: 1800,
+    fixed_eur: 2500,
     test: 'In einem Salon einige Tage mitarbeiten und fünf Hunde aus dem Bekanntenkreis pflegen, vor Kurs und Geräten.',
     basis:
       'Kleine bis mittlere Hunde. Angebote in Hamburg 45 € und Berlin ab 60 €; Ratgeber nennen 30 bis 100 € je Stunde. Pudel und Verwandte brauchen etwa alle sechs bis acht Wochen Pflege.',
     assumed: ['Zahl der Hunde', 'Kurskosten', 'Gerät und Wiederverkauf', 'Stunden je Hund'],
     rules: [
       'Kein geregelter Beruf und kein Meisterzwang; ein privater Kurs ist trotzdem nötig. Verletzte Tiere und Bisse in der Haftpflicht.',
-      'Zu Hause: Zustimmung des Vermieters und Nutzung mit der Gemeinde klären.',
+      'Zu Hause: Kunden im Haus sind meist eine genehmigungspflichtige Nutzung, in reinen Wohngebieten oft unzulässig. Schriftliches Ja von Bauamt und Vermieter vor der ersten Ausgabe.',
     ],
     sources: [
       'https://www.selbststaendig.de/geschaeftsideen/hundesalon',
@@ -452,15 +455,16 @@ export const IDEAS = {
     title: 'Büroarbeit für kleine Handwerksbetriebe',
     season: 'ganzjährig',
     // One job is one billed hour.
-    base: { price: 33, site_h: 1, around_h: 0.25, cost: 0, jobs: [200, 550, 800] },
-    stress: { price: 25, site_h: 1, around_h: 0.4, cost: 0, jobs: [80, 220, 380] },
+    base: { price: 30, site_h: 1, around_h: 0.5, cost: 1, jobs: [150, 350, 500] },
+    stress: { price: 25, site_h: 1, around_h: 0.6, cost: 1, jobs: [80, 220, 350] },
     net_prices: true,
     equipment_eur: 800,
     resale_eur: 200,
     start_eur: 1000,
-    fixed_eur: 1500,
+    fixed_eur: 2500,
     test: 'Drei Betrieben im Ort je zehn Stunden für Angebote, Rechnungen, Termine und Telefon anbieten.',
-    basis: 'Einsteiger 20 bis 30 €, üblich 20 bis 50 € je Stunde; gerechnet mit 33 €.',
+    basis:
+      'Einsteiger 20 bis 30 €, üblich 20 bis 50 € je Stunde; gerechnet mit 30 €. Eine Minijob-Bürokraft kostet den Betrieb nur rund 18 €.',
     assumed: ['Zahl der Stunden', 'unbezahlte Zeit', 'Preis über dem Einstiegspreis'],
     rules: [
       'Buchen laufender Belege und Lohn nur mit kaufmännischer Ausbildung und drei Jahren Praxis; Umsatzsteuer-Voranmeldung und Inkasso nicht.',
@@ -472,15 +476,15 @@ export const IDEAS = {
     title: 'Kleine Büros und Praxen reinigen (je Objekt und Monat)',
     season: 'ganzjährig, früh oder abends',
     // Twice a week 1.5 hours make 13 hours a month.
-    base: { price: 400, site_h: 13, around_h: 3.5, cost: 25, jobs: [15, 45, 75] },
-    stress: { price: 325, site_h: 13.5, around_h: 4.5, cost: 25, jobs: [8, 25, 45] },
+    base: { price: 360, site_h: 13, around_h: 4.5, cost: 32, jobs: [12, 38, 60] },
+    stress: { price: 325, site_h: 13.5, around_h: 5, cost: 32, jobs: [8, 25, 45] },
     net_prices: true,
     equipment_eur: 600,
     resale_eur: 100,
     start_eur: 1100,
-    fixed_eur: 2000,
+    fixed_eur: 2300,
     test: 'Zehn kleine Büros und Praxen im eigenen Ort ansprechen und zwei Probemonate vereinbaren.',
-    basis: 'Üblich 25 bis 40 € netto je Stunde; gerechnet mit 31 €, im schlechten Fall 25 €.',
+    basis: 'Üblich 25 bis 40 € netto je Stunde; gerechnet mit 28 €, im schlechten Fall 24 €.',
     assumed: ['Zahl der Objekte', 'Fahrzeit', 'Kündigungen'],
     rules: [
       CHAMBER,
@@ -495,8 +499,8 @@ export const IDEAS = {
   tutoring: {
     title: 'Nachhilfe einzeln und in kleinen Gruppen',
     season: 'Schuljahr, Loch in den Sommerferien',
-    // One job is one lesson of 60 minutes; about every fourth is a group of three.
-    base: { price: 32, site_h: 1, around_h: 0.45, cost: 2, jobs: [180, 420, 600] },
+    // One job is one lesson of 60 minutes.
+    base: { price: 26, site_h: 1, around_h: 0.5, cost: 2, jobs: [160, 350, 450] },
     stress: { price: 22, site_h: 1, around_h: 0.6, cost: 2, jobs: [80, 220, 350] },
     equipment_eur: 400,
     resale_eur: 100,
@@ -504,12 +508,89 @@ export const IDEAS = {
     fixed_eur: 800,
     test: 'Fünf Schüler über Schule und Bekannte finden, bevor Werbung bezahlt wird.',
     basis:
-      'Privat 15 bis 35 € je Stunde, ausgebildete Lehrkräfte mehr; Gruppen 12 bis 20 € je Kopf.',
-    assumed: ['Zahl der Stunden', 'Anteil der Gruppen', 'Vorbereitung und Fahrt', 'Fachkenntnis'],
+      'Privat 15 bis 35 € je Stunde, im Schnitt 22 bis 24 €; ausgebildete Lehrkräfte mehr, Gruppen 12 bis 20 € je Kopf.',
+    assumed: ['Zahl der Stunden', 'Vorbereitung und Fahrt', 'Fachkenntnis'],
     rules: ['Keine Zulassung nötig. Selbständige Lehrer sind rentenversicherungspflichtig.'],
     sources: [
       'https://schulferien-deutschland.org/aktuelles/nachhilfe-kosten-2026-vergleich',
       'https://sevdesk.de/ratgeber/gruenden/selbststaendig-machen/nachhilfelehrer-werden/',
+    ],
+  },
+  fire_training: {
+    title: 'Brandschutzhelfer in Betrieben ausbilden',
+    season: 'ganzjährig',
+    // One job is one group of about ten to fifteen people, half a day at the customer's place.
+    // Refreshers are due only every three to five years, so every group is a new customer.
+    base: { price: 560, site_h: 4, around_h: 10, cost: 75, jobs: [6, 15, 22] },
+    stress: { price: 380, site_h: 4, around_h: 11, cost: 75, jobs: [4, 12, 18] },
+    net_prices: true,
+    equipment_eur: 2500,
+    resale_eur: 1200,
+    start_eur: 5000,
+    fixed_eur: 2000,
+    test: 'Vor dem Lehrgang zehn schriftliche Aufträge aus Betrieben mit über 100 Beschäftigten sammeln; Gerät mieten.',
+    basis:
+      'Ein Einzelanbieter nimmt 380 € je Gruppe, der Hotelverband in Bayern 1.190 € für einen ganzen Tag mit 10 bis 20 Personen, eine Akademie in Köln 95 € je Person. Dauer 90 Minuten Theorie und 5 bis 10 Minuten Löschübung je Person.',
+    assumed: ['Zahl der Gruppen', 'Zeit für Kundensuche', 'Gerätekosten', 'Haftpflicht'],
+    rules: [
+      'Ausbilden darf nur, wer fachkundig ist, zum Beispiel ein geprüfter Brandschutzbeauftragter: Lehrgang mit 64 Unterrichtseinheiten, rund 3.475 € mit Umsatzsteuer, meist mit abgeschlossener Berufsausbildung als Voraussetzung, dazu laufende Fortbildung.',
+      'Betriebe brauchen Brandschutzhelfer für in der Regel 5 % der Beschäftigten: Eine eigene Gruppe lohnt sich erst ab rund 120 Leuten. Auffrischung alle drei bis fünf Jahre.',
+      'Online ohne Löschübung reicht nicht.',
+    ],
+    sources: [
+      'https://www.komnet.nrw.de/KomNet/files/32818/requ/205-023_-_bgi5182_-_Brandschutzhelfer.pdf',
+      'https://www.dehoga-bayern.de/fileadmin/news_import/BSH-Ausbildung_Flyer.pdf',
+      'https://www.tuev-nord.de/de/weiterbildung/seminare/brandschutzbeauftragter-tuev-gemaess-vfdb-richtlinie-12-09-01',
+      'https://publikationen.dguv.de/widgets/pdf/download/article/4016',
+    ],
+  },
+  first_aid_trainer: {
+    title: 'Erste-Hilfe-Kurse auf Honorar für anerkannte Anbieter',
+    season: 'ganzjährig, oft am Wochenende',
+    base: { price: 175, site_h: 8.25, around_h: 1.5, cost: 15, jobs: [30, 60, 80] },
+    stress: { price: 140, site_h: 8.5, around_h: 2.2, cost: 20, jobs: [15, 30, 45] },
+    equipment_eur: 100,
+    resale_eur: 0,
+    start_eur: 400,
+    fixed_eur: 500,
+    test: 'Bei zwei Anbietern einen Kurs lang zusehen und den Vertrag lesen: Rückzahlung der Ausbildung, Absagen, Material, Fahrgeld.',
+    basis:
+      'Anbieter zahlen 130 bis 250 € je Kurs oder 20,50 € je Stunde und bilden ohne Vorkenntnisse kostenlos aus (acht bis neun Tage mit Unterkunft).',
+    assumed: ['Zahl der Kurse', 'Fahrzeit', 'Absagen'],
+    rules: [
+      'Selbständige Lehrkräfte sind rentenversicherungspflichtig; feste Einplanung durch einen einzigen Anbieter kann Scheinselbständigkeit sein.',
+      'Die kostenlose Ausbildung gilt nur für diesen einen Anbieter. Die Übergangsregel für selbständige Lehrkräfte (§ 127 SGB IV) endet am 31.12.2027.',
+      'Eine eigene anerkannte Stelle verlangt meist drei Jahre Rettungsdienst, einen Arzt für die Aufsicht und 100 betriebliche Ersthelfer im Jahr. Sie bekäme 48,63 € je Person (2027).',
+    ],
+    sources: [
+      'https://www.primeros.de/jobs/erste-hilfe-ausbilder/',
+      'https://publikationen.dguv.de/widgets/pdf/download/article/88',
+      'https://www.dguv.de/fb-erstehilfe/nachrichten/meldungen-2026/lehrgangsgebuehren-2027/index.jsp',
+    ],
+  },
+  sealant_joints: {
+    title: 'Silikonfugen in Bad, Küche und an Böden erneuern',
+    season: 'ganzjährig',
+    base: { price: 175, site_h: 3, around_h: 2, cost: 45, jobs: [35, 75, 100] },
+    stress: { price: 145, site_h: 3.3, around_h: 2.2, cost: 45, jobs: [20, 50, 75] },
+    equipment_eur: 400,
+    resale_eur: 100,
+    start_eur: 900,
+    fixed_eur: 1500,
+    test: 'Im eigenen Bad und bei drei Bekannten üben, Ergebnis nach vier Wochen ansehen, dann Hausverwaltungen einen Festpreis je Bad anbieten.',
+    basis:
+      'Üblich 5 bis 17 € je Meter und 120 bis 250 € Mindestpreis; gerechnet mit 12 bis 14 m und zehn Minuten je Meter samt Entfernen.',
+    assumed: ['Zahl der Aufträge', 'Werbung je Auftrag', 'Nacharbeit'],
+    rules: [
+      CHAMBER,
+      'Zulassungsfrei als Fuger im Hochbau (Anlage B2). Keine Fliesen- und keine Abdichtungsarbeiten unter Fliesen, die gehören zum Meisterhandwerk.',
+      'Wohngebäudeversicherer zahlen Schäden durch undichte Duschfugen oft nicht (BGH IV ZR 236/20): Die eigene Haftpflicht muss solche Folgeschäden einschließen, und der Hinweis auf die Wartungsfuge gehört in den Vertrag.',
+    ],
+    sources: [
+      CRAFT_GUIDE,
+      'https://meister-job.de/was-kosten-silikonfugen-erneuern/',
+      'https://www.sanier.de/badezimmer/silikonfugen-erneuern-lassen',
+      'https://www.megabad.com/magazin/ratgeber/badezimmer/silikonfugen-erneuern/',
     ],
   },
 };

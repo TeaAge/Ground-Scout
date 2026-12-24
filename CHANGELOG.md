@@ -4,7 +4,7 @@ Neueste Änderungen zuerst. Ältere Prüfberichte liegen in [docs/archiv](docs/a
 
 ## Investitionssuche für kleine Budgets
 
-- Firmenrechnung (`npm run business`): 22 weitere Ideen für eine Person (`src/service-ideas.mjs`), etwa Bodenverlegen, rechtliche Betreuung, Haushaltshilfe, Schwimmkurse. Der Bericht zeigt dazu die Urteile unabhängiger Prüfer mit Stundenverdienst, höchstem Einsatz und Bedingung (`src/business-reviews.mjs`). Lohn für Helfer mindert die Umsatzsteuer nicht mehr. Steinreinigung vorsichtiger gerechnet (Sand, zweite Anfahrt).
+- Firmenrechnung (`npm run business`): 25 weitere Ideen für eine Person (`src/service-ideas.mjs`), etwa Bodenverlegen, rechtliche Betreuung, Haushaltshilfe, Schwimmkurse. Der Bericht zeigt dazu die Urteile unabhängiger Prüfer mit Stundenverdienst, höchstem Einsatz und Bedingung (`src/business-reviews.mjs`). Lohn für Helfer mindert die Umsatzsteuer nicht mehr. Steinreinigung vorsichtiger gerechnet (Sand, zweite Anfahrt).
 - Neuer Befehl `npm run parking` (`src/parking-finder.mjs`): liest inserierte Garagen und Stellplätze, erkennt Miete, Hausgeld, Zahl der Plätze und gepachteten Boden im Text und nennt den Höchstpreis.
 - Neuer Befehl `npm run watch` (`src/watch.mjs`): tägliche Suche nach neuen Bauplätzen und Gärten in rund drei Minuten, mit klarer Zeile `NEUE TREFFER` oder `KEINE NEUEN TREFFER`. `AGENTS.md` enthält den Auftragstext für eine geplante Aufgabe mit beliebigen Agenten.
 - Alter von Anzeigen (`src/offer-age.mjs`): Die Nummern der Portale verraten den ersten Tag, auch bei neu eingestellten Anzeigen. Plätze, die über 60 Tage im Netz stehen, bekommen einen Hinweis.
