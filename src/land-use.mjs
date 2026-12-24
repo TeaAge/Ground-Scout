@@ -237,7 +237,7 @@ export function landUseMarkdown({ read, fields, yards, errors }) {
     '',
     '## Äcker nahe einer Stadt für einen Selbsterntegarten',
     '',
-    `Der Käufer bestellt im Frühjahr das Feld und vermietet es in Parzellen zu 45 m² für eine Saison. Gerechnet mit ${num(p.middle, 2)} € je m² Parzelle (üblich in Deutschland: ${num(p.low, 2)} bis ${num(p.high, 2)} €, [FiBL 2026](${HARVEST_EVIDENCE.guide})), drei Viertel vermietet ab dem dritten Jahr, 3.000 € Einrichtung. Das ist ein Nebenverdienst mit eigenem Land, keine passive Geldanlage.`,
+    `Der Käufer bestellt im Frühjahr das Feld und vermietet es in Parzellen zu 45 m² für eine Saison. Gerechnet mit 3,75 € je m² Parzelle (üblich in Deutschland: ${num(p.low, 2)} bis ${num(p.high, 2)} €, [FiBL 2026](${HARVEST_EVIDENCE.guide})), 55 % vermietet ab dem dritten Jahr, 4.500 € Einrichtung, 1.700 € Fixkosten im Jahr, 140 Stunden plus 3 je Parzelle ([BZL-Leitfaden](${HARVEST_EVIDENCE.handbook})). Das ist ein Nebenverdienst mit eigenem Land, keine passive Geldanlage.`,
     '',
     ...(fields.length
       ? [
@@ -272,6 +272,8 @@ export function landUseMarkdown({ read, fields, yards, errors }) {
       : ['Keine passende Fläche gefunden.']),
     '',
     'Vor dem Kauf: Wasser am Feld, Stellplätze, Zufahrt, Anbieter in der Nähe, Pachtvertrag, Wiese oder Acker (Wiese darf man oft nicht umpflügen), Bauamt wegen Hütte, Tank und Zaun. Erst Zusagen für 20 Parzellen sammeln, dann kaufen.',
+    '',
+    'Für einen Test ist Pachten besser als Kaufen. Bei Teilungsversteigerungen („Aufhebung der Gemeinschaft“) fehlt das Sonderkündigungsrecht gegenüber Pächtern (§ 183 ZVG).',
     '',
     '## Lagerplätze, Stellflächen und Garagengrundstücke aus Zwangsversteigerungen',
     '',

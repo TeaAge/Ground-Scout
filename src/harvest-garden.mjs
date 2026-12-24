@@ -10,6 +10,8 @@ const round2 = (n) => Math.round(n * 100) / 100;
 export const HARVEST_EVIDENCE = {
   guide: 'https://www.fibl.org/fileadmin/documents/shop/1848-selbsternte.pdf',
   farm: 'https://www.praxis-agrar.de/fileadmin/Medien/01_Pflanze/02_Gartenbau/Web-Seminare__Begleitmaterial/Selbsterntegaerten_Katharina_Mittelstrass_Final.pdf',
+  // Federal guide: 45 plots need 360 hours and earn 11 EUR an hour on 19,160 EUR (p. 80 to 93).
+  handbook: 'https://www.ble-medienservice.de/7661-1-leitfaden-selbsterntegaerten-so-geht-es.html',
   // Season prices per m² of plot in Germany, December 2025 (guide).
   price_m2: { low: 3, middle: 4.1, high: 5.2 },
   // State farm near Kassel, 2022: 78 plots of 80 m², 192 hours, own machines and routine.
@@ -35,15 +37,18 @@ export const HARVEST_SCHEMA = {
     price_eur: number(500, 100000),
     area_m2: number(300, 50000),
     state: { type: 'string', enum: Object.keys(TAX) },
-    season_price_m2: number(1, 15, HARVEST_EVIDENCE.price_m2.middle),
+    // Below the guide's middle: the state farm near Kassel asks 150 EUR for 40 m² and 260 EUR for
+    // 80 m² in 2027.
+    season_price_m2: number(1, 15, 3.75),
     // Seedlings, seed and fertiliser: 0.67 EUR per m² in 2022, with four years of inflation.
     variable_m2: number(0, 5, 0.8),
-    // Ploughing by a contractor, water, liability, trade association, adverts, trips.
-    fixed_eur_year: number(0, 20000, 1100),
-    setup_eur: number(0, 100000, 3000),
-    // A beginner needs about 40 % more time than the farm above.
-    hours_fixed: number(0, 2000, 80),
-    hours_per_plot: number(0, 50, 2.5),
+    // Contractor, water and hydrant, liability, trade association, adverts, trips, replacements.
+    fixed_eur_year: number(0, 20000, 1700),
+    // About 300 m of fence with gate, tank, tools, shed.
+    setup_eur: number(0, 100000, 4500),
+    // Close to the federal guide; far more than the experienced farm above.
+    hours_fixed: number(0, 2000, 140),
+    hours_per_plot: number(0, 50, 3),
     years: number(3, 30, 10),
     hourly_rate_eur: number(0, 100, 25),
     income_tax_percent: number(0, 60, 35),
@@ -55,7 +60,7 @@ export const HARVEST_SCHEMA = {
 // Share of plots let in year one, two, three and later. A farm near Stuttgart had about 40 plots in
 // its first year and 51 of 80 at the start of the second.
 const CASES = {
-  base: { let: [0.4, 0.6, 0.75], setup: 1, hours: 1, land: 0.9 },
+  base: { let: [0.35, 0.45, 0.55], setup: 1, hours: 1, land: 0.9 },
   stress: { let: [0.2, 0.35, 0.45], setup: 1.4, hours: 1.2, land: 0.75 },
   // Nobody comes: the buyer gives up after the third season and sells the field.
   severe: { let: [0.1, 0.15, 0.15], setup: 1.4, hours: 1, land: 0.6, stop: 3 },
@@ -158,6 +163,12 @@ export function harvestField({ title = '', text = '', area_m2, price_eur }) {
   if (PARTIAL.test(all)) faults.push('Nur ein Anteil steht zum Verkauf, nicht das ganze Stück.');
   if (/verpachtet(?!e? nicht)/i.test(all) && !/nicht verpachtet/i.test(all))
     faults.push('Verpachtet: erst die Kündigungsfrist klären, oft fast zwei Jahre.');
+  // § 183 ZVG: no special right to end a lease after a partition auction.
+  if (
+    /Aufhebung der Gemeinschaft|Teilungsversteigerung/i.test(all) &&
+    /p[aä]cht/i.test(all.replace(/nicht verpachtet/gi, ''))
+  )
+    faults.push('Teilungsversteigerung mit Pacht: kein Sonderkündigungsrecht (§ 183 ZVG).');
   if (/ohne (?:eigene )?(?:zuwegung|zufahrt)|keine (?:eigene )?(?:zuwegung|zufahrt)/i.test(all))
     faults.push('Keine Zufahrt.');
   return { faults };

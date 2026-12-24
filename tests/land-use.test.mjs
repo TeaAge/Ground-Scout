@@ -38,14 +38,22 @@ const item = (over = {}) => ({
   ...over,
 });
 
-test('a pick-your-own garden earns by the hour, and an empty one loses only the setup', () => {
+test('a pick-your-own garden earns little by the hour, and an empty one loses money', () => {
   const m = evaluateHarvestGarden({ price_eur: 7000, area_m2: 3000, state: 'he' });
   assert.equal(m.base.plots, 40);
   assert.equal(evaluateHarvestGarden({ price_eur: 7000, area_m2: 9000 }).base.plots, 40);
-  assert.ok(m.base.eur_per_hour > 15 && m.base.eur_per_hour < 35);
-  assert.ok(m.stress.surplus_eur_year < m.base.surplus_eur_year);
-  assert.ok(m.severe.surplus_eur_year < 300);
-  assert.ok(m.worst_loss_eur > 4000 && m.worst_loss_eur < m.base.capital_eur);
+  // 40 plots of 45 m², 55 % let: 990 m² * 3.75 = 3,713; less 792 and 1,700 = 1,221 in 206 hours.
+  assert.equal(m.base.capital_eur, 7000 + 660 + 4500);
+  assert.equal(m.base.income_eur_year, 3713);
+  assert.equal(m.base.surplus_eur_year, 1221);
+  assert.equal(m.base.hours_year, 206);
+  assert.equal(m.base.eur_per_hour, 5.92);
+  // 45 % let: 3,038 - 648 - 1,700; (140 + 3 * 18) * 1.2 hours.
+  assert.equal(m.stress.surplus_eur_year, 690);
+  assert.equal(m.stress.hours_year, 233);
+  // 15 % let: 1,013 - 216 - 1,700. The loss exceeds the money planned, as the setup runs over.
+  assert.equal(m.severe.surplus_eur_year, -903);
+  assert.equal(m.worst_loss_eur, 12862);
   // Paid at 25 EUR an hour, nothing is left for the capital: the report must not call it passive.
   assert.equal(m.verdict, 'REJECT');
   const dear = evaluateHarvestGarden({ price_eur: 24000, area_m2: 3000, budget_eur: 25000 });
@@ -78,6 +86,11 @@ test('fields: whole parcels of the right size, with the usual traps named', () =
   assert.match(field({ title: 'Grünland am Ortsrand' }).faults[0], /Umpflügen/);
   assert.match(field({ price_eur: 850, area_m2: 8000 }).faults[0], /Pacht/);
   assert.match(field({ text: 'Ohne eigene Zuwegung.' }).faults[0], /Zufahrt/);
+  const partition = (text) => field({ text }).faults.some((f) => /§ 183 ZVG/.test(f));
+  assert.equal(partition('Zur Aufhebung der Gemeinschaft. Die Fläche ist verpachtet.'), true);
+  assert.equal(partition('Teilungsversteigerung, ein Pächter nutzt den Acker.'), true);
+  assert.equal(partition('Teilungsversteigerung. Die Fläche ist nicht verpachtet.'), false);
+  assert.equal(partition('Die Fläche ist verpachtet.'), false);
 });
 
 test('towns: only fields within reach of enough people count', () => {
@@ -209,11 +222,14 @@ test('the whole run works without the internet and writes a readable report', as
     pauseMs: 0,
   });
   assert.equal(found.fields.length, 2);
-  assert.equal(found.fields[0].verdict, 'Nebenverdienst möglich');
-  assert.equal(found.fields[1].verdict, 'erst klären');
+  // Under the cautious assumptions no field reaches 15 EUR an hour.
+  assert.equal(found.fields[0].verdict, 'erst klären');
+  assert.equal(found.fields[1].verdict, 'abgelehnt');
   assert.equal(found.yards.length, 1);
   const report = landUseMarkdown(found);
   assert.match(report, /keine passive Geldanlage/);
+  assert.match(report, /Pachten besser als Kaufen/);
+  assert.match(report, /§ 183 ZVG/);
   assert.match(report, /Kassel/);
   assert.match(report, /HTTP 500/);
   assert.doesNotMatch(report, /undefined|NaN/);
