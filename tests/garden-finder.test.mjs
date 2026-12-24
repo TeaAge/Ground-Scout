@@ -159,8 +159,9 @@ test('a site that refuses is left alone for the rest of the run', async () => {
     throw new Error('HTTP 403');
   };
   const found = await findGardens({ pages: 2, fetcher: refuse, pauseMs: 0 });
-  assert.equal(found.errors.length, gardenPages(2).length);
-  assert.ok(calls <= 2);
+  // Seven more pages come from the portal.
+  assert.equal(found.errors.length, gardenPages(2).length + 7);
+  assert.ok(calls <= 4);
   assert.match(gardensMarkdown(found), /Kein Angebot trägt nachweislich/);
   const other = await readPages(
     ['https://a.example/1', 'https://a.example/2', 'https://b.example/1'],

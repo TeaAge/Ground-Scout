@@ -3,8 +3,16 @@
 import { fromUTM } from './cadastre.mjs';
 import { evaluateGarden, paidPrices, parseGarden } from './garden-deals.mjs';
 import { landOf, planned } from './garden-zones.mjs';
-import { classifiedCards, classifiedOffer, readPages } from './live-offers.mjs';
+import {
+  classifiedCards,
+  classifiedOffer,
+  portalCards,
+  portalURL,
+  readPages,
+} from './live-offers.mjs';
 import { fetchPublic } from './network.mjs';
+import { withAge, youngerThan } from './offer-age.mjs';
+import { samePlots } from './plot-finder.mjs';
 
 const TERMS = [
   'gartengrundstück',
@@ -17,17 +25,27 @@ const TERMS = [
 const NOT_WANTED = /pacht|miet|suche|gesuch|stellplatz|garage|bauplatz|baugrundstück|haushälfte/i;
 const USEFUL = ['Gartenhausgebiet', 'Bauland', 'Bauland geplant'];
 // Official values of garden house areas in Weinstadt (2017/18), low end. No newer list is free.
-const OFFICIAL_LOW = [{ postcodes: /^71384/, value: 12, source: 'Richtwerte Weinstadt 2017/18' }];
+const OFFICIAL_LOW = [
+  {
+    postcodes: /^71384/,
+    value: 12,
+    source: 'Richtwerte Weinstadt 2017/18; Karte 2020 zeigt 17 €/m²',
+  },
+];
 export const DETAIL_LIMIT = 100;
 
-export const gardenPages = (pages = 2) =>
+// The site closes addresses with a price filter to programs, so prices are filtered here.
+export const gardenPages = (pages = 4) =>
   TERMS.flatMap((term) =>
     Array.from(
       { length: pages },
       (_, i) =>
-        `https://www.kleinanzeigen.de/s-grundstuecke-garten/baden-wuerttemberg/preis:500:29000/${i ? `seite:${i + 1}/` : ''}${encodeURIComponent(term)}/k0c207l7970`,
+        `https://www.kleinanzeigen.de/s-grundstuecke-garten/baden-wuerttemberg/${i ? `seite:${i + 1}/` : ''}${encodeURIComponent(term)}/k0c207l7970`,
     ),
   );
+
+const portalPages = (budget_eur, pages = 7) =>
+  Array.from({ length: pages }, (_, i) => portalURL('baden-wuerttemberg', i + 1, budget_eur));
 
 const model = (offer, value, budget_eur) =>
   evaluateGarden({
@@ -113,15 +131,17 @@ export function judgeGarden({ offer, how, matches, budget_eur = 30000 }) {
 
 export async function findGardens({
   budget_eur = 30000,
-  pages = 2,
+  pages = 4,
+  max_age_days = null,
   fetcher = fetchPublic,
   pauseMs = 900,
 } = {}) {
   const read = { fetcher, workers: 2, pauseMs };
   const list = await readPages(gardenPages(pages), classifiedCards, read);
-  const cards = [...new Map(list.pages.flatMap((x) => x.value).map((c) => [c.url, c])).values()];
+  const portal = await readPages(portalPages(budget_eur), portalCards, read);
+  const cards = samePlots(withAge([...list.pages, ...portal.pages].flatMap((x) => x.value)));
   // Cheapest per square metre first, because the site refuses long runs.
-  const wanted = cards
+  const wanted = youngerThan(cards, max_age_days)
     .filter(
       (c) =>
         c.latitude != null &&
@@ -134,13 +154,24 @@ export async function findGardens({
     .sort((a, b) => a.price_eur / a.area_m2 - b.price_eur / b.area_m2)
     .slice(0, DETAIL_LIMIT);
   const byURL = new Map(wanted.map((c) => [c.url, c]));
-  const details = await readPages([...byURL.keys()], classifiedOffer, read);
-  const errors = [...list.errors, ...details.errors];
+  const [brief, full] = [wanted.filter((c) => c.brief), wanted.filter((c) => !c.brief)];
+  const details = await readPages(
+    full.map((c) => c.url),
+    classifiedOffer,
+    read,
+  );
+  details.pages.push(...brief.map((c) => ({ url: c.url, value: c })));
+  const errors = [...list.errors, ...portal.errors, ...details.errors];
   const candidates = [];
   for (const { url, value } of details.pages) {
     if (!value || value.unavailable) continue;
-    const { latitude, longitude, area_m2, price_eur, location } = byURL.get(url);
-    const offer = parseGarden({ ...value, url, latitude, longitude, area_m2, price_eur, location });
+    const { latitude, longitude, area_m2, price_eur, location, age_days, old_price_eur } =
+      byURL.get(url);
+    const offer = {
+      ...parseGarden({ ...value, url, latitude, longitude, area_m2, price_eur, location }),
+      age_days,
+      old_price_eur: old_price_eur ?? value.old_price_eur ?? null,
+    };
     if (offer.kind !== 'sale' || offer.per_unit_price || offer.blockers.length) continue;
     try {
       const land = await landOf(offer, fetcher);

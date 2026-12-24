@@ -52,6 +52,14 @@ npm run business -- --offers --budget 30000   # dazu Firmen mit Kundenstamm von 
 
 Verkäuferzahlen sind ungeprüft; deshalb gibt es bei Übernahmen höchstens `nur bis Höchstpreis`.
 
+Nur Neues, für jeden Tag (Bauplätze und Gärten, die höchstens drei Tage im Netz stehen; rund 3 Minuten):
+
+```bash
+npm run watch -- --budget 30000
+```
+
+Einrichtung als tägliche Aufgabe: siehe „Tägliche Suche“.
+
 Ein Waldstück messen (Baumhöhe, Masse, Arten, Höchstpreis; Sachsen, Thüringen, Brandenburg, Mecklenburg-Vorpommern; wenige Sekunden):
 
 ```bash
@@ -70,7 +78,7 @@ Billige Bauplätze gegen den amtlichen Richtwert prüfen (Hessen, Niedersachsen,
 npm run plots -- --budget 30000
 ```
 
-Gärten in Baden-Württemberg, auf denen ein Gartenhaus erlaubt sein kann (findet das Flurstück und liest den Flächennutzungsplan; rund 5 Minuten, höchstens einmal am Tag):
+Gärten in Baden-Württemberg, auf denen ein Gartenhaus erlaubt sein kann (liest Kleinanzeigen und immobilo.de, findet das Flurstück und liest den Flächennutzungsplan; rund 5 Minuten, höchstens einmal am Tag):
 
 ```bash
 npm run gardens -- --budget 30000
@@ -101,6 +109,14 @@ npm run rental
 ```
 
 Jede Suche schreibt in ihren eigenen Ordner. Unabhängige Suchen können gleichzeitig laufen.
+
+## Tägliche Suche
+
+Gute Angebote sind nach Tagen weg, darum lohnt eine geplante Aufgabe am Morgen. Jeder Agent mit Shell und Zeitplan kann sie ausführen, ebenso ein gewöhnlicher Cronjob. Der Befehl braucht kein Gedächtnis: Das Alter einer Anzeige liest er an ihrer Nummer ab, auch wenn sie unter neuem Datum wieder eingestellt wurde. Bleibt `ergebnis/neu/` erhalten, meldet er nichts doppelt.
+
+Auftragstext zum Kopieren:
+
+> Klone `https://github.com/TeaAge/Ground-Scout`, falls das Repo noch nicht da ist, und wechsle auf den neuesten Stand von `main`. Lies `AGENTS.md`. Führe `npm ci` und `npm run watch -- --budget <Budget>` aus. Steht im Bericht `KEINE NEUEN TREFFER`, sieh die Zeilen mit `nicht prüfbar` kurz durch und beende die Aufgabe mit einem Satz. Bei `NEUE TREFFER` arbeite die Prüfliste ab und lass eine unabhängige Gegenprüfung nach der Vorlage machen. Melde dem Nutzer nur, was sie übersteht: Link, Preis, Höchstpreis, Risiken, nächste Schritte. Meldet der Lauf keine einzige gelesene Anzeige, sag, dass er fehlgeschlagen ist. Kein Gebot, kein Kontakt zu Verkäufern, kein Commit, keine Umgehung von Sperren.
 
 ## Prüfliste je Grundstück
 
@@ -137,6 +153,7 @@ Bestanden heißt: am Angebotspreis NICHT SCHLECHT oder GUT.
 - Baulücke zwischen Häusern: im Kataster nachsehen, ob ein Nachbarhaus auf der Grenze steht. Dann gibt es oft eine Abstandsbaulast, die das Bauen verhindert; ein Auszug aus dem Baulastenverzeichnis klärt es für wenig Geld. In Nordrhein-Westfalen prüft das Werkzeug die Grenze selbst. Von der Breite je 3 m Abstand abziehen.
 - Der Richtwert gilt oft nur für den vorderen Teil: Bei großen Plätzen am Hang war nur die Hälfte Bauland, der Rest Wald im Naturschutzgebiet. Auf Preissenkungen und Anzeigen unter falschem Ort achten.
 - Flächennutzungsplan in Rheinland-Pfalz: Suche nach „Siedlungsflächen FNP“ auf `https://www.geoportal.rlp.de`; der Norden ist im Werkzeug eingebaut.
+- Das Datum einer Anzeige sagt wenig: Mehrere Bauplätze „von gestern“ standen nach ihrer Nummer seit über einem halben Jahr im Netz. Das Alter steht als `age_days` in `daten.json`.
 - Billige Plätze stehen nicht zufällig lange im Netz: Bei der Durchsicht von rund 320 Bauplätzen hatte jeder, der zu seinem Preis zu bestehen schien, einen handfesten Grund (falsches Flurstück, Steilhang, Schutt eines Abbruchs, Teich und Biotop, schon Jahre zu sinkendem Preis im Angebot). Zuerst Treffer mit `NEU` ansehen und die Fläche samt Ort suchen: Alte Anzeigen auf anderen Portalen zeigen frühere Preise.
 - `grundradar.de` nennt in manchen Gemeinden einen einzigen Wert für alles, auch für Felder. Bei Wiesen und Gärten den amtlichen Wert der Gemeinde suchen.
 - Mehrere Bauplätze als Paket zum Preis von einem: Der frühere, nicht bezahlte Paketpreis deckelt den Wiederverkauf. Provision mit Mindestbetrag einrechnen; bei 9.999 € kostete sie über ein Drittel des Preises.
@@ -148,7 +165,7 @@ Bestanden heißt: am Angebotspreis NICHT SCHLECHT oder GUT.
 - Erst Baurecht, dann Kauf: Der sofortige Kauf einer Wiese neben Häusern galt einem Prüfer als `SCHLECHTES INVESTMENT`; nur mit formloser Anfrage bei der Gemeinde, dann Bauvoranfrage und Kaufvertrag unter aufschiebender Bedingung als `NICHT SCHLECHT` (55 %), Erwartungswert nahe null. Besser sind Flächen, die im Flächennutzungsplan als Wohn- oder Mischfläche stehen, mit Häusern auf beiden Seiten, unter 10 % Hang, Bauland ab 80 €/m², ohne FFH, Biotop, Hochwasser und Provision. § 246e BauGB gilt bis Ende 2030.
 - Ökokonto M-V: Mageren Acker dafür zu kaufen galt einem Prüfer nur weit unter dem Richtwert als `NICHT SCHLECHT` (55 %, Zuschlag rund 5 %), bei 0,60 €/m² als `SCHLECHTES INVESTMENT`. Anbieter mit einem einzigen Konto verkaufen langsamer als Agenturen, Konten unter 100.000 Punkten besonders. Neue Konten kommen seit 2024 viel schneller dazu als früher. Ausstieg ohne Schaden geht nur vor der ersten Buchung und bevor nach fünf Jahren Dauergrünland entsteht. Immer das Kataster ringsum ansehen: Straße, Häuser oder Deponie kosten bis zur Hälfte der Punkte.
 - Ökokonten auf fremdem Land entwickeln (Firma, Anteil am Erlös): ab 8 ha `NICHT SCHLECHT` (55 %), unter 8 ha `SCHLECHTES INVESTMENT`. Der Engpass ist der Eigentümer: Der Prüfer schätzt 15 % Chance auf ein Projekt, bei Erfolg 10 bis 15 % im Jahr nach Lohn. Deshalb erst Behörde und Käufer fragen, dann den Vertrag, dann Geld ausgeben. Magere Böden sind auch für Solarparks gefragt, die mehr Pacht zahlen.
-- Kleine Gartenstücke im Raum Stuttgart: Einzeln mit rund 700 € erwartetem Gewinn `NICHT SCHLECHT`, als Serie `SCHLECHTES INVESTMENT` (gewerblicher Handel, zu wenige Objekte). Im Landschaftsschutzgebiet zählt eine Wiese als Grünland, nicht als Garten. Bezahlte Preise stehen im Bericht des Gutachterausschusses, immer den neuesten nehmen.
+- Kleine Gartenstücke im Raum Stuttgart: Einzeln mit rund 700 € erwartetem Gewinn `NICHT SCHLECHT`, als Serie `SCHLECHTES INVESTMENT` (gewerblicher Handel, zu wenige Objekte). Im Landschaftsschutzgebiet zählt eine Wiese als Grünland, nicht als Garten. Bezahlte Preise stehen im Bericht des Gutachterausschusses, immer den neuesten nehmen. Für Fellbach, Kernen und Weinstadt liegen Karten und Berichte offen unter `https://www.fellbach.de/brw`; Gartenhausgebiete sind dort als `SE` eingezeichnet.
 - Gartenhausgebiete in Baden-Württemberg: Derselbe Hang kostet als Streuobstwiese 1 bis 3 €/m², als Garten mit Recht auf eine Hütte 12 bis 30 €/m². Anzeigen verraten den Unterschied oft nicht. Ein verwildertes Stück im Gartenhausgebiet für rund 3 €/m² galt einem Prüfer zum inserierten Preis als `NICHT SCHLECHT` (65 %), zum doppelten Preis als `SCHLECHTES INVESTMENT`; er rechnet ohne Hütte nur mit 8 bis 10 €/m² und rund 1.500 bis 2.000 € Gewinn. Danach immer von Hand: Bebauungsplan (liegt ein Baufenster auf dem Flurstück?), Hang messen, Leitungen mit Schutzstreifen, Zufahrt. Gerodet wird nur von Oktober bis Februar.
 - Verkäufer nennen Flächen gern „Bauland laut Flächennutzungsplan“. Immer prüfen, ob der Punkt in einer Bauland-Zone der Bodenrichtwerte liegt: In einem Fall umfasste die Zone beide Nachbarn und sparte genau das angebotene Grundstück aus. Der Prüfer vertrat dann nur einen Preis nahe am Ackerwert.
 - Die BVVG verkauft zum Verkehrswert. Ein Höchstgebot unter der Hälfte des Richtwerts gewinnt dort selten.

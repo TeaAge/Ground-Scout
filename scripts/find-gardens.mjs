@@ -1,4 +1,4 @@
-// npm run gardens [-- --budget 30000 --pages 2 --dir ergebnis/gaerten]
+// npm run gardens [-- --budget 30000 --pages 4 --dir ergebnis/gaerten]
 // Cheap garden plots in Baden-Württemberg on which the zoning plan allows a garden house.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
@@ -17,7 +17,7 @@ if ((process.env.HTTPS_PROXY || process.env.https_proxy) && !process.env.NODE_US
 const { values } = parseArgs({
   options: {
     budget: { type: 'string', default: '30000' },
-    pages: { type: 'string', default: '2' },
+    pages: { type: 'string', default: '4' },
     dir: { type: 'string', default: join('ergebnis', 'gaerten') },
   },
 });

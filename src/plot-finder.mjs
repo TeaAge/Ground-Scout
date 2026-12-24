@@ -24,6 +24,7 @@ import {
   readPages,
 } from './live-offers.mjs';
 import { fetchPublic } from './network.mjs';
+import { withAge, youngerThan } from './offer-age.mjs';
 
 export const PLOT_FINDER = {
   // Auctions in the east bring 47 to 80 % of the official value; a private seller does no better.
@@ -596,6 +597,9 @@ export function judgePlot({ offer, matches, budget_eur, income_tax_percent = 35 
       ...(worst.slope_pct >= PLOT_FINDER.sloping_pct && worst.slope_pct < PLOT_FINDER.steep_pct
         ? [`Hanglage: ${worst.slope_pct} % Gefälle, Mehrkosten beim Bauen.`]
         : []),
+      ...(offer.age_days > 60
+        ? [`Seit rund ${offer.age_days} Tagen im Netz und nicht verkauft: nach dem Grund fragen.`]
+        : []),
       ...(offer.brief
         ? [
             'Nur die Kurzfassung der Anzeige gelesen: Original öffnen, Verkaufsstand und Lage prüfen.',
@@ -612,6 +616,7 @@ export function judgePlot({ offer, matches, budget_eur, income_tax_percent = 35 
 export async function findPlots({
   budget_eur = 30000,
   pages = 3,
+  max_age_days = null,
   fetcher = fetchPublic,
   pauseMs = 400,
 } = {}) {
@@ -619,8 +624,12 @@ export async function findPlots({
   const list = await readPages(plotFinderPages(pages), classifiedCards, read);
   const cards = list.pages.flatMap((x) => x.value);
   const portal = await readPages(portalPages(budget_eur), portalCards, read);
-  const all = samePlots([...cards, ...portal.pages.flatMap((x) => x.value)]);
-  const { candidates, errors } = await checkPlots(all, { budget_eur, fetcher, pauseMs });
+  const all = samePlots(withAge([...cards, ...portal.pages.flatMap((x) => x.value)]));
+  const { candidates, errors } = await checkPlots(youngerThan(all, max_age_days), {
+    budget_eur,
+    fetcher,
+    pauseMs,
+  });
   return {
     cards: all.length,
     candidates,
@@ -642,7 +651,13 @@ export function samePlots(cards) {
       (a, b) => a.price_eur - b.price_eur || Boolean(a.brief) - Boolean(b.brief),
     );
     const dearest = Math.max(0, ...rest.map((c) => c.price_eur));
-    return dearest > best.price_eur ? { ...best, old_price_eur: dearest } : best;
+    const ages = same.map((c) => c.age_days).filter((days) => days != null);
+    return {
+      ...best,
+      ...(dearest > best.price_eur ? { old_price_eur: dearest } : {}),
+      // A reposted advert is as old as its oldest copy.
+      ...(ages.length ? { age_days: Math.max(...ages) } : {}),
+    };
   });
 }
 

@@ -4,6 +4,9 @@ Neueste Änderungen zuerst. Ältere Prüfberichte liegen in [docs/archiv](docs/a
 
 ## Investitionssuche für kleine Budgets
 
+- Neuer Befehl `npm run watch` (`src/watch.mjs`): tägliche Suche nach neuen Bauplätzen und Gärten in rund drei Minuten, mit klarer Zeile `NEUE TREFFER` oder `KEINE NEUEN TREFFER`. `AGENTS.md` enthält den Auftragstext für eine geplante Aufgabe mit beliebigen Agenten.
+- Alter von Anzeigen (`src/offer-age.mjs`): Die Nummern der Portale verraten den ersten Tag, auch bei neu eingestellten Anzeigen. Plätze, die über 60 Tage im Netz stehen, bekommen einen Hinweis.
+- `npm run gardens` fand beim vollständigen Lauf nichts, weil die Suchadressen mit Preisfilter gesperrt sind. Behoben; liest jetzt auch immobilo.de.
 - Bauplatzsuche (`npm run plots`) liest zusätzlich die Listen von immobilo.de, das Anzeigen vieler Portale sammelt: im ersten Lauf rund 2.000 Anzeigen statt 600 und 320 geprüfte Plätze statt 17. Derselbe Platz auf zwei Portalen zählt einmal; der höhere, nicht bezahlte Preis deckelt den Wiederverkauf. Passt das gefundene Flurstück nicht zum genannten Ort, zur genannten Nummer oder ist es wohl bebaut, heißt das Urteil „nicht prüfbar“ statt „nur bis Höchstpreis“. Neue Anzeigen seit dem letzten Lauf sind markiert. Drei Plätze werden gleichzeitig geprüft.
 - Neuer Befehl `npm run gardens` (`src/garden-finder.mjs`, `src/garden-zones.mjs`): sucht in ganz Baden-Württemberg billige Gärten und Wiesen, findet über Flurstücksnummer oder genaue Fläche das Flurstück und prüft im Flächennutzungsplan, ob dort ein Gartenhaus erlaubt sein kann. Nennt den Wert, ab dem sich der Preis trägt, und den Höchstpreis.
 - Gärten im mittleren Remstal: Vergleich jetzt mit bezahlten Preisen. Bisher wurden Wiesen ohne Hütte dort mit Angebotspreisen von Gärten mit Hütte verglichen und viel zu hoch bewertet.
