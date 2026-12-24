@@ -57,10 +57,16 @@ npm run yards
 npm run meadows
 ```
 
-Kleine Online-Programme zum Kauf, deren Umsatz der Marktplatz TrustMRR aus dem Zahlungskonto liest (rund 3 Minuten, höchstens einmal am Tag; liest nur die Seiten, die der Betreiber für KI-Programme freigibt):
+Gebrauchte Büro- und Wohncontainer aus aufgelösten Anlagen, die nach etwas Eigenarbeit einzeln mehr bringen (liest Angebote, Kaufgesuche mit Preis und Mieten, nennt den Höchstpreis je Container; rund 1 Minute, lohnt täglich):
 
 ```bash
-npm run apps -- --budget 20000
+npm run containers
+```
+
+Dinge, die Behörden immer wieder in gleicher Bauart verkaufen (VEBEG; vergleicht bezahlte Zuschläge mit Gebrauchtanzeigen, nennt Höchstgebot und Gewinnchance; bieten dürfen nur Gewerbetreibende; rund 1 Minute). Jeder Lauf merkt sich Zuschläge und Anzeigen, denn VEBEG zeigt nur zehn Wochen:
+
+```bash
+npm run auctions
 ```
 
 Stellplätze für Wohnwagen und Wohnmobile auf leeren Gewerbeflächen (rund 1 Minute):
@@ -69,7 +75,7 @@ Stellplätze für Wohnwagen und Wohnmobile auf leeren Gewerbeflächen (rund 1 Mi
 npm run parking
 ```
 
-Verkäuferzahlen sind ungeprüft; deshalb gibt es bei Übernahmen höchstens `nur bis Höchstpreis`.
+Bei Firmen sind Verkäuferzahlen ungeprüft; deshalb gibt es bei Übernahmen höchstens `nur bis Höchstpreis`.
 
 Nur Neues, für jeden Tag (Bauplätze und Gärten, die höchstens drei Tage im Netz stehen; rund 3 Minuten):
 
@@ -165,7 +171,9 @@ Bestanden heißt: am Angebotspreis NICHT SCHLECHT oder GUT.
 - Billiger, genehmigter Lagerplatz aus einer Zwangsversteigerung: Selbst zum halben Verkehrswert bleibt für Container zu wenig Geld übrig. Solche Lose heißen „gewerblich genutztes Grundstück“ oder „Eckgrundstück“ und fehlen in der Bauplatzsuche. Haben zwei Flurstücke im Ort dieselbe Fläche, entscheidet die Nutzungsart im Kataster. Bei Parkplätzen nach Stellplatzbaulasten suchen.
 - Stellplätze für Wohnwagen auf leeren Gewerbeflächen (`npm run parking`, rund 1 Minute): Ein Prüfer nannte den ersten Platz als Test bis 2.500 € `NICHT SCHLECHT` (60 %), den Ausbau auf mehrere Plätze `SCHLECHTES INVESTMENT` (65 %). Nur schon befestigte, eingezäunte und genehmigte Flächen taugen; ein Zaun für 8.000 € kippt die Rechnung. In Nordrhein-Westfalen sind Stellplätze nur bis 300 m² verfahrensfrei. Eigentümer verlangen oft das Sechs- bis Fünfzehnfache der tragbaren Pacht.
 - Fotoautomaten in Bars und Kinos (`npm run business`): Ein Prüfer nannte Test und Ausbau bis vier Boxen `NICHT SCHLECHT` (je 55 %), die Regel des Werkzeugs besteht der Plan aber nicht. Nötig sind rund 110 Verkäufe im Monat zu 4 €; für gewöhnliche Orte schätzt der Prüfer 30 bis 70. Belegte Zahlen fehlen. Zuerst an fünf Wochenenden am Wunschort mit gemieteter Box zählen (1.200 bis 2.200 €), Kauf erst ab hochgerechnet 140. Auch so blieb es bei `NICHT SCHLECHT` (55 %), aber der Prüfer schätzt die Chance auf vier gut laufende Boxen nur auf 3 bis 7 %, den schlimmsten Verlust auf 6.400 €: keine Empfehlung, höchstens ein bezahlter Versuch. Mehrere Betreiber stellen schon kostenlos auf.
-- Kleine Online-Programme (`npm run apps`): Im ersten Lauf im Dezember 2026 bestand von 26 prüfbaren keines. „Geprüfter Umsatz“ meint das ganze Zahlungskonto: Ein Anbieter mit scheinbar 8.000 $ im Monat nannte im Kleingedruckten selbst 465 $. Häufig sind auch Umsatzsprünge kurz vor dem Verkauf und Programme, deren Umsatz sich in wenigen Monaten halbiert. Immer den Text des Anbieters ganz lesen und fragen, ob Werbekonten gesperrt sind.
+- Kleine Online-Programme zum Kauf: 26 geprüft, keines bestand, die Suche ist wieder entfernt. Gesucht sind Dinge mit eigenem Wert wie Grundstücke, Geräte und Container.
+- Behördenverkauf (VEBEG): Weiterverkauf einzelner Geräte lohnt selten, weil Fahrt, Risiko und Arbeitszeit je Stück gleich hoch bleiben; in einer Rückschau über zehn Wochen und 103 prüfbare Lose blieb fast nichts übrig. Auffällig billige Lose waren defekt. Bohrmaschinen, Sägen, Stromaggregate und kleine Kabinen kosten dort so viel wie in Anzeigen. Geländewagen und Unimogs sind meist ausgeschlachtet oder durchgerostet. Luft hatten große Zeppelin-Kabinen (bezahlt rund 3.400 € netto, Händler verlangen 6.500 bis 7.000 €) und isolierte 20-Fuß-Container ohne Kühlgerät (bezahlt 420 bis 800 € netto, verlangt ab 3.450 €; vorn fehlt die Wand).
+- Containeranlagen von Schulen und Ämtern kosten 500 bis 760 € je Container, aber der Käufer baut selbst ab, und den Modulen fehlen oft Seitenwände. Einzelne Container mit eigener Tür und eigenem Fenster sind viel mehr wert.
 - Wohnmobilstellplätze: Im Schnitt 75 Nächte je Platz und Jahr zu 14 € (Planungshilfe des Deutschen Tourismusverbands), gute Orte über 200. Strom, Wasser und Entsorgung kosten Gemeinden 16.000 bis über 200.000 €. Ohne diese Technik trägt sich der Plan, der schlechte Fall verliert aber 6.400 €. Kostenlose Plätze einer Gemeinde zu übernehmen lohnt nicht: Sie kassiert selbst per Park-App, die rund 10 % nimmt.
 - Schlaffässer: Mit Umsatzbeteiligung `SCHLECHTES INVESTMENT` (ein Fass 55 %, mehrere 85 %). Besser wäre feste Jahresmiete, vor dem Bau unterschrieben; läuft der Vertrag auf Finanzierungsleasing hinaus, braucht es eine Erlaubnis der BaFin.
 - Wohnwagen und Wohnmobile verleihen: In einer Stichprobe von 820 Inseraten hatten die Fahrzeuge im Mittel null Bewertungen im Jahr, das beste Zehntel drei. Waschmaschinen in Häusern und auf Campingplätzen stellen große Anbieter schon ohne Kosten für den Eigentümer auf. Eigene Weihnachtsmarktbuden zum Vermieten verloren schon im Plan Geld.

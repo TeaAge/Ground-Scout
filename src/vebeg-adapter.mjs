@@ -14,8 +14,9 @@ export const VEBEG_GROUPS = {
   1150: 'Stromversorgung',
 };
 
-export function vebegGroupURL(code) {
-  return `https://www.vebeg.de/de/verkauf/suchen.htm?DO_SUCHE=1&SUCH_MATGRUPPE=${encodeURIComponent(String(code))}`;
+// The page shows 20 lots; `all` asks for the complete list.
+export function vebegGroupURL(code, { all = false } = {}) {
+  return `https://www.vebeg.de/de/verkauf/suchen.htm?DO_SUCHE=1&SUCH_MATGRUPPE=${encodeURIComponent(String(code))}${all ? '&SUCH_STARTREC=0&SUCH_NOPAGINATION=1' : ''}`;
 }
 
 export function vebegListPage(
