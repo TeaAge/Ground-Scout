@@ -10,6 +10,8 @@
     "forest": "node scripts/measure-forest.mjs",
     "business": "node scripts/find-business.mjs",
     "sublet": "node scripts/find-sublets.mjs",
+    "meadows": "node scripts/find-meadows.mjs",
+    "yards": "node scripts/find-yards.mjs",
     "option": "node scripts/find-building-options.mjs",
     "plots": "node scripts/find-plots.mjs",
     "gardens": "node scripts/find-gardens.mjs",

@@ -4,6 +4,9 @@ Neueste Änderungen zuerst. Ältere Prüfberichte liegen in [docs/archiv](docs/a
 
 ## Investitionssuche für kleine Budgets
 
+- `npm run business` rechnet jetzt auch Schlaffässer auf fremden Campingplätzen (`src/sleeping-pods.mjs`, mit gemessener Belegung aus der Brandenburger Campingstudie) und Werbetafeln (`src/billboards.mjs`) durch.
+- Neuer Befehl `npm run yards` (`src/storage-yard.mjs`): vergleicht Mieten für Lagercontainer mit angebotenen Flächen in der Nähe und nennt die höchste tragbare Pacht.
+- Neuer Befehl `npm run meadows` (`src/dog-meadow.mjs`): zählt Buchungen eingezäunter Hundewiesen und prüft angebotene Wiesen nahe großer Städte.
 - `npm run business` rechnet jetzt auch die berufliche rechtliche Betreuung durch (`src/legal-guardian.mjs`), Monat für Monat mit gesetzlicher Vergütung 2026, Zahlen aus der Befragung des Justizministeriums und verspäteter Zahlung.
 - Neuer Befehl `npm run watch` (`src/watch.mjs`): tägliche Suche nach neuen Bauplätzen und Gärten in rund drei Minuten, mit klarer Zeile `NEUE TREFFER` oder `KEINE NEUEN TREFFER`. `AGENTS.md` enthält den Auftragstext für eine geplante Aufgabe mit beliebigen Agenten.
 - Alter von Anzeigen (`src/offer-age.mjs`): Die Nummern der Portale verraten den ersten Tag, auch bei neu eingestellten Anzeigen. Plätze, die über 60 Tage im Netz stehen, bekommen einen Hinweis.
