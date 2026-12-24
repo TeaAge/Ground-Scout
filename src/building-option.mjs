@@ -87,6 +87,25 @@ export function buildingSigns(text) {
   return { signs: hits(FOR), warnings: hits(AGAINST) };
 }
 
+// A monthly price or a letting phrase marks an offer to rent the land itself. A sale of let land
+// ("verpachtet, 100 € im Jahr") and a loan instalment are not.
+const TO_LET =
+  /\bzu (?:vermieten|verpachten)\b|\bzur (?:(?:lang|kurz)fristigen )?(?:miete|pacht|vermietung|verpachtung)\b/i;
+const PER_MONTH = /(?:€|\beuro\b|\beur\b)\s*(?:(?:\/|pro|je|im)\s*monat|monatlich|mtl\b)/i;
+const MONTHLY_RENT = new RegExp(
+  `(?:miete\\b|\\bpacht\\b|\\bmietpreis|\\bmietkonditionen)[^.!?]{0,100}?\\d[\\d.,]*\\s*${PER_MONTH.source}`,
+  'i',
+);
+const INSTALMENT = /(?:finanzier|\brate\b|darlehen|kredit)[^.!?]{0,60}?monat\w*/gi;
+const FOR_SALE = /\bverkaufen?\b|\bzum verkauf\b|\bkaufpreis/i;
+
+export function offersForRent(title, text = '') {
+  const [head, body] = [title, text].map((s) => s.replace(INSTALMENT, ' '));
+  if (TO_LET.test(head) || PER_MONTH.test(head)) return true;
+  // A seller may mention letting as an alternative.
+  return !FOR_SALE.test(`${head} ${body}`) && (TO_LET.test(body) || MONTHLY_RENT.test(body));
+}
+
 // What the permit is worth, and how likely it must be before the application pays for itself.
 export function optionCase({
   price_eur,
@@ -210,7 +229,7 @@ export async function findBuildingOptions({
   );
   const byUrl = new Map(cheap.map((c) => [c.url, c]));
   const candidates = text.pages.flatMap(({ url, value }) => {
-    if (!value || value.unavailable) return [];
+    if (!value || value.unavailable || offersForRent(value.title, value.text)) return [];
     const c = byUrl.get(url);
     const { signs, warnings } = buildingSigns(`${value.title} ${value.text}`);
     if (/kleingarten|kleingärt|gartenverein|bundeskleingarten|pachtgarten/i.test(value.text))

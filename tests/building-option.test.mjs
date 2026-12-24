@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   buildingSigns,
   findBuildingOptions,
+  offersForRent,
   optionCase,
   optionMarkdown,
   optionVerdict,
@@ -46,4 +47,28 @@ test('a refusal by the source ends the search and is reported', async () => {
   assert.ok(calls <= 5, `${calls} Abrufe nach der Ablehnung`);
   assert.deepEqual(r.candidates, []);
   assert.match(optionMarkdown(r), /## Fehler[\s\S]*403/);
+});
+
+test('an offer to rent the land is not a sale', () => {
+  for (const [title, text] of [
+    ['Baugrundstück ab 350€/Monat für 2 Modulhäuser', ''],
+    ['Wiese am Ortsrand zu verpachten', ''],
+    ['Gartengrundstück', 'Die monatliche Miete für einen Teil beträgt 350€ / Monat zzgl. Kosten.'],
+    [
+      'Gartenhaus',
+      'Monatliche Mietkonditionen: * Grundmiete: 990,00 € * Gesamt: 1.130 € monatlich',
+    ],
+    ['Grundstück', 'Zur Vermietung steht ein Gartenhaus mit 770 m² Grundstück.'],
+    ['Wiese', 'Die Fläche ist zur Pacht.'],
+  ])
+    assert.equal(offersForRent(title, text), true, `${title} ${text}`);
+  for (const [title, text] of [
+    ['Wiese', 'Derzeit verpachtet, Pacht 100 € im Jahr.'],
+    ['Bauplatz', 'Finanzierung ab 90 € im Monat möglich.'],
+    ['Gartenland, Rate 90 €/Monat', ''],
+    ['Imkerwiese', 'Ich könnte sie auch zu verpachten anbieten, würde sie aber auch verkaufen.'],
+    ['Wiese', 'Die Fläche ist nicht verpachtet. Verpachtung alternativ möglich.'],
+    ['Wiese zu verkaufen', 'Verpachtet für 20 € Pacht, 2 € monatlich.'],
+  ])
+    assert.equal(offersForRent(title, text), false, `${title} ${text}`);
 });

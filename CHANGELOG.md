@@ -4,6 +4,7 @@ Neueste Änderungen zuerst. Ältere Prüfberichte liegen in [docs/archiv](docs/a
 
 ## Investitionssuche für kleine Budgets
 
+- Behoben: `npm run option` hielt Miet- und Pachtangebote (etwa „ab 350 €/Monat“) für Verkäufe.
 - Behoben: `npm run forest` brach ab, wenn nur die Baumartenkarte nicht lesbar war. Höhe und Masse werden jetzt trotzdem gemessen.
 - Bauplatzsuche: Anzeigen mit einem über 120 Tage alten Katalogstand gelten als vermutlich verkauft und heißen „nicht prüfbar“ statt „knapp“.
 - Neuer Befehl `npm run landuse` (`src/land-use.mjs`, `src/harvest-garden.mjs`, `src/court-yards.mjs`, `src/towns.json`): sucht Äcker nahe Städten für einen Selbsterntegarten sowie Lagerplätze und Garagengrundstücke aus Zwangsversteigerungen. Der Selbsterntegarten ist nach unabhängiger Prüfung vorsichtiger gerechnet (niedrigerer Preis, höhere Kosten und Stunden, weniger vermietete Parzellen).
