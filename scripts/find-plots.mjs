@@ -39,7 +39,15 @@ if (!failedRun(found.cards, found.errors)) {
     known.map((url) => ({ offer: { url } })),
   );
   found.known = known.slice(-5000);
-  const report = plotsMarkdown(found);
+  const { readReviews, reviewedSection, splitReviewed } = await import('../src/lot-reviews.mjs');
+  const { open, down } = splitReviewed(
+    found.candidates,
+    readReviews(join(values.dir, '..', 'pruefungen.json')),
+    (c) => c.offer,
+  );
+  const report = [plotsMarkdown({ ...found, candidates: open }), ...reviewedSection(down)].join(
+    '\n\n',
+  );
   mkdirSync(values.dir, { recursive: true });
   writeFileSync(join(values.dir, 'bericht.md'), report);
   writeFileSync(data, JSON.stringify(found, null, 2));

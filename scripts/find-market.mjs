@@ -38,7 +38,7 @@ const {
 } = await import('../src/market-scan.mjs');
 const { collect, runningLot } = await import('../src/diia-sales.mjs');
 const { rejudge } = await import('../src/auction-parcels.mjs');
-const { applyReviews, readReviews, reviewedSection, turnedDown } =
+const { applyReviews, readReviews, reviewedSection, splitReviewed, turnedDown } =
   await import('../src/lot-reviews.mjs');
 const { marketShort } = await import('../src/market-short.mjs');
 const { marketQuestions, readParking } = await import('../src/market-questions.mjs');
@@ -104,10 +104,18 @@ const open = {
   offers: found.offers.filter((o) => !turnedDown(o)),
   court_lapsed: found.court_lapsed?.filter((o) => !turnedDown(o)),
 };
+const down = [];
+for (const run of runs) {
+  const split = splitReviewed(run.candidates, reviews);
+  run.candidates = split.open;
+  down.push(...split.down);
+}
 const report = [
   marketMarkdown(open, runs),
   ...reviewedSection([
-    ...new Map([...found.offers, ...(found.court_lapsed ?? [])].map((o) => [o.url, o])).values(),
+    ...new Map(
+      [...found.offers, ...(found.court_lapsed ?? []), ...down].map((o) => [o.url, o]),
+    ).values(),
   ]),
 ].join('\n\n');
 mkdirSync(values.dir, { recursive: true });

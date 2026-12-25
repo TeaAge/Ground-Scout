@@ -38,7 +38,15 @@ const found = await findGardens({
 });
 const { failedRun } = await import('../src/run-report.mjs');
 if (!failedRun(found.cards || found.candidates.length || found.zones?.length, found.errors)) {
-  const report = gardensMarkdown(found);
+  const { readReviews, reviewedSection, splitReviewed } = await import('../src/lot-reviews.mjs');
+  const { open, down } = splitReviewed(
+    found.candidates,
+    readReviews(join(values.dir, '..', 'pruefungen.json')),
+    (c) => c.offer,
+  );
+  const report = [gardensMarkdown({ ...found, candidates: open }), ...reviewedSection(down)].join(
+    '\n\n',
+  );
   mkdirSync(values.dir, { recursive: true });
   writeFileSync(join(values.dir, 'bericht.md'), report);
   writeFileSync(join(values.dir, 'daten.json'), JSON.stringify(found, null, 2));

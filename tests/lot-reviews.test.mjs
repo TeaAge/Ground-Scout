@@ -5,9 +5,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   applyReviews,
+  lotKey,
   noteReview,
   readReviews,
   reviewedSection,
+  splitReviewed,
   turnedDown,
 } from '../src/lot-reviews.mjs';
 
@@ -45,4 +47,19 @@ test('a review needs a link, a price and a reason, and replaces the earlier one'
   assert.throws(() => noteReview(file, { url, note: 'x' }), /Höchstpreis/);
   assert.throws(() => noteReview(file, { url, max_eur: 1 }), /Grund/);
   assert.throws(() => noteReview(file, { max_eur: 1, note: 'x' }), /Link/);
+});
+
+test('one review counts for the same lot on every site and inside a finding', () => {
+  const at = (host) => `https://www.${host}/objekt/D26-04-047.html?cHash=1`;
+  assert.equal(lotKey(at('a.example')), lotKey(at('b.example')));
+  const after = (price_eur) => ({
+    offer: { url: at('b.example'), price_eur, price_kind: 'Nachverkauf' },
+  });
+  const { open, down } = splitReviewed(
+    [after(4500), after(6000)],
+    [{ url: at('a.example'), max_eur: 3700, note: 'Außenbereich' }],
+    (x) => x.offer,
+  );
+  // Sellers may come down by a quarter after the auction.
+  assert.deepEqual([open[0].offer.price_eur, down[0].price_eur], [4500, 6000]);
 });

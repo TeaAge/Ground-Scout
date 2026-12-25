@@ -36,7 +36,12 @@ const found = await findParking({
   earlier,
   sparkasse: sparkasseParking,
 });
-const report = parkingMarkdown(found);
+const { readReviews, reviewedSection, splitReviewed } = await import('../src/lot-reviews.mjs');
+const { open, down } = splitReviewed(
+  found.offers,
+  readReviews(join(values.dir, '..', 'pruefungen.json')),
+);
+const report = [parkingMarkdown({ ...found, offers: open }), ...reviewedSection(down)].join('\n\n');
 mkdirSync(values.dir, { recursive: true });
 writeFileSync(join(values.dir, 'bericht.md'), report);
 writeFileSync(data, JSON.stringify(found, null, 2));

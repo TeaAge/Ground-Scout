@@ -31,8 +31,17 @@ const result = await huntInvestments({
   budget_eur: Number(values.budget),
   strategies: values.only.split(','),
 });
+// Lots turned down by hand leave the report; the data keeps them.
+const { readReviews, reviewedSection, splitReviewed } = await import('../src/lot-reviews.mjs');
+const { open, down } = splitReviewed(
+  result.candidates,
+  readReviews(join(values.dir, '..', 'pruefungen.json')),
+);
 mkdirSync(values.dir, { recursive: true });
-writeFileSync(join(values.dir, 'bericht.md'), huntMarkdown(result));
+writeFileSync(
+  join(values.dir, 'bericht.md'),
+  [huntMarkdown({ ...result, candidates: open }), ...reviewedSection(down)].join('\n\n'),
+);
 writeFileSync(join(values.dir, 'daten.json'), JSON.stringify(result, null, 2));
 
 // Numbers repeat in every district.
