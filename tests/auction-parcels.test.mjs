@@ -11,6 +11,9 @@ import {
   valuation,
   pickParcel,
   statedParcels,
+  stripShare,
+  thuringianParcel,
+  tilesAround,
 } from '../src/auction-parcels.mjs';
 import { finishOffers } from '../src/market-scan.mjs';
 import { diiaDetail, offer, euro } from '../src/market-sources.mjs';
@@ -47,7 +50,6 @@ test('one decimal does not become the price', () => {
 test('asks each register in its own way', () => {
   const stated = { district: 'Gusow', section: '2', number: '45/2' };
   assert.match(lookupURL('br', stated, [4e5, 5.8e6]), /flstnrzae.*45.*flstnrnen/);
-  assert.match(lookupURL('th', stated, [6e5, 5.6e6]), /BBOX=/);
   assert.match(lookupURL('he', stated, [5e5, 5.6e6]), /cp%3Alabel/);
 });
 
@@ -130,9 +132,19 @@ test('limits requests per host and reuses results', async () => {
   await read('https://a.invalid/1');
   await assert.rejects(read('https://a.invalid/2'), { code: 'LIMIT' });
   let calls = 0;
-  const known = { ...lot, latitude: 52, longitude: 13, parcel_check: { checked_at: '2026-01-01' } };
-  await auctionParcelChecks([known], { fetcher: async () => calls++, today: '2026-01-20' });
+  const checked = (parcels) => ({
+    ...lot,
+    latitude: 52,
+    longitude: 13,
+    parcel_check: { checked_at: '2026-01-01', parcels },
+  });
+  const run = (o) =>
+    auctionParcelChecks([o], { fetcher: async () => calls++, pauseMs: 0, today: '2026-01-20' });
+  await run(checked([{ number: '1' }]));
   assert.equal(calls, 0);
+  // A parcel that was not found is looked for again.
+  await run(checked([]));
+  assert.ok(calls > 0);
 });
 
 // A garden in a building zone that the zoning plan keeps as forest.
@@ -174,4 +186,49 @@ test('hidden page templates are no facts', () => {
   );
   assert.equal(page.dealers_only, false);
   assert.equal(page.bid_step_eur, 200);
+});
+
+test('counts ground in parcels too narrow to use alone', () => {
+  const box = (w, l) => ({
+    area_m2: w * l,
+    rings: [
+      [
+        [0, 0],
+        [w, 0],
+        [w, l],
+        [0, l],
+        [0, 0],
+      ],
+    ],
+  });
+  assert.equal(stripShare([box(5, 700), box(50, 70)]), 50);
+  assert.equal(stripShare([box(50, 70)]), 0);
+  // Checks kept without an outline claim nothing.
+  assert.equal(stripShare([{ area_m2: 3500, rings: [] }]), 0);
+});
+
+test('Thuringia: squares of one grid are read from the address outwards', async () => {
+  const spot = [600600, 5601000];
+  const tiles = tilesAround(spot);
+  assert.equal(tiles.length, 25);
+  assert.deepEqual(tiles[0], [600600, 5601000]);
+  // Another address in the same square asks for the same ones.
+  assert.deepEqual(tilesAround([600700, 5600900])[0], tiles[0]);
+  const parcel = `<ave:Flurstueck gml:id="a"><ave:flaeche>3929</ave:flaeche><ave:flurstnr>1592</ave:flurstnr><ave:gemarkung>Musterdorf</ave:gemarkung><ave:flur>Flur 22</ave:flur><gml:posList>601800 5600500 601850 5600500 601850 5600580 601800 5600580 601800 5600500</gml:posList></ave:Flurstueck>`;
+  const asked = [];
+  const fetcher = async (url) => {
+    const box = new URL(url).searchParams.get('BBOX').split(',').map(Number);
+    asked.push(box);
+    const here = box[0] <= 601800 && box[2] >= 601850 && box[1] <= 5600500 && box[3] >= 5600580;
+    return { text: `<wfs:FeatureCollection>${here ? parcel : ''}</wfs:FeatureCollection>` };
+  };
+  const stated = { district: 'Musterdorf', section: '22', number: '1592', area_m2: 3929 };
+  const hit = await thuringianParcel(stated, spot, fetcher);
+  assert.equal(hit.parcel.area_m2, 3929);
+  assert.ok(asked.length < 9);
+  asked.length = 0;
+  // Without Flur and size every near square is read before one hit counts.
+  const loose = { district: 'Musterdorf', section: null, number: '1592', area_m2: null };
+  assert.ok((await thuringianParcel(loose, spot, fetcher)).parcel);
+  assert.equal(asked.length, 9);
 });

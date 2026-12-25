@@ -37,6 +37,7 @@ import {
   judgePlot,
   parcelSlope,
   PLOT_FINDER,
+  widthOf,
   textFaults,
   zonedFor,
 } from './plot-finder.mjs';
@@ -48,7 +49,8 @@ export const AUCTION_PARCELS = {
   kinds: ['start', 'mindest', 'verkehrswert'],
   lots: 60,
   requests_per_host: 100,
-  parcels_per_lot: 8,
+  parcels_per_lot: 16,
+  strip_m: 10,
   reuse_days: 30,
   area_tolerance: 0.05,
   // A district of the same name further away from the postcode is another place.
@@ -168,8 +170,6 @@ export const isCandidate = (o, budget_eur = Infinity) =>
 const literal = (s) => String(s).replace(/[<>&*]/g, '');
 export function lookupURL(state, stated, spot, half = 8000) {
   const [above, below] = stated.number.split('/');
-  // Thuringia's register allows no filter: the surroundings of the address are read.
-  if (state === 'th') return parcelsURL(state, spot, 2500);
   if (CADASTRE[state].json) {
     const url = geoJSONParcelsURL(state, spot, 6000);
     return `${url}&flstnrzae=${above}`;
@@ -370,6 +370,14 @@ function blockers(o) {
 export const nextBid = (o) => (o.bid_eur ? o.bid_eur + (o.bid_step_eur ?? 0) : (o.price_eur ?? 0));
 
 // The highest bid and the verdict, from facts already gathered.
+// Percent of the ground in parcels too narrow to work or fence alone.
+export function stripShare(parcels) {
+  const thin = parcels.filter(
+    (p) => p.rings?.[0]?.length > 3 && widthOf(p) < AUCTION_PARCELS.strip_m,
+  );
+  return Math.round((sum(thin) / (sum(parcels) || 1)) * 100);
+}
+
 export function judgeLot(o, facts, { budget_eur = 30000 } = {}) {
   const { parcels, use, value, road_access, slope_pct, flood, zoned, monument, note } = facts;
   const area = sum(parcels);
@@ -382,6 +390,11 @@ export function judgeLot(o, facts, { budget_eur = 30000 } = {}) {
     warnings.push(`Fläche unsicher: Kataster ${num(area)} m², Angebot ${num(stated)} m².`);
   if (road_access === false) warnings.push('Laut Kataster grenzt kein Weg an.');
   if (road_access == null) warnings.push('Zufahrt ungeprüft.');
+  const strips = stripShare(parcels);
+  if (strips >= 25)
+    warnings.push(
+      `Schmale Streifen: ${num(strips)} % der Fläche liegen in Flurstücken unter ${AUCTION_PARCELS.strip_m} m Breite.`,
+    );
   if (slope_pct >= PLOT_FINDER.sloping_pct) warnings.push(`Hang ${num(slope_pct)} %.`);
   if (flood?.length) warnings.push(`Hochwasser: ${flood.join(', ')}.`);
   if (flood?.unread) warnings.push(flood.unread);
@@ -538,6 +551,38 @@ async function hessianParcel(asked, spot, fetcher, store) {
   return pickParcel(list, { ...asked, district: district.name }, { spot: at });
 }
 
+// Thuringia's register allows no filter and stops at 3000 parcels, fewer than one village has
+// around it. Squares of a fixed grid are read from the address outwards until the parcel shows up;
+// the grid is the same for every lot, so lots of one place share the answers.
+const TILE_M = 1200;
+export function tilesAround([x, y], rings = 2) {
+  const [i, j] = [Math.floor(x / TILE_M), Math.floor(y / TILE_M)];
+  const middle = (n) => (n + 0.5) * TILE_M;
+  const tiles = [];
+  for (let a = -rings; a <= rings; a++)
+    for (let b = -rings; b <= rings; b++) tiles.push([middle(i + a), middle(j + b)]);
+  const away = ([p, q]) => Math.hypot(p - x, q - y);
+  return tiles.sort((p, q) => away(p) - away(q));
+}
+export async function thuringianParcel(asked, spot, fetcher, code) {
+  // Number, Flur and size together mean one parcel, so the first hit ends the search. With less,
+  // a second parcel of that number may lie further out: the near squares are all read first.
+  const certain = asked.section && asked.area_m2 && !asked.soft;
+  const found = new Map();
+  let last = null;
+  for (const tile of tilesAround(spot, certain ? 2 : 1)) {
+    // A little wider than the grid, so that a parcel on the line is whole.
+    const { text } = await fetcher(parcelsURL('th', tile, TILE_M / 2 + 10), REGISTER);
+    if (!/FeatureCollection/.test(text ?? '')) throw new Error('Kataster nicht lesbar');
+    for (const p of readParcels(text))
+      if (p.number === asked.number && (!code || p.district === code))
+        found.set(`${p.district}|${p.section}|${p.number}`, p);
+    last = pickParcel([...found.values()], asked, { spot });
+    if (certain && last.parcel) return last;
+  }
+  return last;
+}
+
 async function facts(o, stated, fetcher, from = null, districts = null) {
   const state = o.state;
   const at = from ?? o;
@@ -552,6 +597,7 @@ async function facts(o, stated, fetcher, from = null, districts = null) {
       stated.length === 1 && !one.area_m2 ? { ...one, area_m2: o.area_m2, soft: true } : one;
     const lookUp = async (asked) => {
       if (state === 'he') return hessianParcel(asked, spot, fetcher, districts);
+      if (state === 'th') return thuringianParcel(asked, spot, fetcher, codes.get(s.district));
       const { text } = await fetcher(lookupURL(state, asked, spot), REGISTER);
       if (!/FeatureCollection/.test(text ?? '')) throw new Error('Kataster nicht lesbar');
       const code = codes.get(s.district);
@@ -643,7 +689,8 @@ async function facts(o, stated, fetcher, from = null, districts = null) {
 const fresh = (o, today) =>
   o.parcel_check &&
   (Date.parse(today) - Date.parse(o.parcel_check.checked_at)) / 86_400_000 <=
-    AUCTION_PARCELS.reuse_days;
+    // A parcel that was not found may be found tomorrow: the register or the text has changed.
+    (o.parcel_check.parcels?.length ? AUCTION_PARCELS.reuse_days : 0);
 
 export function applyParcelCheck(o, check) {
   o.parcel_check = check;
@@ -754,7 +801,7 @@ export async function auctionParcelChecks(
 
 // Warnings judgeLot writes itself; whatever else stands there is a note from the reading.
 const OWN_WARNING =
-  /^(?:Früherer Termin|Fläche unsicher|Laut Kataster|Zufahrt ungeprüft|Hang |Hochwasser|Bodendenkmal|Höchstgebot unter)/;
+  /^(?:Früherer Termin|Fläche unsicher|Laut Kataster|Zufahrt ungeprüft|Schmale Streifen|Hang |Hochwasser|Bodendenkmal|Höchstgebot unter)/;
 // Older checks kept no facts: what the warnings and fields still say.
 function factsOf(check) {
   if (check.facts) {
