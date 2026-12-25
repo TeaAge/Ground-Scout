@@ -295,3 +295,35 @@ test('a derelict hut costs its removal before the price counts as cheap', () => 
   assert.equal(ruin.max_price_eur, Math.max(0, plain.max_price_eur - 4500));
   assert.match(ruin.reasons[0], /4\.500\s€ für Rückbau/);
 });
+
+test('a general rest of a street name is no partial match', () => {
+  const offer = { ...jena, text: 'Garten am Ziegenhainer Oberweg.' };
+  assert.deepEqual(placeNames(offer), ['ziegenhaineroberweg']);
+  const zones = [listed('freizeit', 17, 'Ammerbacher Oberweg', 'Ammerbach')];
+  assert.equal(matchZones(offer, placeNames(offer), zones).basis, 'town');
+});
+
+test('the value of an allotment zone is not called a leisure garden', async () => {
+  const zones = [
+    listed('freizeit', 5, 'An der Schindgasse', 'Kunitz'),
+    listed('kleingarten', 3, 'KGA Am Hang', 'Kunitz'),
+  ];
+  const offer = { ...jena, latitude: null, price_eur: 2000 };
+  const mixed = await checkZoneGarden({ ...offer, text: 'In Kunitz.' }, none, { zones });
+  assert.deepEqual([mixed.zone_kind, mixed.value_m2], ['freizeit', 5]);
+  const said = { ...offer, text: 'Kleingarten in Kunitz.' };
+  const allotment = await checkZoneGarden(said, none, { zones });
+  assert.deepEqual([allotment.zone_kind, allotment.value_m2], ['kleingarten', 3]);
+});
+
+test('towns of one name keep their qualifier', () => {
+  const zones = [
+    listed('freizeit', 5, 'a', 'x', 'Herzberg (Elster)'),
+    listed('freizeit', 9, 'b', 'y', 'Herzberg (Mark)'),
+  ];
+  const at = (location, district) =>
+    matchZones({ state: 'br', title: 'Garten', text: '', location, district }, [], zones);
+  assert.equal(at('04916 Herzberg (Elster)').town, 'Herzberg (Elster)');
+  assert.equal(at('04916 Herzberg'), null);
+  assert.equal(at('04916 Herzberg', '12062').town, 'Herzberg (Elster)');
+});

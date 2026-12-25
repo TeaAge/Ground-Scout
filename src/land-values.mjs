@@ -10,6 +10,16 @@ const norm = (name) =>
     .replace(/\s+/g, ' ')
     .trim();
 const short = (name) => norm(name).split(/\/| b\. | bei |, /)[0];
+// "Herzberg (Elster)" and "Falkenberg/Elster": the name and what tells it from its namesakes.
+const QUALIFIER = /\s*\((.*?)\)|\/([^,]+)/;
+export const qualifier = (name) => {
+  const found = QUALIFIER.exec(norm(name));
+  return (found?.[1] ?? found?.[2] ?? '').trim();
+};
+export const bare = (name) => short(norm(name).replace(/\(.*?\)/g, ' '));
+// Different qualifiers are different places; a missing one fits any.
+export const fitsQualifier = (a, b) =>
+  !qualifier(a) || !qualifier(b) || qualifier(a) === qualifier(b);
 const COMMON = /^(?:nord|süd|ost|west|mitte|zentrum|stadt|dorf|siedlung|neustadt)$/;
 
 // The municipality of the text behind the postcode; a village name only if one place has it.
@@ -17,14 +27,26 @@ export function placeOf(offer, list = LIST) {
   const state = list[offer.state];
   const after = /\b\d{5}\s+(.+)$/.exec(offer.location ?? '')?.[1];
   if (!state || !after) return null;
-  const town = norm(after.split(/,| OT\b| Ortsteil\b|\(| - /)[0]);
+  const town = norm(after.split(/,| OT\b| Ortsteil\b| - /)[0]);
   const whole = state.bau.filter((row) => !row[2]);
   let hits = whole.filter((row) => norm(row[0]) === town);
-  if (!hits.length) hits = whole.filter((row) => short(row[0]) === short(town));
+  if (!hits.length)
+    hits = whole.filter((row) => bare(row[0]) === bare(town) && fitsQualifier(row[0], town));
   if (!hits.length) {
-    const villages = state.bau.filter((row) => row[2] && norm(row[2]) === town);
+    // "Falkenhagen (Mark)" is not the village Falkenhagen of some other municipality.
+    const villages = state.bau.filter(
+      (row) =>
+        row[2] &&
+        bare(row[2]) === bare(town) &&
+        (!qualifier(town) ||
+          qualifier(row[2]) === qualifier(town) ||
+          bare(row[0]) === qualifier(town)),
+    );
     hits = whole.filter((w) => villages.some((v) => v[0] === w[0] && v[1] === w[1]));
   }
+  // The district key of the postcode decides between namesakes.
+  if (hits.length > 1 && offer.district)
+    hits = hits.filter((row) => row[1].startsWith(offer.district));
   // Two municipalities of one name: the advert does not say which.
   if (hits.length !== 1) return null;
   const [name, district] = hits[0];

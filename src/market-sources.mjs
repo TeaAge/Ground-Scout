@@ -35,6 +35,7 @@ export const LANDS = [
 
 // Newer sources are only read where a readable robots.txt allows it.
 const STRICT = { robots_policy: 'respect' };
+const ONE_PAGE = { ...STRICT, detail: true };
 const REFUSED = /\b(?:401|403|429)\b|captcha/i;
 const area = (text) => {
   const m = /(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d+))?\s*(?:m²|m2\b|qm\b)/i.exec(text ?? '');
@@ -669,7 +670,7 @@ export async function sparkasseExposes(
     let detail = null;
     if (wanted && asked < max) {
       asked++;
-      detail = await own.get(o.url, sparkasseDetail, STRICT);
+      detail = await own.get(o.url, sparkasseDetail, ONE_PAGE);
     } else if (wanted) unread++;
     out.push(detail ? withExpose(o, detail, today) : o);
   }
@@ -800,7 +801,8 @@ export function reader(source, { fetcher = fetchPublic, pauseMs = 600 } = {}) {
   const errors = [];
   let stopped = false;
   let asked = 0;
-  const get = async (url, parse, options = {}) => {
+  // `detail`: one page about one offer; its failure says nothing about the source.
+  const get = async (url, parse, { detail = false, ...options } = {}) => {
     if (stopped) return null;
     if (asked++ && pauseMs) await new Promise((r) => setTimeout(r, pauseMs));
     try {
@@ -810,7 +812,12 @@ export function reader(source, { fetcher = fetchPublic, pauseMs = 600 } = {}) {
     } catch (e) {
       const error = String(e.message || e).slice(0, 200);
       stopped = REFUSED.test(error);
-      errors.push({ source, url, error: stopped ? `${error} Quelle abgebrochen.` : error });
+      errors.push({
+        source,
+        url,
+        error: stopped ? `${error} Quelle abgebrochen.` : error,
+        ...(detail && !stopped && e.code !== 'BLOCKED' && { detail }),
+      });
       return null;
     }
   };
@@ -860,7 +867,7 @@ export const SOURCES = {
     const url = 'https://www.diia.de/?page=objectListRunning&thema=auctions';
     const lots = (await read.get(url, diiaList)) ?? [];
     for (const lot of lots) {
-      const detail = await read.get(lot.url, diiaDetail);
+      const detail = await read.get(lot.url, diiaDetail, { detail: true });
       if (!detail) continue;
       // The page starts with the bidding tool; access and rights are named in the description.
       const at = detail.text.search(/Zum Aufruf|Zusammenfassung/);
@@ -1007,7 +1014,7 @@ export const SOURCES = {
     const links = (await read.get(url, lmbvList, STRICT)) ?? [];
     if (links.length > 10) read.limit(`Grenze von 10 Angebotsseiten erreicht (${links.length}).`);
     for (const link of links.slice(0, 10)) {
-      const found = await read.get(link, lmbvDetail, STRICT);
+      const found = await read.get(link, lmbvDetail, ONE_PAGE);
       if (found) offers.push(found);
     }
     return offers;
@@ -1050,7 +1057,7 @@ export async function townOffers(
       const found = [...page.inline];
       for (const [link, label] of page.follow) {
         const read = (html) => townDetail(html, { ...context, url: link, label });
-        const detail = await own.get(link, read, STRICT);
+        const detail = await own.get(link, read, ONE_PAGE);
         if (detail) found.push(detail);
       }
       // Overview and offer page can name the same land: then only the entry with a price stays.

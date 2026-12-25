@@ -220,7 +220,7 @@ const flat = (text) =>
     .replace(/straße|strasse|str\./g, 'str')
     .replace(/[^\p{L}]/gu, '');
 const STREET =
-  /(?:(?<![\p{L}-])(?:An der |Am |Alte |Neue )?[A-ZÄÖÜ][\p{L}]+(?:er|sche[rn]?) (?:Straße|Str\.|Weg|Chaussee|Allee|Damm|Gasse|Landstraße)|(?<![\p{L}-])[A-ZÄÖÜ][\p{L}-]*(?:straße|strasse|str\.|weg|gasse|allee|damm|chaussee))(?![\p{L}])/gu;
+  /(?:(?<![\p{L}-])(?:An der |Am |Alte |Neue )?[A-ZÄÖÜ][\p{L}]+(?:er|sche[rn]?) (?:Straße|Str\.|Weg|Oberweg|Unterweg|Mittelweg|Stichweg|Chaussee|Allee|Damm|Gasse|Landstraße)|(?<![\p{L}-])[A-ZÄÖÜ][\p{L}-]*(?:straße|strasse|str\.|weg|gasse|allee|damm|chaussee))(?![\p{L}])/gu;
 const FIELD =
   /(?:Gewann|Flurname|Flurbezeichnung|Lagebezeichnung)\s*:?\s*[„"']?((?:(?:Am|An der|Im|In den|Auf der|Unter dem) )?[A-ZÄÖÜ][\p{L}-]+)/gu;
 // Words for any path, not the name of one.
@@ -394,10 +394,18 @@ export function judgeNamed({ offer, match, budget_eur = 30000 }) {
       share_low_pct: Math.round((offer.price_eur / (low * offer.area_m2)) * 100),
       reason: `Gartenzonen in ${match.town}: ${spanText([low, high])}. Kein Name passt: nur Orientierung.`,
     };
-  const kind = Object.values(ZONE_CODES).find((k) => match.zones.some((z) => z.kind === k));
-  const judged = judgeZone({ offer, zone: { kind, eur_m2: low }, sure: false, budget_eur });
+  // Allotments are meant only where the advert says so or nothing else fits.
+  const allotment = /kleingarten|\bKGA\b/i.test(`${offer.title} ${offer.text}`);
+  const others = match.zones.filter((z) => z.kind !== 'kleingarten');
+  const zones = match.basis === 'name' || allotment || !others.length ? match.zones : others;
+  const [from] = range(zones);
+  // Kind and value come from the same zone.
+  const { kind } = Object.values(ZONE_CODES)
+    .flatMap((k) => zones.filter((z) => z.kind === k))
+    .find((z) => z.eur_m2 === from);
+  const judged = judgeZone({ offer, zone: { kind, eur_m2: from }, sure: false, budget_eur });
   const labels = [
-    ...new Set(match.zones.map((z) => [z.name, z.district].filter(Boolean).join(', Gemarkung '))),
+    ...new Set(zones.map((z) => [z.name, z.district].filter(Boolean).join(', Gemarkung '))),
   ];
   const how = match.basis === 'name' ? 'den Namen' : 'den Ortsteil';
   return {
@@ -405,13 +413,13 @@ export function judgeNamed({ offer, match, budget_eur = 30000 }) {
     max_price_eur: null,
     max_price_poor_eur: null,
     by: match.basis,
-    range: [low, high],
+    range: range(zones),
     zone_names: labels,
     reasons: [
       judged.reasons[0],
       `Über ${how} zugeordnet: ${labels.slice(0, 3).join('; ')}${labels.length > 3 ? ' u. a.' : ''}.`,
-      ...(high > low
-        ? [`Spanne ${spanText([low, high])}, verglichen mit dem niedrigsten Wert.`]
+      ...(range(zones)[1] > from
+        ? [`Spanne ${spanText(range(zones))}, verglichen mit dem niedrigsten Wert.`]
         : []),
       'Flurstück unbestätigt: Nummer vom Verkäufer erfragen.',
     ],

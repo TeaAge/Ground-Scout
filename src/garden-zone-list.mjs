@@ -1,6 +1,8 @@
 // All official garden zones of a state, read once a year (scripts/update-garden-zones.mjs), so that
 // an advert without a parcel can still be matched by the names it gives.
 import stored from './garden-zone-list.json' with { type: 'json' };
+import values from './land-values.json' with { type: 'json' };
+import { bare, fitsQualifier, qualifier } from './land-values.mjs';
 
 export const zoneList = stored;
 // Order of the kinds: a garden use goes before allotments and recreation building land.
@@ -49,15 +51,39 @@ const townOf = (offer) =>
     .split(/\s+OT\s+|,|\s+-\s+/)[0]
     .trim();
 
+const main = (name) => String(name ?? '').split(',')[0];
+// Towns of one name with different qualifiers: only the district key of the offer can tell.
+function namesakes(offer, zones) {
+  if (new Set(zones.map((z) => qualifier(main(z.town))).filter(Boolean)).size < 2) return zones;
+  const inDistrict = (town) =>
+    values[offer.state]?.bau.some(
+      (row) =>
+        row[1].startsWith(offer.district) &&
+        bare(row[0]) === bare(town) &&
+        qualifier(row[0]) === qualifier(town),
+    );
+  const own = offer.district ? zones.filter((z) => inDistrict(main(z.town))) : [];
+  return own.length ? own : Object.assign([], { unsure: true });
+}
+
 // The municipality of an advert and its garden zones; the town may also be one of its villages.
 export function townZones(offer, zones = zonesOf(offer.state)) {
   const town = townOf(offer);
   if (!town) return { town, zones: [] };
   for (const name of [town, town.split('-')[0]]) {
-    const hit = zones.filter((z) => place(z.town) === place(name));
+    const hit = namesakes(
+      offer,
+      zones.filter((z) => place(z.town) === place(name) && fitsQualifier(main(z.town), name)),
+    );
     if (hit.length) return { town: hit[0].town, zones: hit };
+    if (hit.unsure) return { town, zones: [] };
   }
-  const villages = zones.filter((z) => z.district && place(z.district) === place(town));
+  const villages = zones.filter(
+    (z) =>
+      z.district &&
+      place(z.district) === place(town) &&
+      (!qualifier(town) || bare(main(z.town)) === qualifier(town)),
+  );
   if (new Set(villages.map((z) => z.town)).size !== 1) return { town, zones: [] };
   return { town: villages[0].town, zones: zones.filter((z) => z.town === villages[0].town) };
 }

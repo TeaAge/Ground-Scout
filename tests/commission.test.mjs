@@ -3,8 +3,21 @@ import assert from 'node:assert/strict';
 import { commissionOf, feeOf, lessFee } from '../src/commission.mjs';
 import { valueModel } from '../src/garden-deals.mjs';
 import { farmPlaceValue, buildingPlaceValue, placeOf } from '../src/land-values.mjs';
-import { assess, courtTitles, COURT_GUESS, placeValue, takeOver } from '../src/market-scan.mjs';
-import { lotArea, sparkasseDetail, sparkasseExposes, withExpose } from '../src/market-sources.mjs';
+import {
+  assess,
+  courtTitles,
+  COURT_GUESS,
+  placeValue,
+  scanMarket,
+  takeOver,
+} from '../src/market-scan.mjs';
+import {
+  lotArea,
+  SOURCES,
+  sparkasseDetail,
+  sparkasseExposes,
+  withExpose,
+} from '../src/market-sources.mjs';
 import { streetOfLocation } from '../src/plot-finder.mjs';
 
 test('a named commission is read as share, sum or minimum', () => {
@@ -218,4 +231,108 @@ test('an exposé gives commission and words but no contact', async () => {
   assert.match(errors[0].error, /Grenze von 0/);
   await sparkasseExposes([second], read, context);
   assert.equal(asked, 1);
+});
+
+test('"vom Kaufpreis" is the basis of the rate', () => {
+  for (const said of [
+    'Die Käuferprovision beträgt vom Kaufpreis 7,14 %.',
+    'Provision bezogen auf den notariell beurkundeten Kaufpreis: 7,14 %',
+  ])
+    assert.equal(commissionOf(said, 20000).eur, 1428);
+  assert.equal(commissionOf('Die Courtage aus dem Kaufpreis beträgt 3.000 €.', 20000).eur, 3000);
+});
+
+test('negated, seller-paid and unrelated figures are no commission', () => {
+  for (const said of [
+    'Keine Käuferprovision. Verkäuferprovision 3,57 %.',
+    'Die Provision in Höhe von 3,57 % trägt der Verkäufer.',
+    'Provision vom Verkäufer bezahlt. Sonderumlage 2.000 €.',
+    'Käuferprovision: keine. Hanglage mit 12 % Gefälle.',
+    'Ohne Provision. Grundsteuer 120 € jährlich.',
+    'Courtagefrei, Rendite 5 % Provision nicht.',
+  ])
+    assert.deepEqual(commissionOf(said, 20000), { eur: 0, label: 'keine' }, said);
+  assert.equal(commissionOf('Käuferprovision 3 %, ebenso zahlt der Verkäufer.', 20000).eur, 600);
+});
+
+test('a place keeps its qualifier; the district decides between namesakes', () => {
+  const list = {
+    br: {
+      bau: [
+        ['Herzberg (Elster)', '12062', '', 9, 26, 90],
+        ['Herzberg (Mark)', '12068', '', 35, 42, 50],
+        ['Pritzwalk', '12070', '', 20, 20, 20],
+        ['Pritzwalk', '12070', 'Falkenhagen', 20, 20, 20],
+      ],
+    },
+  };
+  const at = (location, district) => placeOf({ state: 'br', location, district }, list)?.name;
+  assert.equal(at('04916 Herzberg (Elster)'), 'Herzberg (Elster)');
+  assert.equal(at('16835 Herzberg/Mark'), 'Herzberg (Mark)');
+  assert.equal(at('04916 Herzberg'), undefined);
+  assert.equal(at('04916 Herzberg', '12062'), 'Herzberg (Elster)');
+  assert.equal(at('16928 Falkenhagen'), 'Pritzwalk');
+  assert.equal(at('15306 Falkenhagen (Mark)'), undefined);
+});
+
+test('a value from the place or the point is no check of a parcel', () => {
+  const same = { area_m2: 800, price_eur: 9000, status: 'nicht prüfbar' };
+  const old = ['Ortswert', 'grundradar.de'].map((value_source) => ({
+    ...same,
+    url: value_source,
+    value_source,
+    value_eur_m2: 20,
+    point_asked_at: value_source === 'Ortswert' ? undefined : '2030-01-01',
+    reasons: ['Nicht geprüft: Prüfumfang je Lauf erreicht.'],
+  }));
+  const offers = old.map((o) => ({ ...same, url: o.url, reasons: o.reasons }));
+  takeOver(offers, old, { earlier_at: '2030-01-01', today: '2030-01-02' });
+  assert.deepEqual(
+    offers.map((o) => [o.checked_at, o.value_eur_m2]),
+    [
+      [undefined, undefined],
+      [undefined, 20],
+    ],
+  );
+});
+
+test('one missing exposé does not keep old offers of the source', async () => {
+  const estate = (id) => ({
+    id,
+    estateTypeGroupingId: 397,
+    title: 'Baugrundstück',
+    subtitle: '07570 Weida',
+    priceData: { numeric: 20000 },
+    mainFacts: [{ name: 'propertySpace', numeric: id === 'A' ? 500 : 612 }],
+  });
+  const list = JSON.stringify({ pageCount: 1, estates: [estate('A'), estate('B')] });
+  const page =
+    '<script id="__NEXT_DATA__">{"props":{"pageProps":{"estate":{"frontendItems":[]}}}}</script>';
+  const sold = {
+    source: 'sparkasse',
+    url: 'https://immobilien.sparkasse.de/expose/C.html',
+    title: 'Baugrundstück',
+    text: '',
+    location: '07570 Weida',
+    state: 'th',
+    price_eur: 15000,
+    price_kind: 'fest',
+    area_m2: 800,
+    seen_at: '2030-01-01',
+  };
+  const scan = (broken) =>
+    scanMarket({
+      sources: { sparkasse: SOURCES.sparkasse },
+      fetcher: async (url) => {
+        if (broken.test(url)) throw new Error('HTTP 404');
+        return { text: url.includes('/api/') ? list : page };
+      },
+      pauseMs: 0,
+      earlier: [sold],
+      today: '2030-01-02',
+      checker: async () => ({ candidates: [], errors: [] }),
+    });
+  const kept = (r) => r.offers.some((o) => o.url === sold.url);
+  assert.equal(kept(await scan(/\/B\.html/)), false);
+  assert.equal(kept(await scan(/\/api\//)), true);
 });

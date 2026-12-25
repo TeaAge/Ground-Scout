@@ -367,9 +367,11 @@ export async function findGardens({
       !seen.has(o.url) &&
       (exactSize(o.area_m2) || namedParcels(`${o.title} ${o.text}`).size),
   );
+  // One count for the whole run: the limit holds per service, not per offer.
+  const ask = limited(fetcher, limits);
   for (const o of market) {
     try {
-      candidates.push(await checkGarden(parseGarden(o), limited(fetcher, limits), budget_eur));
+      candidates.push(await checkGarden(parseGarden(o), ask, budget_eur));
     } catch (e) {
       errors.push({ url: o.url, error: String(e.message || e).slice(0, 200) });
     }
@@ -385,7 +387,7 @@ export async function findGardens({
     };
     if (offer.kind !== 'sale' || offer.per_unit_price || offer.blockers.length) continue;
     try {
-      candidates.push(await checkGarden(offer, fetcher, budget_eur));
+      candidates.push(await checkGarden(offer, ask, budget_eur));
     } catch (e) {
       errors.push({ url, error: String(e.message || e).slice(0, 200) });
     }

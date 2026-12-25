@@ -519,6 +519,8 @@ export function assess(o, result) {
 // Puts the result of a parcel check onto the offer.
 export function applyCheck(o, c, today) {
   const m = c.matches.length === 1 ? c.matches[0] : null;
+  // The value of the parcel replaces one from the point of the advert.
+  if (c.matches.length) delete o.value_source;
   Object.assign(o, assess(o, c), {
     checked_at: today,
     ...(c.matches.length
@@ -644,7 +646,7 @@ export async function scanMarket({
   // A source that failed is no empty market: its offers of the last runs stay, marked as old.
   const down = new Set(
     results
-      .filter(({ rows, read }) => !rows.length || read.errors.some((e) => !e.limit))
+      .filter(({ rows, read }) => !rows.length || read.errors.some((e) => !e.limit && !e.detail))
       .map(({ name }) => name),
   );
   const listed = new Set(all.map((o) => o.url));
@@ -957,20 +959,22 @@ export function takeOver(offers, earlier, { earlier_at, today, earlier_budget, b
   // Highest prices depend on the budget: under another one everything is judged again.
   const rejudge = Boolean(earlier_budget && budget_eur && earlier_budget !== budget_eur);
   const known = new Map(earlier.map((o) => [o.url, o]));
+  // Files of older versions have no date per offer: a result shows by its own reason.
+  const undated = !earlier.some((o) => o.checked_at);
+  // A value from the place or the point of the advert is no check of a parcel.
+  const byReason = (old) =>
+    undated &&
+    !old.value_source &&
+    (old.value_eur_m2 != null ||
+      (old.reasons?.[0] &&
+        !/^Nicht geprüft|fehlt|^Kein Preis|^Pacht|^Erbbau|^Preis wohl|^Ab-Preis|^Laut|^Fläche außer|^Von der/.test(
+          old.reasons[0],
+        )));
   let count = 0;
   for (const o of offers) {
     const old = known.get(o.url);
     if (!old || old.area_m2 !== o.area_m2 || old.price_eur !== o.price_eur) continue;
-    // Files of older versions have no date per offer: a result shows by its own reason.
-    const checked =
-      old.checked_at ??
-      (old.value_eur_m2 != null ||
-      (old.reasons?.[0] &&
-        !/^Nicht geprüft|fehlt|^Kein Preis|^Pacht|^Erbbau|^Preis wohl|^Ab-Preis|^Laut|^Fläche außer|^Von der/.test(
-          old.reasons[0],
-        ))
-        ? earlier_at
-        : null);
+    const checked = old.checked_at ?? (byReason(old) ? earlier_at : null);
     const asked = old.value_asked_at;
     const fresh = (day) =>
       day && (Date.parse(today) - Date.parse(day)) / 86_400_000 <= MARKET.reuse_days;

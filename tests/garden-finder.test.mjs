@@ -178,3 +178,34 @@ test('a site that refuses is left alone for the rest of the run', async () => {
   assert.equal(other.pages.length, 1);
   assert.equal(other.errors.length, 2);
 });
+
+test('the request limit holds per service over all offers of a run', async () => {
+  const hits = {};
+  const offers = Array.from({ length: 6 }, (_, i) => ({
+    url: `https://x.test/${i}`,
+    state: 'bw',
+    kind: 'garten',
+    price_kind: 'fest',
+    title: 'Gartengrundstück',
+    text: '',
+    location: '74072 Heilbronn',
+    latitude: 49.1 + i / 50,
+    longitude: 9.2,
+    area_m2: 801 + i,
+    price_eur: 3000,
+  }));
+  await findGardens({
+    offers,
+    fetcher: async (url) => {
+      const host = new URL(url).hostname;
+      hits[host] = (hits[host] ?? 0) + 1;
+      return { text: '{"type":"FeatureCollection","features":[]}' };
+    },
+    pauseMs: 0,
+    classified: false,
+    limits: { per_host: 3, saxony: 3 },
+  });
+  assert.ok(Object.values(hits).some((n) => n === 3));
+  // The advert portal has a limit of its own; this one is about the map service.
+  assert.equal(hits['owsproxy.lgl-bw.de'], 3);
+});
