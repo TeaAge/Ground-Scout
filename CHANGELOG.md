@@ -4,6 +4,7 @@ Neueste Änderungen zuerst. Ältere Prüfberichte liegen in [docs/archiv](docs/a
 
 ## Investitionssuche für kleine Budgets
 
+- `market` lehnt Auktionslose ab, deren gedruckter Katalog älter als vier Monate ist: Portale zeigen sie noch ein Jahr mit dem alten Startpreis.
 - Gerichtslose ohne Flurstücksnummer werden in Brandenburg, Sachsen und Mecklenburg-Vorpommern auch 10 km um den Punkt der Quelle gesucht: ab 5.000 m² bei genau gleicher Fläche und passender Nutzung, kleinere nur mit genanntem Ortsteil. Der Punkt liegt oft im falschen Dorf.
 - Unbebaute Gerichtslose ohne bestätigtes Flurstück werden in Thüringen und Brandenburg am niedrigsten Baulandwert des Ortsteils gemessen und erscheinen in der Liste der Gerichtslose.
 - Gerichtslose mit mehreren Grundstücken im Text, aber nur einem gelesenen Flurstück, tragen „Fläche unsicher“.

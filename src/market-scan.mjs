@@ -94,6 +94,7 @@ import {
   checkPlots,
   exactSize,
   namedParcels,
+  saleFaults,
   textFaults,
   hedgeLimit,
   IF_PARCEL,
@@ -1647,13 +1648,19 @@ function tooLittleRent(o) {
     : null;
 }
 
+// Portals show lots a year after the hammer fell, still at their old start price.
+const auctionOver = (o) =>
+  ['start', 'mindest'].includes(o.price_kind) && !(o.deadline >= germanDay())
+    ? (saleFaults(`${o.title} ${o.text}`).find((f) => f.startsWith('Auktion vorbei')) ?? null)
+    : null;
+
 export function finishOffers(offers, sales) {
   for (const o of offers) {
     const out = CLAIM_ONLY.test(`${o.title} ${o.text}`)
       ? NO_TITLE
       : noAccess(o)
         ? NO_WAY
-        : tooLittleRent(o);
+        : (auctionOver(o) ?? tooLittleRent(o));
     if (out) Object.assign(o, { status: 'abgelehnt', max_price_eur: null, reasons: [out] });
     applyCourt(o);
     if (o.area_m2 && oddValue(o)) o.area_odd = true;

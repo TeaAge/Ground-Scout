@@ -931,3 +931,24 @@ test('a court copy under a wrong town is joined above the budget too', () => {
   );
   assert.equal(list.length, 1);
 });
+
+test('a start price from an old catalogue is no offer', () => {
+  const lot = (date) => ({
+    source: 'sueddeutsche',
+    url: 'https://example.org/lot',
+    title: 'Ehemaliges Garagengrundstück',
+    text: `Die Angaben sind dem gedruckten Auktions-Katalog, Stand ${date}, entnommen.`,
+    kind: 'sonstiges',
+    price_kind: 'start',
+    price_eur: 2000,
+    area_m2: 4403,
+    eur_m2: 0.45,
+    status: 'nur bis Höchstgebot',
+    max_price_eur: 3000,
+    reasons: [],
+  });
+  const [old, fresh] = finishOffers([lot('24.10.2024'), lot('24.10.2999')]);
+  assert.equal(old.status, 'abgelehnt');
+  assert.match(old.reasons[0], /Auktion vorbei: Katalog vom 24\.10\.2024/);
+  assert.equal(fresh.status, 'nur bis Höchstgebot');
+});
