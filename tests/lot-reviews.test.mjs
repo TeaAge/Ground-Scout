@@ -96,5 +96,8 @@ test('lots an independent check would still buy stand together, by date and up t
     /Altdorf.*höchstens 5\.000 €.*Frist 20\.01\.2027, derzeit zu teuer, ab 6\.000 €/,
   );
   assert.match(lines[1], /Musterdorf.*Frist 15\.02\.2027, im letzten Lauf nicht gelesen/);
+  const known = { url: reviews.find((r) => !court.url.includes(r.url)).url, read_at: '2026-12-24' };
+  const [, , again] = bearableSection(reviews, [court], '2026-12-25', [known]);
+  assert.match(again, /ohne festen Preis, zuletzt gelesen am 24\.12\.2026/);
   assert.deepEqual(bearableSection([], [], '2026-12-25'), []);
 });

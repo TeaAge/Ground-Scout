@@ -38,8 +38,15 @@ const {
 } = await import('../src/market-scan.mjs');
 const { collect, runningLot } = await import('../src/diia-sales.mjs');
 const { rejudge } = await import('../src/auction-parcels.mjs');
-const { applyReviews, bearableSection, readReviews, reviewedSection, splitReviewed, turnedDown } =
-  await import('../src/lot-reviews.mjs');
+const {
+  applyReviews,
+  bearable,
+  bearableSection,
+  readReviews,
+  reviewedSection,
+  splitReviewed,
+  turnedDown,
+} = await import('../src/lot-reviews.mjs');
 const { marketShort } = await import('../src/market-short.mjs');
 const { marketQuestions, readParking } = await import('../src/market-questions.mjs');
 const data = join(values.dir, 'daten.json');
@@ -107,15 +114,25 @@ const open = {
   court_lapsed: found.court_lapsed?.filter((o) => !turnedDown(o)),
 };
 const down = [];
+const elsewhere = [];
+const bvvg = join(base, 'bvvg', 'daten.json');
+if (existsSync(bvvg)) {
+  const read_at = statSync(bvvg).mtime.toISOString().slice(0, 10);
+  for (const { url } of JSON.parse(readFileSync(bvvg, 'utf8')).tenders ?? [])
+    elsewhere.push({ url, read_at });
+}
 for (const run of runs) {
   const split = splitReviewed(run.candidates, reviews);
-  run.candidates = split.open;
+  elsewhere.push(...run.candidates.map((c) => ({ ...c, read_at: run.date.slice(0, 10) })));
+  // What an independent check still supports stands at the top with its price.
+  run.candidates = split.open.filter((c) => !bearable(c.review));
   down.push(...split.down);
 }
 const checked = bearableSection(
   reviews,
   [...found.offers, ...(found.court_lapsed ?? []), ...(found.court_above ?? [])],
   new Date().toISOString().slice(0, 10),
+  elsewhere,
 );
 // Behind the opening lines, before the first list.
 const lead = (text) => {

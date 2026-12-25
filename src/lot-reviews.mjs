@@ -72,14 +72,17 @@ export const reviewLine = (o) =>
 
 // Lots an independent check would still buy up to its price. They stand first, with their date,
 // even where the last run did not read their source.
-export function bearableSection(reviews, offers, today) {
+// `elsewhere` holds lots of the other searches, each with the day it was read.
+export const bearable = (r) => ['gut', 'nicht schlecht'].includes(r?.verdict) && r.max_eur > 0;
+export function bearableSection(reviews, offers, today, elsewhere = []) {
+  const others = new Map(elsewhere.map((o) => [lotKey(o.url), o]));
   const byLot = new Map(
     offers.flatMap((o) => [o.url, ...(o.also ?? [])].map((url) => [lotKey(url), o])),
   );
   const rows = reviews
-    .filter((r) => ['gut', 'nicht schlecht'].includes(r.verdict) && r.max_eur > 0)
+    .filter(bearable)
     .map((r) => {
-      const offer = byLot.get(lotKey(r.url));
+      const offer = byLot.get(lotKey(r.url)) ?? others.get(lotKey(r.url));
       return { r, offer, until: offer?.deadline?.slice(0, 10) ?? r.until ?? null };
     })
     .filter(({ until }) => !until || until >= today)
@@ -94,13 +97,15 @@ export function bearableSection(reviews, offers, today) {
         const least = offer?.price_eur ? leastPrice(offer) : null;
         const price =
           least == null
-            ? 'im letzten Lauf nicht gelesen'
+            ? offer?.read_at
+              ? `ohne festen Preis, zuletzt gelesen am ${offer.read_at.split('-').reverse().join('.')}`
+              : 'im letzten Lauf nicht gelesen'
             : least > r.max_eur
               ? `derzeit zu teuer, ab ${euro(least)}`
               : least
                 ? `möglich ab etwa ${euro(least)}`
                 : 'kein Mindestgebot bekannt';
-        return `- [${safe(offer?.location ?? r.place ?? 'Los')}](${r.url}): höchstens ${euro(r.max_eur)}, „${r.verdict}“, ${day}, ${price}. Geprüft am ${r.date}. ${safe(r.note)}`;
+        return `- [${safe((offer?.read_at ? r.place : null) ?? offer?.location ?? r.place ?? 'Los')}](${r.url}): höchstens ${euro(r.max_eur)}, „${r.verdict}“, ${day}, ${price}. Geprüft am ${r.date}. ${safe(r.note)}`;
       })
       .join('\n'),
   ];
