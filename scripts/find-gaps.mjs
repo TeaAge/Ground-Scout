@@ -22,7 +22,8 @@ const { values } = parseArgs({
 });
 const { findGaps, gapsMarkdown } = await import('../src/court-gaps.mjs');
 const { configurePoints, POINT } = await import('../src/point-facts.mjs');
-const { readReviews, reviewedSection, splitReviewed } = await import('../src/lot-reviews.mjs');
+const { readReviews, reviewedSection, reviewLine, splitReviewed } =
+  await import('../src/lot-reviews.mjs');
 configurePoints({ per_day: POINT.others_per_day });
 
 const seenFile = join(values.dir, 'gesehen.json');
@@ -40,6 +41,8 @@ const { open, down } = splitReviewed(
   readReviews(join('ergebnis', 'pruefungen.json')),
   (c) => c.lot,
 );
+// A lot without a lowest bid stays open; what the last check found is said with it.
+for (const c of open) c.reasons.push(...[reviewLine(c.lot)].filter(Boolean));
 const report = [gapsMarkdown({ ...result, candidates: open }), ...reviewedSection(down)].join(
   '\n\n',
 );
