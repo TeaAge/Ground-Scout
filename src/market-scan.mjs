@@ -208,7 +208,9 @@ export const NO_KIND = [
 const FORMER =
   /(?<!\p{L})(?:ehemalig\p{L}*|früher\p{L}*|vormalig\p{L}*)\s+(?:als\s+)?garagen(?:grundst|hof|standort|fläche|anlage)\p{L}*/giu;
 // The title decides; the text only if the title says nothing.
-export function kindOf({ title: head, text: body, category, location }) {
+export function kindOf({ title: head, text: body, category, location, said_use }) {
+  // The court's own words on this very plot.
+  if (said_use) return said_use;
   if (category === 'garage') return 'garage';
   // A town called Forst or Waldheim is no forest.
   const town = String(location ?? '')
@@ -1424,6 +1426,7 @@ export async function scanMarket({
 // Single plots of a proceeding that a bid within the budget may win.
 export function singleOffers(rows, budget_eur) {
   return rows
+    .filter((o) => !o.said_built)
     .map((o) => ({ ...priceCheck(o), kind: kindOf(o) }))
     .filter((o) => (o.price_eur <= budget_eur || halfFits(o, budget_eur)) && !houseLot(o));
 }

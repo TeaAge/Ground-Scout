@@ -186,6 +186,8 @@ function singleRows(lot, page, today) {
       .filter(Boolean)
       .join(' '),
     single_of: lot.url,
+    ...(p.use && { said_use: p.use }),
+    ...(p.built && { said_built: true }),
     lot_total_eur: total,
     ...(lot.price_eur > 0 && { lot_source_eur: lot.price_eur }),
     seen_at: today,

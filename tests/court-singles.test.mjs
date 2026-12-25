@@ -156,3 +156,33 @@ test('the limit holds, also for stored pages without the new field', async () =>
   const home = { ...lots[0], url: at('einfamilienhaus-12345-musterdorf') };
   assert.deepEqual((await run([cheap, home])).asked, []);
 });
+
+test('the court text tells the use of each plot; a built one is no land', () => {
+  const uses = (text) => singlePlots(details(BIG), 103000, text).map((p) => p.use ?? p.built);
+  assert.deepEqual(
+    uses(
+      'Lfd. Nr. 1 Überwiegend Grünlandfläche, im Norden Waldfläche; Lfd. Nr. 2 Die Bestockung besteht aus Kiefern; Lfd. Nr. 3 Das Grundstück ist bebaut mit einer Scheune.',
+    ),
+    ['gruen', 'wald', true],
+  );
+  assert.deepEqual(uses('Flurstück 7 Ackerfläche. Flurstück 9/1 Waldfläche, Hang.'), [
+    'acker',
+    undefined,
+    'wald',
+  ]);
+  // Fewer entries than plots: the numbers may mean something else.
+  assert.deepEqual(uses('Lfd. Nr. 1 Ackerfläche; Lfd. Nr. 2 Waldfläche'), [
+    undefined,
+    undefined,
+    undefined,
+  ]);
+  const row = { title: 'Ackerland', price_eur: 3000, price_kind: 'verkehrswert', area_m2: 5000 };
+  const rows = [
+    { ...row, url: 'https://x.test/1#los-1', said_use: 'wald' },
+    { ...row, url: 'https://x.test/1#los-2', said_built: true },
+  ];
+  assert.deepEqual(
+    singleOffers(rows, 25000).map((o) => o.kind),
+    ['wald'],
+  );
+});

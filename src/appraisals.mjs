@@ -48,7 +48,7 @@ export function parseAppraisalPage(html) {
       postcode: page.property?.zip_code || null,
       cancelled: Boolean(page.cancelled_at),
       market_value_eur: amount(page.market_value) || null,
-      singles: page.cancelled_at ? null : singlePlots(d, page.market_value),
+      singles: page.cancelled_at ? null : singlePlots(d, page.market_value, page.description),
       land_area_m2: amount(d.grundstuecksflaeche) || null,
       land_value_eur_m2: amount(d.bodenrichtwert) || null,
       use: d.nutzungsstatus || null,
