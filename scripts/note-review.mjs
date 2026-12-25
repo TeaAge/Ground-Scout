@@ -10,6 +10,10 @@ const { values, positionals } = parseArgs({
   options: {
     max: { type: 'string' },
     note: { type: 'string' },
+    // Only after an independent check: gut, nicht schlecht or schlecht at the price in --max.
+    verdict: { type: 'string' },
+    until: { type: 'string' },
+    place: { type: 'string' },
     file: { type: 'string', default: join('ergebnis', 'pruefungen.json') },
   },
 });
@@ -19,6 +23,9 @@ const reviews = positionals.length
       max_eur: values.max == null ? NaN : Number(values.max),
       note: values.note,
       date: germanDay(),
+      ...(values.verdict && { verdict: values.verdict }),
+      ...(values.until && { until: values.until }),
+      ...(values.place && { place: values.place }),
     })
   : readReviews(values.file);
 for (const r of reviews) console.log(`${r.date}  höchstens ${r.max_eur} €  ${r.url}  ${r.note}`);

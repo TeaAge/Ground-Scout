@@ -8,6 +8,7 @@ import {
   lotKey,
   noteReview,
   readReviews,
+  bearableSection,
   reviewedSection,
   splitReviewed,
   turnedDown,
@@ -62,4 +63,38 @@ test('one review counts for the same lot on every site and inside a finding', ()
   );
   // Sellers may come down by a quarter after the auction.
   assert.deepEqual([open[0].offer.price_eur, down[0].price_eur], [4500, 6000]);
+});
+
+test('lots an independent check would still buy stand together, by date and up to their price', () => {
+  const kept = (url, extra) => ({
+    url: `https://example.org/${url}`,
+    max_eur: 5000,
+    note: 'Nur mit Zufahrt.',
+    date: '2026-12-24',
+    ...extra,
+  });
+  const reviews = [
+    kept('spaet', { verdict: 'nicht schlecht', until: '2027-02-15', place: 'Musterdorf' }),
+    kept('gericht', { verdict: 'nicht schlecht' }),
+    kept('vorbei', { verdict: 'gut', until: '2026-12-01' }),
+    kept('schlecht', { verdict: 'schlecht' }),
+    kept('vorpruefung'),
+  ];
+  const court = {
+    url: 'https://example.org/gericht',
+    location: 'Altdorf',
+    price_eur: 12000,
+    price_kind: 'verkehrswert',
+    deadline: '2027-01-20',
+  };
+  const [head, , rows] = bearableSection(reviews, [court], '2026-12-25');
+  assert.match(head, /Gegengeprüft/);
+  const lines = rows.split('\n');
+  assert.equal(lines.length, 2);
+  assert.match(
+    lines[0],
+    /Altdorf.*höchstens 5\.000 €.*Frist 20\.01\.2027, derzeit zu teuer, ab 6\.000 €/,
+  );
+  assert.match(lines[1], /Musterdorf.*Frist 15\.02\.2027, im letzten Lauf nicht gelesen/);
+  assert.deepEqual(bearableSection([], [], '2026-12-25'), []);
 });

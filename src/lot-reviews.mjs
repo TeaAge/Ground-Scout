@@ -11,10 +11,17 @@ export const lotKey = (url) =>
   /\/objekt\/([A-Z]\d{2}-\d{2}-\d{3})\.html/.exec(url ?? '')?.[1] ?? String(url ?? '');
 const single = (url) => /#los-\d/.test(url);
 
+// The verdict of the independent check at the highest price named, not of a first look.
+export const VERDICTS = ['gut', 'nicht schlecht', 'schlecht'];
+
 export function noteReview(file, review) {
   if (!/^https:\/\/\S+$/.test(review.url ?? '')) throw new Error('Link des Angebots fehlt.');
   if (!(review.max_eur >= 0)) throw new Error('Höchstpreis fehlt (0, wenn kein Preis trägt).');
   if (!review.note?.trim()) throw new Error('Grund fehlt.');
+  if (review.verdict && !VERDICTS.includes(review.verdict))
+    throw new Error(`Urteil unbekannt, erlaubt: ${VERDICTS.join(', ')}.`);
+  if (review.until && !/^\d{4}-\d\d-\d\d$/.test(review.until))
+    throw new Error('Frist bitte als JJJJ-MM-TT.');
   const reviews = [
     ...readReviews(file).filter((r) => lotKey(r.url) !== lotKey(review.url)),
     review,
@@ -62,6 +69,42 @@ export const reviewLine = (o) =>
   o.review
     ? `Von Hand geprüft am ${o.review.date}: ${o.review.max_eur ? `höchstens ${euro(o.review.max_eur)}` : 'kein Preis trägt'}. ${safe(o.review.note)}`
     : null;
+
+// Lots an independent check would still buy up to its price. They stand first, with their date,
+// even where the last run did not read their source.
+export function bearableSection(reviews, offers, today) {
+  const byLot = new Map(
+    offers.flatMap((o) => [o.url, ...(o.also ?? [])].map((url) => [lotKey(url), o])),
+  );
+  const rows = reviews
+    .filter((r) => ['gut', 'nicht schlecht'].includes(r.verdict) && r.max_eur > 0)
+    .map((r) => {
+      const offer = byLot.get(lotKey(r.url));
+      return { r, offer, until: offer?.deadline?.slice(0, 10) ?? r.until ?? null };
+    })
+    .filter(({ until }) => !until || until >= today)
+    .sort((a, b) => (a.until ?? '9999').localeCompare(b.until ?? '9999'));
+  if (!rows.length) return [];
+  return [
+    '## Gegengeprüft: nur bis zum Höchstpreis vertretbar',
+    'Urteil einer unabhängigen Prüfung, gültig nur bis zum genannten Preis und mit den Bedingungen in der Notiz. Stand und Frist vor jedem Schritt auf der Seite des Anbieters nachsehen.',
+    rows
+      .map(({ r, offer, until }) => {
+        const day = until ? `Frist ${until.split('-').reverse().join('.')}` : 'ohne bekannte Frist';
+        const least = offer?.price_eur ? leastPrice(offer) : null;
+        const price =
+          least == null
+            ? 'im letzten Lauf nicht gelesen'
+            : least > r.max_eur
+              ? `derzeit zu teuer, ab ${euro(least)}`
+              : least
+                ? `möglich ab etwa ${euro(least)}`
+                : 'kein Mindestgebot bekannt';
+        return `- [${safe(offer?.location ?? r.place ?? 'Los')}](${r.url}): höchstens ${euro(r.max_eur)}, „${r.verdict}“, ${day}, ${price}. Geprüft am ${r.date}. ${safe(r.note)}`;
+      })
+      .join('\n'),
+  ];
+}
 
 export function reviewedSection(offers) {
   const down = offers.filter(turnedDown);

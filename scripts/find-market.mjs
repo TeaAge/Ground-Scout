@@ -38,7 +38,7 @@ const {
 } = await import('../src/market-scan.mjs');
 const { collect, runningLot } = await import('../src/diia-sales.mjs');
 const { rejudge } = await import('../src/auction-parcels.mjs');
-const { applyReviews, readReviews, reviewedSection, splitReviewed, turnedDown } =
+const { applyReviews, bearableSection, readReviews, reviewedSection, splitReviewed, turnedDown } =
   await import('../src/lot-reviews.mjs');
 const { marketShort } = await import('../src/market-short.mjs');
 const { marketQuestions, readParking } = await import('../src/market-questions.mjs');
@@ -112,8 +112,20 @@ for (const run of runs) {
   run.candidates = split.open;
   down.push(...split.down);
 }
+const checked = bearableSection(
+  reviews,
+  [...found.offers, ...(found.court_lapsed ?? []), ...(found.court_above ?? [])],
+  new Date().toISOString().slice(0, 10),
+);
+// Behind the opening lines, before the first list.
+const lead = (text) => {
+  const at = text.indexOf('\n## ');
+  return checked.length && at > 0
+    ? `${text.slice(0, at).trimEnd()}\n\n${checked.join('\n\n')}\n${text.slice(at)}`
+    : text;
+};
 const report = [
-  marketMarkdown(open, runs),
+  lead(marketMarkdown(open, runs)),
   ...reviewedSection([
     ...new Map(
       [...found.offers, ...(found.court_lapsed ?? []), ...down].map((o) => [o.url, o]),
@@ -124,7 +136,7 @@ mkdirSync(values.dir, { recursive: true });
 mkdirSync(join(salesFile, '..'), { recursive: true });
 writeFileSync(salesFile, JSON.stringify(sales, null, 1));
 writeFileSync(join(values.dir, 'bericht.md'), report);
-writeFileSync(join(values.dir, 'kurz.md'), marketShort(open, runs));
+writeFileSync(join(values.dir, 'kurz.md'), lead(marketShort(open, runs)));
 const parking = readParking(join(base, 'stellplaetze', 'daten.json'));
 writeFileSync(join(values.dir, 'fragen.md'), marketQuestions(open, { parking }));
 // What was left out stands in its own file.

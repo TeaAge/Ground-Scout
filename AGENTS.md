@@ -204,6 +204,8 @@ Nach jeder Prüfung von Hand das Ergebnis merken, damit ein verworfenes Los nich
 npm run reviewed -- <Link> --max 2500 --note "Ortswert nur 0,90 €/m²"
 ```
 
+Nach einer unabhängigen Gegenprüfung zusätzlich `--verdict "nicht schlecht"` (oder `gut`, `schlecht`), `--until 2027-02-15` und `--place Ort` angeben: `market` zeigt vertretbare Lose dann oben im Bericht, nach Frist und bis zum Höchstpreis, auch wenn ihre Quelle im letzten Lauf fehlte. `--max` ist dabei der höchste Preis, zu dem das Urteil gilt. Ein Eintrag ersetzt den früheren zum selben Los.
+
 `invest`, `plots`, `gardens`, `parking`, `gaps`, `watch` und `market` nehmen solche Lose aus den Listen und nennen sie unter „Von Hand geprüft und durchgefallen“, solange der kleinste mögliche Kaufpreis (bei Gericht im ersten Termin 5/10 des Verkehrswerts, im Nachverkauf drei Viertel des Limits) über dem geprüften Höchstpreis liegt.
 
 Jede Suche schreibt in ihren eigenen Ordner. Unabhängige Suchen können gleichzeitig laufen.
