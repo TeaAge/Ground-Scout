@@ -180,6 +180,8 @@ Stand 25.12.2026:
 - Rheinland-Pfalz: Der Flurstücksdienst wurde bei dieser Umstellung nicht geprüft; es gilt seine robots.txt beim Lauf.
 - `zvgscout.com` nennt Flur, Flurstück und Größe von Gerichtslosen, sperrt automatische Abrufe aber teils mit 403 (25.12.2026): nur selbst im Browser nachschlagen. Nötig, weil Flächen bei zvg-pilot falsch sein können (31.422 statt 2.039 m²); Gerichtswerte unter 0,15 €/m² gelten deshalb als unglaubhaft.
 - Ebenfalls gesperrt: `api.nexxt-change.org` (401; `npm run business -- --offers` liest dort nichts), `www.govdata.de` (Katalogsuche der Hintergrundaufträge).
+- `www.zschopau.de` wird nicht abgerufen (25.12.2026, aus `src/town-offers.json` entfernt); nicht wieder eintragen.
+- `land.immo` ist nicht an den Marktlauf angeschlossen: robots.txt erlaubt die Objektseiten, die AGB (§ 7 Abs. 3 e, Stand April 2026) untersagen „das systematische Auslesen von Plattformdaten (Scraping) durch automatisierte Mittel“. Keinen Leser bauen, nur einzeln im Browser nachsehen.
 
 ## Tägliche Suche
 
