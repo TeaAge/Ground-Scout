@@ -11,6 +11,7 @@ Neueste Änderungen zuerst. Ältere Prüfberichte liegen in [docs/archiv](docs/a
 - Hessische Landgesellschaft: kürzere Seiten, damit die fehlerhafte vorletzte Seite weniger Angebote verschluckt (36 statt 30 von 41).
 - Gerichtslose: Kopien in Portalen mit anderer Postleitzahl werden an einem krummen Verkehrswert erkannt; so kommen fehlende Flächen dazu.
 - Thüringen: Flurstücke werden in festen Kacheln vom Ort nach außen gesucht. Vorher endete der Abruf bei 3.000 Flurstücken, viele galten fälschlich als nicht gefunden.
+- Hang in Thüringen und Hochwasserkarte in Sachsen werden wieder gelesen: Das Werkzeug lehnte GML-Antworten ab und bat nie um reinen Text, worauf strenge Server mit 406 antworteten.
 - Dasselbe Angebot mit gerundeter Fläche aus zwei Portalquellen zählt nur einmal.
 - Boden unter fremden Lauben oder Garagen mit weniger als 3 % Pacht vom Preis wird mit Grund abgelehnt.
 - Flurstücksprüfung: bis 16 statt 8 Flurstücke je Los; Warnung, wenn ein großer Teil der Fläche in Streifen unter 10 m Breite liegt.

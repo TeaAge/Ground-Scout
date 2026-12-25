@@ -892,3 +892,21 @@ test('P2: calculateIRR and all 4 investment models enforce reality checks, hard-
   assert.ok(rental.irr_stress_pct < rental.irr_base_pct);
   assert.equal(rental.investment_ready, false);
 });
+
+test('strict servers and map services: plain text is asked for and GML is read', async () => {
+  await withMockFetch(
+    async (url, opts) => {
+      if (url.endsWith('/robots.txt'))
+        return /text\/plain/.test(new Headers(opts.headers).get('accept'))
+          ? new Response('User-agent: *\nAllow: /', { headers: { 'content-type': 'text/plain' } })
+          : new Response('', { status: 406 });
+      return new Response('<msGMLOutput><value_0>412.5</value_0></msGMLOutput>', {
+        headers: { 'content-type': 'application/vnd.ogc.gml' },
+      });
+    },
+    async () => {
+      const { text } = await fetchPublic('https://karten.example.com/dgm?x=1');
+      assert.match(text, /412\.5/);
+    },
+  );
+});

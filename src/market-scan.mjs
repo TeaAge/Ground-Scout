@@ -86,6 +86,7 @@ import {
   hedgeLimit,
   IF_PARCEL,
   PLOT_FINDER,
+  SLOPE_STATES,
 } from './plot-finder.mjs';
 import {
   DEFERRED,
@@ -1593,6 +1594,10 @@ const KEPT = [
 ];
 // A closed service or a point still to be read is no result.
 const CLOSED = /Dienst sperrt|Punktprüfung|Abruf gescheitert/;
+// A map that failed, or a parcel found without its slope where the state measures it: ask again.
+export const halfChecked = (o) =>
+  [...(o.reasons ?? []), ...(o.parcel_check?.warnings ?? [])].some((r) => /nicht lesbar/.test(r)) ||
+  Boolean(o.spot && SLOPE_STATES.includes(o.state) && o.slope_pct == null);
 // The same address at the same price and size: its earlier result still holds for a month.
 export function takeOver(offers, earlier, { earlier_at, today, earlier_budget, budget_eur }) {
   // Highest prices depend on the budget: under another one everything is judged again.
@@ -1620,7 +1625,8 @@ export function takeOver(offers, earlier, { earlier_at, today, earlier_budget, b
     if (fresh(asked)) Object.assign(o, { value_asked_at: asked, local_value: old.local_value });
     if (fresh(old.point_asked_at)) Object.assign(o, pointFields(old));
     // A closed service is no result: the next run asks again.
-    if (rejudge || !fresh(checked) || old.reasons?.some((r) => CLOSED.test(r))) continue;
+    if (rejudge || !fresh(checked) || old.reasons?.some((r) => CLOSED.test(r)) || halfChecked(old))
+      continue;
     for (const key of KEPT) if (old[key] !== undefined) o[key] = old[key];
     o.checked_at = checked;
     // Highest prices of older versions know no commission yet.

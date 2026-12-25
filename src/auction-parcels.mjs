@@ -692,7 +692,10 @@ const fresh = (o, today) =>
   o.parcel_check &&
   (Date.parse(today) - Date.parse(o.parcel_check.checked_at)) / 86_400_000 <=
     // A parcel that was not found may be found tomorrow: the register or the text has changed.
-    (o.parcel_check.parcels?.length ? AUCTION_PARCELS.reuse_days : 0);
+    // So may a map that could not be read.
+    (o.parcel_check.parcels?.length && !o.parcel_check.reasons?.some((r) => /nicht lesbar/.test(r))
+      ? AUCTION_PARCELS.reuse_days
+      : 0);
 
 export function applyParcelCheck(o, check) {
   o.parcel_check = check;

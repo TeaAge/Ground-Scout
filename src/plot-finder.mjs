@@ -313,8 +313,10 @@ export function slopeOf(points) {
   return Math.round(Math.hypot((xz * yy - yz * xy) / d, (yz * xx - xz * xy) / d) * 1000) / 10;
 }
 
+// States whose own height service answers for a point.
+export const SLOPE_STATES = ['he', 'sn', 'th'];
 export async function parcelSlope(state, parcel, fetcher) {
-  if (!['he', 'sn', 'th'].includes(state)) return null;
+  if (!SLOPE_STATES.includes(state)) return null;
   const mid = centre([parcel]);
   const ring = parcel.rings[0].slice(0, -1);
   const step = Math.max(1, Math.floor(ring.length / 8));

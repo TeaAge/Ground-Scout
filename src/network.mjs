@@ -10,8 +10,9 @@ const starts = new Map();
 let cacheBytes = 0;
 const HEADERS = {
   'user-agent': `GrundScout/${VERSION} (+private property research; resumable requests)`,
+  // Plain text and the rest too: strict servers answer 406 for robots.txt and map services otherwise.
   accept:
-    'text/html, application/xhtml+xml, application/json, application/xml, application/pdf;q=0.8',
+    'text/html, application/xhtml+xml, application/json, application/xml, text/plain, application/pdf;q=0.8, */*;q=0.1',
 };
 export function publicURL(raw) {
   let u;
@@ -279,7 +280,7 @@ async function rawRead(raw, options = {}) {
       size = bytes.length;
     if (
       contentType &&
-      !/text\/|application\/(?:pdf|json|xml|[\w.+-]+\+json|[\w.+-]+\+xml|[\w.+-]+_xml|xhtml|rss|atom|octet-stream)/i.test(
+      !/text\/|application\/(?:pdf|json|xml|gml|vnd\.ogc\.gml|[\w.+-]+\+json|[\w.+-]+\+xml|[\w.+-]+_xml|xhtml|rss|atom|octet-stream)/i.test(
         contentType,
       )
     )

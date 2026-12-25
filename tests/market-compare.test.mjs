@@ -9,7 +9,7 @@ import {
   localValues,
   worthALook,
 } from '../src/market-compare.mjs';
-import { isHouse, kindOf, scanMarket, takeOver } from '../src/market-scan.mjs';
+import { halfChecked, isHouse, kindOf, scanMarket, takeOver } from '../src/market-scan.mjs';
 import { freeArea, offer } from '../src/market-sources.mjs';
 
 test('sizes in running text: ha and Ar; several sizes, ranges and rates give none', () => {
@@ -205,4 +205,28 @@ test('forests: only a place from the advert is measured', async () => {
     log: () => {},
   });
   assert.match(o.reasons[0], /Lage fehlt/);
+});
+
+test('a check with an unread map or a missing slope is made again', () => {
+  const old = {
+    url: 'https://a.invalid/1',
+    state: 'th',
+    price_eur: 9000,
+    area_m2: 731,
+    status: 'nicht prüfbar',
+    reasons: ['Zufahrt ungeprüft.'],
+    checked_at: '2030-01-01',
+    spot: { lat: 50.7, lon: 11 },
+    slope_pct: 4,
+  };
+  const again = (over) => {
+    const now = { url: old.url, state: 'th', price_eur: 9000, area_m2: 731 };
+    takeOver([now], [{ ...old, ...over }], { today: '2030-01-02' });
+    return !now.checked_at;
+  };
+  assert.equal(again({}), false);
+  assert.equal(again({ slope_pct: undefined }), true);
+  assert.equal(again({ reasons: ['Hochwasserkarte nicht lesbar.'] }), true);
+  // Where no service measures the slope, its absence is no failure.
+  assert.equal(halfChecked({ ...old, state: 'br', slope_pct: undefined }), false);
 });
