@@ -61,6 +61,21 @@ test('the daily run reports only new finds and says clearly when there is nothin
   assert.match(watchMarkdown(second), /nicht prüfbar/);
 });
 
+test('a lot turned down by hand wakes nobody up until its price can fit', async () => {
+  const search = {
+    Bauplatz: async () => ({ cards: 1, errors: [], candidates: [find('https://a', 'MAX_BID')] }),
+  };
+  const review = { url: 'https://a', max_eur: 3000, note: 'Hang', date: '2026-12-25' };
+  const down = await watch({ search, reviews: [review] });
+  assert.deepEqual(down.finds, []);
+  const text = watchMarkdown(down);
+  assert.ok(text.includes(NOTHING_NEW));
+  assert.match(text, /durchgefallen/);
+  const fits = await watch({ search, reviews: [{ ...review, max_eur: 6000 }] });
+  assert.equal(fits.finds.length, 1);
+  assert.match(watchMarkdown(fits), /- Von Hand geprüft am 2026-12-25/);
+});
+
 test('a run that read nothing does not pass for a quiet day', () => {
   const text = watchMarkdown({
     cards: 0,

@@ -1,5 +1,6 @@
 // The daily run: only new adverts, only finds worth a look, and one clear line for an agent.
 import { findGardens } from './garden-finder.mjs';
+import { reviewedSection, reviewLine, splitReviewed } from './lot-reviews.mjs';
 import { findPlots } from './plot-finder.mjs';
 
 export const NOTHING_NEW = 'KEINE NEUEN TREFFER';
@@ -15,6 +16,7 @@ export async function watch({
   budget_eur = 30000,
   days = 3,
   known = [],
+  reviews = [],
   search = { Bauplatz: findPlots, Garten: findGardens },
 } = {}) {
   const seen = new Set(known);
@@ -30,14 +32,16 @@ export async function watch({
   }
   const rank = Object.keys(NAMES);
   finds.sort((a, b) => rank.indexOf(a.verdict) - rank.indexOf(b.verdict));
-  return { cards, days, finds, errors };
+  // Lots turned down by hand wake nobody up; one that got cheaper comes back.
+  const { open, down } = splitReviewed(finds, reviews, (f) => f.offer);
+  return { cards, days, finds: open, turned_down: down, errors };
 }
 
 // Worth waking someone up for: the asking price holds, or the plot fits and only a detail is open.
 export const strong = (finds) =>
   finds.filter((f) => f.verdict !== 'UNKNOWN' && f.max_price_eur >= f.offer.price_eur);
 
-export function watchMarkdown({ cards, days, finds, errors }) {
+export function watchMarkdown({ cards, days, finds, turned_down = [], errors }) {
   const best = strong(finds);
   const line = (f) =>
     `| ${NAMES[f.verdict]} | ${f.what} | [${f.offer.title.replace(/[|[\]]/g, ' ')}](${f.offer.url}) | ${f.offer.location} | ${euro(f.offer.price_eur)} | ${f.offer.area_m2} m² | ${f.max_price_eur ? euro(f.max_price_eur) : '–'} |`;
@@ -65,11 +69,12 @@ export function watchMarkdown({ cards, days, finds, errors }) {
     ...best.flatMap((f) => [
       `## ${f.offer.title.replace(/[|[\]]/g, ' ')}`,
       '',
-      ...f.reasons.map((r) => `- ${r}`),
+      ...[...f.reasons, reviewLine(f.offer)].filter(Boolean).map((r) => `- ${r}`),
       '',
     ]),
     ...(best.length
       ? ['Vor einer Empfehlung: Prüfliste und unabhängige Gegenprüfung nach AGENTS.md.', '']
       : []),
+    ...reviewedSection(turned_down).flatMap((part) => [part, '']),
   ].join('\n');
 }

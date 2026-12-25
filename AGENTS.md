@@ -170,7 +170,7 @@ Nach jeder Prüfung von Hand das Ergebnis merken, damit ein verworfenes Los nich
 npm run reviewed -- <Link> --max 2500 --note "Ortswert nur 0,90 €/m²"
 ```
 
-`invest`, `plots`, `gardens`, `parking` und `market` nehmen solche Lose aus den Listen und nennen sie unter „Von Hand geprüft und durchgefallen“, solange der kleinste mögliche Kaufpreis (bei Gericht im ersten Termin 5/10 des Verkehrswerts, im Nachverkauf drei Viertel des Limits) über dem geprüften Höchstpreis liegt.
+`invest`, `plots`, `gardens`, `parking`, `watch` und `market` nehmen solche Lose aus den Listen und nennen sie unter „Von Hand geprüft und durchgefallen“, solange der kleinste mögliche Kaufpreis (bei Gericht im ersten Termin 5/10 des Verkehrswerts, im Nachverkauf drei Viertel des Limits) über dem geprüften Höchstpreis liegt.
 
 Jede Suche schreibt in ihren eigenen Ordner. Unabhängige Suchen können gleichzeitig laufen.
 
@@ -280,6 +280,7 @@ Bestanden heißt: am Angebotspreis NICHT SCHLECHT oder GUT.
 - Ein Flächentreffer allein beweist nichts: Bei zwei scheinbar billigen Gärten gehörte er zu einem ganz anderen Grundstück; die in der Anzeige genannte Straße führte zu einem Zonenwert, der dem Preis genau entsprach.
 - Portale zeigen Auktionslose noch ein Jahr nach dem Verkauf mit dem alten Mindestgebot: Zwei Dorfgrundstücke in Mecklenburg-Vorpommern mit 1.500 und 2.000 € Limit brachten in Wahrheit 7.000 und 6.500 €. Ergebnislisten der Häuser zuerst ansehen.
 
+- Lagergebäude in der Altmark (Wertgrenzen weggefallen, Verkehrswert 15.900 €): trug bei keinem Gebot, weil Zufahrt, Wasser und Kanal fehlten. „Wegerecht“ im Gerichtstext kann heißen, dass ein Notweg erst erstritten werden muss.
 - Stellplatz- oder Parkflächen aus der Zwangsversteigerung: zuerst das Baulastenverzeichnis. In einem Fall waren alle Plätze jederzeit für Nachbargebäude freizuhalten, der Käufer hätte nichts vermieten können. Der volle Gerichtstext steht im Quelltext der Objektseite von zvg-pilot; `npm run market` liest ihn mit.
 - Einzelne Garagen aus Zwangsversteigerungen mit 40 bis 50 € Miete galten einem Prüfer alle als `SCHLECHTES INVESTMENT` (75 bis 97 %), auch zu 60 % des Verkehrswerts; Gründe: Hausgeld und Sonderumlagen, Betonschäden, 15 bis 20 Jahre Restnutzung; Miete im Gutachten heißt nicht vermietet.
 - Der Verkehrswert gemischter Flächen (Acker, Wiese, Gehölz) entspricht oft dem Wiesenwert. „Unter dem Ackerwert“ ist dann kein Abschlag.

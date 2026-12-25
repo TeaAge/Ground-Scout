@@ -23,6 +23,7 @@ const { values } = parseArgs({
   },
 });
 const { watch, watchMarkdown } = await import('../src/watch.mjs');
+const { readReviews } = await import('../src/lot-reviews.mjs');
 const { configurePoints, POINT } = await import('../src/point-facts.mjs');
 configurePoints({ per_day: POINT.others_per_day });
 const memory = join(values.dir, 'gemeldet.json');
@@ -31,6 +32,7 @@ const found = await watch({
   budget_eur: Number(values.budget),
   days: Number(values.days),
   known,
+  reviews: readReviews(join('ergebnis', 'pruefungen.json')),
 });
 const report = watchMarkdown(found);
 mkdirSync(values.dir, { recursive: true });
