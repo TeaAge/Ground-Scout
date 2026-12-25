@@ -77,7 +77,7 @@ test('state means classify roughly; doubtful offers stay off the short list', ()
   const o = wood();
   o.compare = comparisonOf(o);
   assert.equal(o.compare.diff_pct, -49);
-  assert.match(o.compare.text, /49 % unter dem Landesmittel 0,71 €\/m² .*grobe Einordnung/);
+  assert.match(o.compare.text, /49 % unter dem Landesmittel 0,71 €\/m² .*grob, mit Bestand/);
   assert.ok(worthALook(o));
   for (const bad of [
     { price_kind: 'mindest' },
@@ -89,6 +89,13 @@ test('state means classify roughly; doubtful offers stay off the short list', ()
   ])
     assert.ok(!worthALook({ ...o, ...bad }), JSON.stringify(bad));
   assert.equal(comparisonOf(wood({ state: 'ni' })), null);
+  assert.match(comparisonOf(wood({ state: 'rp' })).basis, /Landesmittel 1,07 €/);
+  const county = comparisonOf(wood({ state: 'he', district: '06531' })).basis;
+  assert.match(county, /Kreiswert 0,8 €\/m² \(Gießen, Waldpreis, Mittel 2021 bis 2023, grob/);
+  assert.doesNotMatch(county, /undefined|Verkäufe/);
+  for (const title of ['Grundstück (Weinberg)', 'Rebland', 'Wald und Verkehrsfläche', 'Unland'])
+    assert.equal(comparisonOf(wood({ title })), null, title);
+  assert.ok(comparisonOf(wood({ title: 'Wald Am Weinberg' })));
   assert.equal(comparisonOf(wood({ kind: 'acker', text: 'Das Waldgrundstück' })), null);
   const late = offer({
     source: 'x',

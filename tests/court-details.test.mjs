@@ -137,8 +137,12 @@ test('mixed or unclear farm land is measured against the cheapest use only', () 
     ...extra,
   });
   // No meadow value for this state: the arable mean must not make it look cheap.
-  assert.equal(comparisonOf(field()), null);
-  assert.equal(comparisonOf(field({ text: '' })), null);
+  assert.equal(comparisonOf(field({ state: 'ni' })), null);
+  assert.equal(comparisonOf(field({ state: 'ni', text: '' })), null);
+  // Dearer than even arable land: no gap, whatever the use.
+  const dear = comparisonOf(field({ state: 'ni', eur_m2: 99, price_eur: 99 * 13410 }));
+  assert.ok(dear.diff_pct > 0);
+  assert.match(dear.basis, /auch gegen Acker kein Abstand/);
   assert.match(comparisonOf(field({ title: 'Ackerland', text: '' })).text, /Landesmittel/);
   assert.match(comparisonOf(field({ state: 'mv' })).basis, /Grünlandwert .*gemischte/);
   assert.match(

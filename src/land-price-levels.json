@@ -2248,5 +2248,13 @@
     "sales": 86,
     "basis": "landwirtschaftlich genutzte Fläche",
     "source": "https://www.statistik.niedersachsen.de/download/230940"
-  }
+  },
+  {"state": "rp", "kind": "gruen", "eur_m2": 1.33, "year": 2023, "sales": 2927, "basis": "Grünland, Umsatz je Fläche", "source": "https://gutachterausschuesse.rlp.de/fileadmin/gutachterausschuss/pdf/LGMB-2025_Online_1_3.pdf"},
+  {"state": "rp", "kind": "wald", "eur_m2": 1.07, "year": 2023, "sales": 2555, "basis": "Wald, Umsatz je Fläche", "source": "https://gutachterausschuesse.rlp.de/fileadmin/gutachterausschuss/pdf/LGMB-2025_Online_1_3.pdf"},
+  {"state": "he", "ags": "06436", "area": "Main-Taunus-Kreis", "kind": "wald", "eur_m2": 1.96, "year": 2023, "basis": "Waldpreis, Mittel 2021 bis", "source": "https://www.buck-vermessung.de/wp-content/uploads/2026/01/immobilienmarktbericht-hessen-2025.pdf"},
+  {"state": "he", "ags": "06432", "area": "Darmstadt-Dieburg", "kind": "wald", "eur_m2": 1.65, "year": 2023, "basis": "Waldpreis, Mittel 2021 bis", "source": "https://www.buck-vermessung.de/wp-content/uploads/2026/01/immobilienmarktbericht-hessen-2025.pdf"},
+  {"state": "he", "ags": "06434", "area": "Hochtaunuskreis", "kind": "wald", "eur_m2": 1.58, "year": 2023, "basis": "Waldpreis, Mittel 2021 bis", "source": "https://www.buck-vermessung.de/wp-content/uploads/2026/01/immobilienmarktbericht-hessen-2025.pdf"},
+  {"state": "he", "ags": "06433", "area": "Groß-Gerau", "kind": "wald", "eur_m2": 1.51, "year": 2023, "basis": "Waldpreis, Mittel 2021 bis", "source": "https://www.buck-vermessung.de/wp-content/uploads/2026/01/immobilienmarktbericht-hessen-2025.pdf"},
+  {"state": "he", "ags": "06533", "area": "Limburg-Weilburg", "kind": "wald", "eur_m2": 0.93, "year": 2023, "basis": "Waldpreis, Mittel 2021 bis", "source": "https://www.buck-vermessung.de/wp-content/uploads/2026/01/immobilienmarktbericht-hessen-2025.pdf"},
+  {"state": "he", "ags": "06531", "area": "Gießen", "kind": "wald", "eur_m2": 0.8, "year": 2023, "basis": "Waldpreis, Mittel 2021 bis", "source": "https://www.buck-vermessung.de/wp-content/uploads/2026/01/immobilienmarktbericht-hessen-2025.pdf"}
 ]

@@ -47,7 +47,7 @@ export async function districtsOf(offers, { fetcher, pauseMs, errors, log }) {
     (o) =>
       !o.district &&
       REGIONAL.has(o.state) &&
-      ['acker', 'gruen', 'landforst'].includes(o.kind) &&
+      ['acker', 'gruen', 'wald', 'landforst'].includes(o.kind) &&
       forSale(o) &&
       /\b\d{5}\b/.test(o.location ?? ''),
   );
@@ -326,6 +326,10 @@ const named = (level, name) => level && { eur_m2: level.eur_m2, name };
 
 const NO_PRICE = { verkehrswert: 'Verkehrswert', start: 'Startpreis', mindest: 'Mindestgebot' };
 
+// Vineyards, waste land, water and ways are neither field nor forest.
+const NOT_FARM =
+  /reb(?:land|fläche|grundstück)|wein(?:berg|garten)(?:fläche|grundstück)|\((?:wein(?:berg|garten)|unland|weg)\)|(?<!\p{L})unland(?!\p{L})|wasserfläche|verkehrsfläche|wegefläche/iu;
+
 // How far the price lies from the best yardstick that exists for this offer.
 export function comparisonOf(o) {
   if (!forSale(o) || !(o.price_eur > 0)) return null;
@@ -350,6 +354,11 @@ export function comparisonOf(o) {
       ? against(o.max_price_eur, 'dem Höchstpreis aus der genannten Miete', o.price_eur)
       : null;
   if (!o.eur_m2) return null;
+  if (
+    ['acker', 'gruen', 'wald', 'landforst'].includes(o.kind) &&
+    NOT_FARM.test(`${o.title ?? ''} ${o.text ?? ''}`)
+  )
+    return null;
   // Title and text name different land: no yardstick fits for sure.
   if (['acker', 'gruen'].includes(o.kind) && /wald(?:grundstück|fläche|stück)/i.test(o.text ?? ''))
     return null;
@@ -369,7 +378,8 @@ export function comparisonOf(o) {
           : (farmPlaceValue(o, 'gruen') ??
             named(landLevel(o.state, 'gruen', o.district), 'Grünlandwert'))),
       mixed.wald &&
-        (farmPlaceValue(o, 'wald') ?? named(landLevel(o.state, 'wald', o.district), 'Waldwert')),
+        (farmPlaceValue(o, 'wald') ??
+          named(landLevel(o.state, 'wald', o.district), 'Waldwert (grob, mit Bestand)')),
     ].filter(Boolean);
     // With the use unknown the arable value competes too, but never stands alone.
     const arable =
@@ -377,6 +387,16 @@ export function comparisonOf(o) {
       cheaper.length &&
       (farmPlaceValue(o, 'acker') ?? named(landLevel(o.state, 'acker', o.district), 'Ackerwert'));
     const low = [...cheaper, arable].filter(Boolean).sort((a, b) => a.eur_m2 - b.eur_m2)[0];
+    // Without a cheaper value the arable one can still say that there is no gap.
+    if (!low) {
+      const field =
+        farmPlaceValue(o, 'acker') ?? named(landLevel(o.state, 'acker', o.district), 'Ackerwert');
+      if (field && rate >= field.eur_m2)
+        return against(
+          field.eur_m2,
+          `dem ${field.name} ${num(field.eur_m2)} €/m² (Nutzung gemischt oder unklar, auch gegen Acker kein Abstand)`,
+        );
+    }
     return low
       ? against(
           low.eur_m2,
@@ -395,10 +415,12 @@ export function comparisonOf(o) {
     return against(near.eur_m2, `dem ${near.name} ${num(near.eur_m2)} €/m² (grobe Einordnung)`);
   const level = landLevel(o.state, o.kind, o.district);
   if (!level) return null;
+  const sales = level.sales ? `, ${level.sales} Verkäufe` : '';
   const name = level.ags
-    ? `dem ${level.ags.length === 3 ? 'Bezirkswert' : 'Kreiswert'} ${num(level.eur_m2)} €/m² (${level.area}, ${level.basis} ${level.year}, ${level.sales} Verkäufe`
+    ? `dem ${level.ags.length === 3 ? 'Bezirkswert' : 'Kreiswert'} ${num(level.eur_m2)} €/m² (${level.area}, ${level.basis} ${level.year}${sales}`
     : `dem Landesmittel ${num(level.eur_m2)} €/m² (${level.basis} ${level.year}`;
-  return against(level.eur_m2, `${name}, grobe Einordnung)`);
+  const stand = o.kind === 'wald' ? 'grob, mit Bestand' : 'grobe Einordnung';
+  return against(level.eur_m2, `${name}, ${stand})`);
 }
 
 // Words that end the interest before a visit.

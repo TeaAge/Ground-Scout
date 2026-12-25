@@ -1768,7 +1768,9 @@ export function courtGaps(offers, budget_eur, today = germanDay()) {
         !(o.slope_pct >= PLOT_FINDER.steep_pct),
     )
     .sort((a, b) => a.compare.diff_pct - b.compare.diff_pct);
-  return { list, total: lots.length };
+  const unknown = lots.filter((o) => !o.compare).length;
+  const dearer = lots.filter((o) => o.compare?.diff_pct >= 0).length;
+  return { list, total: lots.length, unknown, dearer };
 }
 const partition = (o) =>
   o.court?.partition ||
@@ -1778,7 +1780,7 @@ const partition = (o) =>
       ? 'nein'
       : 'ungelesen';
 export function courtGapSection({ offers, budget_eur }, { shown = 25, today } = {}) {
-  const { list, total } = courtGaps(offers, budget_eur, today);
+  const { list, total, unknown, dearer } = courtGaps(offers, budget_eur, today);
   if (!total) return [];
   const rows = list.slice(0, shown).map((o) => {
     const notes = [
@@ -1786,6 +1788,7 @@ export function courtGapSection({ offers, budget_eur }, { shown = 25, today } = 
       o.area_unsure ? 'Fläche unsicher.' : null,
       ...(o.court?.ko ?? []).map((k) => `K.-o.: ${k}`),
       ...(o.faults ?? []),
+      /Anteil|Bruchteil/.test(o.note ?? '') ? o.note : null,
     ].filter(Boolean);
     return `| ${o.deadline} | [${safe(o.title).slice(0, 70)}](${o.url}) | ${safe(o.location) || '–'} | ${euro(o.price_eur)} | ${o.area_m2 ? num(o.area_m2) : '–'} | ${o.eur_m2 != null ? num(o.eur_m2) : '–'} | ${-o.compare.diff_pct} % unter ${safe(o.compare.basis)} | ${partition(o)} | ${safe(notes.join(' ')).slice(0, 200) || '–'} |`;
   });
@@ -1799,7 +1802,7 @@ export function courtGapSection({ offers, budget_eur }, { shown = 25, today } = 
           ...rows,
         ].join('\n')
       : 'Keine.',
-    `Übrige Gerichtslose im Budget, nicht abgelehnt und nicht in dieser Liste: ${total - rows.length}. Alle mit Daten in daten.json.`,
+    `Übrige Gerichtslose im Budget, nicht abgelehnt und nicht in dieser Liste: ${total - rows.length}. Davon ohne Vergleichswert: ${unknown}; kein Abstand (nicht unter dem Vergleichswert): ${dearer}; unter dem Vergleichswert, aber nicht gezeigt (Termin, Wasser, Hang, Fläche, Garage oder Listenlänge): ${total - rows.length - unknown - dearer}. Alle mit Daten in daten.json.`,
   ];
 }
 
