@@ -38,6 +38,8 @@ const {
 } = await import('../src/market-scan.mjs');
 const { collect, runningLot } = await import('../src/diia-sales.mjs');
 const { rejudge } = await import('../src/auction-parcels.mjs');
+const { applyReviews, readReviews, reviewedSection, turnedDown } =
+  await import('../src/lot-reviews.mjs');
 const { marketShort } = await import('../src/market-short.mjs');
 const { marketQuestions, readParking } = await import('../src/market-questions.mjs');
 const data = join(values.dir, 'daten.json');
@@ -94,14 +96,27 @@ const runs = readdirSync(existsSync(base) ? base : '.', { withFileTypes: true })
     ? [{ date: statSync(file).mtime.toISOString(), candidates: run.candidates }]
     : [];
 });
-const report = marketMarkdown(found, runs);
+// Lots turned down by hand leave the lists; the data keeps them.
+const reviews = readReviews(join(base, 'pruefungen.json'));
+for (const list of [found.offers, found.court_lapsed ?? []]) applyReviews(list, reviews);
+const open = {
+  ...found,
+  offers: found.offers.filter((o) => !turnedDown(o)),
+  court_lapsed: found.court_lapsed?.filter((o) => !turnedDown(o)),
+};
+const report = [
+  marketMarkdown(open, runs),
+  ...reviewedSection([
+    ...new Map([...found.offers, ...(found.court_lapsed ?? [])].map((o) => [o.url, o])).values(),
+  ]),
+].join('\n\n');
 mkdirSync(values.dir, { recursive: true });
 mkdirSync(join(salesFile, '..'), { recursive: true });
 writeFileSync(salesFile, JSON.stringify(sales, null, 1));
 writeFileSync(join(values.dir, 'bericht.md'), report);
-writeFileSync(join(values.dir, 'kurz.md'), marketShort(found, runs));
+writeFileSync(join(values.dir, 'kurz.md'), marketShort(open, runs));
 const parking = readParking(join(base, 'stellplaetze', 'daten.json'));
-writeFileSync(join(values.dir, 'fragen.md'), marketQuestions(found, { parking }));
+writeFileSync(join(values.dir, 'fragen.md'), marketQuestions(open, { parking }));
 // What was left out stands in its own file.
 const { dropped, ...kept } = found;
 if (dropped) writeFileSync(join(values.dir, 'verworfen.json'), JSON.stringify(dropped, null, 2));

@@ -34,6 +34,7 @@ import {
   leaseLines,
 } from './auction-land.mjs';
 import { lapsedSection } from './lapsed-lots.mjs';
+import { reviewLine } from './lot-reviews.mjs';
 import { buildingPlaceValue, PLACE_SOURCE } from './land-values.mjs';
 import { notForBuilding, plotFaults } from './court-plots.mjs';
 import {
@@ -1889,6 +1890,7 @@ export function courtGapSection({ offers, budget_eur }, { shown = 25, today } = 
   if (!total) return [];
   const rows = list.slice(0, shown).map((o) => {
     const notes = [
+      reviewLine(o),
       o.same_place,
       o.area_unsure ? 'Fläche unsicher.' : null,
       ...(o.court?.ko ?? []).map((k) => `K.-o.: ${k}`),

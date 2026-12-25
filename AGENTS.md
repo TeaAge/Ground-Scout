@@ -164,6 +164,14 @@ DIIA: Ein Abruf der beendeten Lose je Lauf; echte Zuschläge sammeln sich in `er
 
 `npm run market -- --stored` bewertet die Angebote des letzten Laufs neu, ohne Netzabruf (nach einer Änderung am Werkzeug, beliebig oft).
 
+Nach jeder Prüfung von Hand das Ergebnis merken, damit ein verworfenes Los nicht bei jedem Lauf wieder oben steht (`src/lot-reviews.mjs`, Datei `ergebnis/pruefungen.json`, nicht eingecheckt; 0 heißt: kein Preis trägt):
+
+```bash
+npm run reviewed -- <Link> --max 2500 --note "Ortswert nur 0,90 €/m²"
+```
+
+`market` nimmt solche Lose aus den Listen und nennt sie unter „Von Hand geprüft und durchgefallen“, solange der kleinste mögliche Kaufpreis (bei Gericht im ersten Termin 5/10 des Verkehrswerts) über dem geprüften Höchstpreis liegt.
+
 Jede Suche schreibt in ihren eigenen Ordner. Unabhängige Suchen können gleichzeitig laufen.
 
 ## Kartendienste und robots.txt

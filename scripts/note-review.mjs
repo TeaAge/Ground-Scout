@@ -1,0 +1,24 @@
+// npm run reviewed -- <Link> --max 2500 --note "Ortswert nur 0,90 €/m²"
+// Keeps the outcome of a check by hand; without a link it lists what is kept.
+import { join } from 'node:path';
+import { parseArgs } from 'node:util';
+import { noteReview, readReviews } from '../src/lot-reviews.mjs';
+import { germanDay } from '../src/point-facts.mjs';
+
+const { values, positionals } = parseArgs({
+  allowPositionals: true,
+  options: {
+    max: { type: 'string' },
+    note: { type: 'string' },
+    file: { type: 'string', default: join('ergebnis', 'pruefungen.json') },
+  },
+});
+const reviews = positionals.length
+  ? noteReview(values.file, {
+      url: positionals[0],
+      max_eur: values.max == null ? NaN : Number(values.max),
+      note: values.note,
+      date: germanDay(),
+    })
+  : readReviews(values.file);
+for (const r of reviews) console.log(`${r.date}  höchstens ${r.max_eur} €  ${r.url}  ${r.note}`);

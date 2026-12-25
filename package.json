@@ -14,6 +14,7 @@
     "option": "node scripts/find-building-options.mjs",
     "plots": "node scripts/find-plots.mjs",
     "market": "node scripts/find-market.mjs",
+    "reviewed": "node scripts/note-review.mjs",
     "parking": "node scripts/find-parking.mjs",
     "landuse": "node scripts/find-land-use.mjs",
     "gardens": "node scripts/find-gardens.mjs",

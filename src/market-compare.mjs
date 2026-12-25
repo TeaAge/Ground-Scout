@@ -8,6 +8,7 @@ import { checkGarden } from './garden-finder.mjs';
 import { farmPlaceValue, PLACE_SOURCE } from './land-values.mjs';
 import LEVELS from './land-price-levels.json' with { type: 'json' };
 import { courtHints, shareOnly } from './court-details.mjs';
+import { reviewLine } from './lot-reviews.mjs';
 import { assess, MARKET, NO_KIND } from './market-scan.mjs';
 import { judgeParking, parkingTerms } from './parking-finder.mjs';
 import { exactSize, namedParcels } from './plot-finder.mjs';
@@ -449,6 +450,7 @@ export function hintsOf(o) {
   const said = `${o.title} ${o.text ?? ''}`;
   return [
     ...courtHints(o),
+    reviewLine(o),
     o.repeat,
     ...(o.point_notes ?? []),
     coarseNote(o.slope_coarse_pct),
