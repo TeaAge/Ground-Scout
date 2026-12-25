@@ -326,6 +326,7 @@ test('one lot from two feeds of a portal counts once, equal garages stay apart',
   assert.equal(rest.length, 0);
   assert.deepEqual(kept.also, ['b']);
   assert.equal(kept.area_m2, 2990);
+  assert.equal(mergeOffers([lot('a'), lot('b', { area_m2: 2990.14 })]).length, 1);
   assert.equal(mergeOffers([lot('a'), lot('b', { area_m2: 3100 })]).length, 2);
   assert.equal(mergeOffers([lot('a'), lot('b', { area_m2: 3000, price_eur: 9000 })]).length, 2);
   assert.equal(

@@ -468,7 +468,7 @@ export function mergeOffers(offers) {
     if (twin && twin.source !== o.source && !otherCase(twin, o) && !sizesDiffer(twin, o))
       first = twin;
     if (odd) keys.push(odd);
-    const same = !first && titled ? seen.get(titled) : null;
+    const same = titled ? seen.get(titled) : null;
     const rounded =
       same && Math.abs(same.area_m2 - o.area_m2) <= 0.01 * Math.max(same.area_m2, o.area_m2);
     if (rounded) first = same;
