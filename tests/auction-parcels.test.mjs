@@ -9,9 +9,11 @@ import {
   isCandidate,
   lookupURL,
   mixedValue,
+  parcelBySize,
   piecesOf,
   rejudge,
   saysBuildable,
+  sizedOnly,
   valuation,
   pickParcel,
   statedParcels,
@@ -487,4 +489,78 @@ test('a town lot without a price gets a highest bid, a court lot without a value
   assert.ok(judged.max_bid_eur > 1000 && judged.max_bid_eur < 24000);
   applyParcelCheck(lot, { ...judged, checked_at: '2026-12-25' });
   assert.match(checkedSection([lot]).join('\n'), /gegen Gebot, kein Preis genannt/);
+});
+
+test('a court lot without a number is found by exact size close to its exact point', () => {
+  const lot = {
+    source: 'zvg-pilot',
+    title: 'Unbebautes Grundstück im Außenbereich',
+    text: '',
+    location: '18573 Musterdorf',
+    state: 'mv',
+    kind: 'gruen',
+    latitude: 54.3581,
+    longitude: 13.2204,
+    price_eur: 9500,
+    price_kind: 'verkehrswert',
+    area_m2: 1382,
+    status: 'nicht prüfbar',
+  };
+  assert.equal(isCandidate(lot, 25000), true);
+  assert.equal(sizedOnly({ ...lot, latitude: 54.36 }), false);
+  assert.equal(sizedOnly({ ...lot, area_m2: 1400 }), false);
+  assert.equal(sizedOnly({ ...lot, price_kind: 'fest', source: 'immowelt' }), false);
+  const parcel = (number, x, area_m2, use) => ({
+    district: 'Musterdorf',
+    section: '1',
+    number,
+    area_m2,
+    rings: [
+      [
+        [x, 0],
+        [x + 37, 0],
+        [x + 37, 37],
+        [x, 37],
+        [x, 0],
+      ],
+    ],
+    uses: [{ use, area_m2 }],
+  });
+  const garden = parcel('140', 50, 1382, 'Garten');
+  const found = parcelBySize(
+    [
+      garden,
+      parcel('2', 0, 1383, 'Straßenverkehr'),
+      parcel('3', 0, 1382, 'Wohnbaufläche'),
+      parcel('4', 900, 1382, 'Grünland'),
+      parcel('5', 0, 1390, 'Grünland'),
+    ],
+    lot,
+    [0, 0],
+  );
+  assert.equal(found.parcel, garden);
+  assert.ok(found.by_size_m > 50 && found.by_size_m < 90);
+  assert.match(
+    parcelBySize([garden, parcel('6', 0, 1381, 'Grünland')], lot, [0, 0]).why,
+    /2 Flurst/,
+  );
+  // A guess never passes as more than close, and says so again when judged from the store.
+  const facts = {
+    parcels: [garden],
+    use: 'acker',
+    value: { eur_m2: 25, basis: 'Ackerrichtwert' },
+    road_access: true,
+    slope_pct: 2,
+    flood: [],
+    by_size_m: 71,
+  };
+  const judged = judgeLot(lot, facts, { budget_eur: 25000 });
+  assert.equal(judged.status, 'knapp');
+  const stored = applyParcelCheck(lot, {
+    ...judged,
+    checked_at: '2026-12-25',
+    facts: { ...facts, flood: { hits: [] } },
+  });
+  const again = rejudge(stored, { budget_eur: 25000 });
+  assert.equal(again.reasons.filter((r) => /nur über Größe/.test(r)).length, 1);
 });

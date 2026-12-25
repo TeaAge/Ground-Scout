@@ -60,6 +60,8 @@ export const AUCTION_PARCELS = {
   area_tolerance: 0.05,
   // A district of the same name further away from the postcode is another place.
   near_km: 15,
+  // A lot without a number: one parcel of exactly its size this close to the exact point.
+  by_size_m: 250,
   pause_ms: 1000,
 };
 
@@ -183,7 +185,38 @@ export const isCandidate = (o, budget_eur = Infinity) =>
   (o.kind !== 'garage' || ownLand(o)) &&
   (!isParkingLot(o) || ownLand(o)) &&
   o.status !== 'abgelehnt' &&
-  lotStated(o).length > 0;
+  (lotStated(o).length > 0 || sizedOnly(o));
+
+// A court lot with an exact point and an exact size, but without a parcel number.
+const exactly = (degrees) => (String(degrees ?? '').split('.')[1] ?? '').length >= 4;
+export const sizedOnly = (o) =>
+  court(o) &&
+  !o.parcel_conflict &&
+  !o.place_conflict &&
+  !lotStated(o).length &&
+  exactly(o.latitude) &&
+  exactly(o.longitude) &&
+  Number.isInteger(o.area_m2) &&
+  o.area_m2 >= 100 &&
+  o.area_m2 % 100 !== 0;
+
+// A parcel of that size used as a road or, for open land, as a building plot is another one.
+export function parcelBySize(list, o, spot) {
+  const away = (p) => Math.hypot(centre([p])[0] - spot[0], centre([p])[1] - spot[1]);
+  const hits = list.filter(
+    (p) =>
+      p.rings.length &&
+      Math.abs(p.area_m2 - o.area_m2) <= 1 &&
+      away(p) <= AUCTION_PARCELS.by_size_m &&
+      share([p], /verkehr|gewässer|fließ|^(?:weg|platz)/i) <= 0.5 &&
+      !(['acker', 'gruen', 'wald'].includes(o.kind) && share([p], /wohn|gewerbe|industrie/i) > 0.5),
+  );
+  if (hits.length === 1) return { parcel: hits[0], by_size_m: Math.round(away(hits[0])) };
+  return {
+    parcel: null,
+    why: `${hits.length ? `${hits.length} Flurstücke` : 'Kein Flurstück'} mit genau ${num(o.area_m2)} m² im Umkreis von ${AUCTION_PARCELS.by_size_m} m: Nummer beim Gericht erfragen.`,
+  };
+}
 
 const literal = (s) => String(s).replace(/[<>&*]/g, '');
 export function lookupURL(state, stated, spot, half = 8000) {
@@ -433,7 +466,15 @@ export function judgeLot(o, facts, { budget_eur = 30000 } = {}) {
   const { parcels, use, value, zone, road_access, slope_pct, flood, zoned, monument, note } = facts;
   const area = sum(parcels);
   const stated = o.area_m2;
-  const warnings = [...(note ? [note] : [])];
+  const guessed = facts.by_size_m != null;
+  const warnings = [
+    ...(guessed
+      ? [
+          `Flurstück nur über Größe und Lage gefunden (${facts.by_size_m} m neben dem Punkt der Quelle): Nummer beim Gericht bestätigen.`,
+        ]
+      : []),
+    ...(note ? [note] : []),
+  ];
   const refused = /§ 85a ZVG versagt/.test(o.note ?? '');
   if (refused) warnings.push('Früherer Termin: Zuschlag nach § 85a ZVG versagt.');
   const unsure = stated && !near(area, stated);
@@ -492,8 +533,8 @@ export function judgeLot(o, facts, { budget_eur = 30000 } = {}) {
           ]
         : []),
       zone?.eur_m2 && use === 'bau'
-        ? 'Flurstück bestätigt, Baurecht offen.'
-        : `Flurstück bestätigt, aber kein erlaubter Richtwert für ${{ bau: 'Bauland', acker: 'Acker', wald: 'Wald', garten: 'Garten' }[use]} in diesem Land.`,
+        ? `Flurstück ${guessed ? 'wahrscheinlich' : 'bestätigt'}, Baurecht offen.`
+        : `Flurstück ${guessed ? 'wahrscheinlich' : 'bestätigt'}, aber kein erlaubter Richtwert für ${{ bau: 'Bauland', acker: 'Acker', wald: 'Wald', garten: 'Garten' }[use]} in diesem Land.`,
       ...stop,
     );
   }
@@ -541,7 +582,7 @@ export function judgeLot(o, facts, { budget_eur = 30000 } = {}) {
   if (!max) return result('abgelehnt', 'Kein Gebot erfüllt die Regel.');
   base.max_bid_eur = max;
   if (value.rough) status = 'knapp';
-  if (road_access === false) status = 'knapp';
+  if (road_access === false || guessed) status = 'knapp';
   // Slope or flood that could not be read: never a pass.
   if (flood?.unread || /(?:Hang|Hochwasserkarte) nicht lesbar/.test(note ?? '')) status = 'knapp';
   if (o.price_kind !== 'verkehrswert' && max < floor)
@@ -697,6 +738,18 @@ async function facts(o, stated, fetcher, from = null, districts = null) {
   const at = from ?? o;
   const spot = toUTM({ lat: at.latitude, lon: at.longitude }, zoneOf(state));
   const parcels = [];
+  let by_size_m = null;
+  if (!stated.length) {
+    const { text } = await fetcher(
+      parcelsURL(state, spot, AUCTION_PARCELS.by_size_m + 100),
+      REGISTER,
+    );
+    if (!/FeatureCollection/.test(text ?? '')) throw new Error('Kataster nicht lesbar');
+    const found = parcelBySize(readParcels(text), o, spot);
+    if (!found.parcel) return { why: found.why };
+    parcels.push(found.parcel);
+    ({ by_size_m } = found);
+  }
   // Parcels with a size first: they tell the district code where the service names none.
   const codes = new Map();
   const ordered = [...stated].sort((a, b) => Boolean(b.area_m2) - Boolean(a.area_m2));
@@ -824,6 +877,7 @@ async function facts(o, stated, fetcher, from = null, districts = null) {
     monument,
     note: [note, ...problems].filter(Boolean).join(' ') || null,
     point_open: Boolean(zone?.open),
+    ...(by_size_m != null && { by_size_m }),
   };
 }
 
@@ -890,6 +944,7 @@ export async function auctionParcelChecks(
       (a, b) =>
         // Requests are few: lots with a price come first.
         openPrice(a) - openPrice(b) ||
+        sizedOnly(a) - sizedOnly(b) ||
         isLapsedLot(b) - isLapsedLot(a) ||
         (a.deadline ?? '9999').localeCompare(b.deadline ?? '9999') ||
         rate(a) - rate(b),
@@ -912,7 +967,7 @@ export async function auctionParcelChecks(
       const check = found.why
         ? { status: 'nicht prüfbar', reasons: [found.why], parcels: [], max_bid_eur: null }
         : judgeLot(o, found, { budget_eur });
-      const { value, zone, flood, zoned, monument, note, parcels, point_open } = found;
+      const { value, zone, flood, zoned, monument, note, parcels, point_open, by_size_m } = found;
       applyParcelCheck(o, {
         ...check,
         checked_at: today,
@@ -927,6 +982,7 @@ export async function auctionParcelChecks(
             note,
             ...(zone && { zone }),
             ...(point_open && { point_open }),
+            ...(by_size_m != null && { by_size_m }),
           },
         }),
       });
@@ -948,7 +1004,7 @@ export async function auctionParcelChecks(
 
 // Warnings judgeLot writes itself; whatever else stands there is a note from the reading.
 const OWN_WARNING =
-  /^(?:Früherer Termin|Fläche unsicher|Laut Kataster|Zufahrt ungeprüft|Schmale Streifen|Hang |Hochwasser|Bodendenkmal|Höchstgebot unter)/;
+  /^(?:Flurstück nur über|Früherer Termin|Fläche unsicher|Laut Kataster|Zufahrt ungeprüft|Schmale Streifen|Hang |Hochwasser|Bodendenkmal|Höchstgebot unter)/;
 // Older checks kept no facts: what the warnings and fields still say.
 function factsOf(check) {
   if (check.facts) {
@@ -1075,7 +1131,7 @@ export function checkedSection(offers, shown = Infinity) {
   });
   return [
     '## Auktionen und Gericht mit geprüftem Flurstück',
-    `${all.length} Lose, Flurstück amtlich gefunden. Höchstgebot nach der strengen Regel, Gegenprüfung nötig; Start-, Gebots- und Verkehrswert sind keine Kaufpreise.${more.map((s) => ` ${s}`).join('')}`,
+    `${all.length} Lose, Flurstück im Kataster gefunden. Höchstgebot nach der strengen Regel, Gegenprüfung nötig; Start-, Gebots- und Verkehrswert sind keine Kaufpreise.${more.map((s) => ` ${s}`).join('')}`,
     rows.length > 0 &&
       [
         '| Urteil | Ort | Fläche | Art | Richtwert | Höchstgebot | Verlangt | Frist | Warnungen |',
