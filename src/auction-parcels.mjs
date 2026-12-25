@@ -163,6 +163,10 @@ const lotStated = (o) => {
   return court.length && !own.some((x) => x.section) ? court : own;
 };
 
+// A garage with its own land is worth at least the land; a unit in a shared building is not.
+const SHARED =
+  /tiefgarage|teileigentum|sondereigentum|miteigentum|gemeinschaftsfläche|wohnungseigentum|aufteilungsplan|garage nr\./i;
+const ownLand = (o) => o.area_m2 >= 300 && !SHARED.test(`${o.title} ${o.text}`);
 export const isCandidate = (o, budget_eur = Infinity) =>
   (AUCTION_PARCELS.kinds.includes(o.price_kind) ||
     // A fixed price too, where the other checks came to nothing.
@@ -170,8 +174,8 @@ export const isCandidate = (o, budget_eur = Infinity) =>
   o.price_eur > 0 &&
   o.price_eur <= budget_eur &&
   AUCTION_PARCELS.states.includes(o.state) &&
-  o.kind !== 'garage' &&
-  !isParkingLot(o) &&
+  (o.kind !== 'garage' || ownLand(o)) &&
+  (!isParkingLot(o) || ownLand(o)) &&
   o.status !== 'abgelehnt' &&
   lotStated(o).length > 0;
 
@@ -420,7 +424,7 @@ export function stripShare(parcels) {
 }
 
 export function judgeLot(o, facts, { budget_eur = 30000 } = {}) {
-  const { parcels, use, value, road_access, slope_pct, flood, zoned, monument, note } = facts;
+  const { parcels, use, value, zone, road_access, slope_pct, flood, zoned, monument, note } = facts;
   const area = sum(parcels);
   const stated = o.area_m2;
   const warnings = [...(note ? [note] : [])];
@@ -462,12 +466,29 @@ export function judgeLot(o, facts, { budget_eur = 30000 } = {}) {
   };
   const result = (status, ...reasons) => ({ ...base, status, reasons: [...reasons, ...warnings] });
   if (o.court?.ko?.length) return result('abgelehnt', ...stop);
-  if (!value)
+  if (!value) {
+    // What the lot would be worth with a right to build: the reason to ask the town, no bid.
+    const net =
+      zone?.eur_m2 && !flood?.length && area >= 100
+        ? judgePlot({
+            offer: { ...o, area_m2: area, point: true, price_eur: Math.max(o.price_eur, 1000) },
+            matches: [{ parcel: parcels[0], parcels, value: zone, slope_pct, flood, zoned }],
+            budget_eur,
+          }).max_price_eur
+        : null;
+    const bid = net && Math.floor((court(o) ? net : bidWithin(net)) / 100) * 100;
+    if (bid) base.if_buildable_eur = bid;
     return result(
       'nicht prüfbar',
+      ...(bid
+        ? [
+            `Nur falls die Gemeinde Baurecht bestätigt: höchstens ${euro(bid)}, Abriss und Räumung noch abziehen.`,
+          ]
+        : []),
       `Flurstück bestätigt, aber kein erlaubter Richtwert für ${{ bau: 'Bauland', acker: 'Acker', wald: 'Wald', garten: 'Garten' }[use]} in diesem Land.`,
       ...stop,
     );
+  }
   if (unsure) return result('nicht prüfbar', ...stop);
   if (stop.length) return result('nicht prüfbar', ...stop);
   if (area < 100) return result('nicht prüfbar', 'Unter 100 m²: keine Rechnung.');
@@ -785,6 +806,8 @@ async function facts(o, stated, fetcher, from = null, districts = null) {
     parcels,
     use,
     value,
+    // Kept for a lot in a building zone whose right to build nobody has shown.
+    ...(!value && !unread && zone?.eur_m2 && { zone: { eur_m2: zone.eur_m2 } }),
     road_access,
     slope_pct,
     flood,
@@ -878,7 +901,7 @@ export async function auctionParcelChecks(
       const check = found.why
         ? { status: 'nicht prüfbar', reasons: [found.why], parcels: [], max_bid_eur: null }
         : judgeLot(o, found, { budget_eur });
-      const { value, flood, zoned, monument, note, parcels, point_open } = found;
+      const { value, zone, flood, zoned, monument, note, parcels, point_open } = found;
       applyParcelCheck(o, {
         ...check,
         checked_at: today,
@@ -891,6 +914,7 @@ export async function auctionParcelChecks(
             zoned,
             monument,
             note,
+            ...(zone && { zone }),
             ...(point_open && { point_open }),
           },
         }),

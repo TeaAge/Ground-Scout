@@ -6,6 +6,7 @@ import {
   checkedSection,
   judgeLot,
   limited,
+  isCandidate,
   lookupURL,
   mixedValue,
   piecesOf,
@@ -376,4 +377,66 @@ test('a Saxon parcel with a letter is not the parcel without it', () => {
     lookupURL('sn', { district: 'Musterdorf', number: '173/d' }, [0, 0]),
     /flstnrnen.*%3Ed%3C/,
   );
+});
+
+test('a garage on its own land is measured by the land, a unit in a building is not', () => {
+  const garage = {
+    title: 'Grundstück mit Doppelgarage',
+    text: 'Gemarkung Musterdorf, Flurstück 7',
+    kind: 'garage',
+    state: 'sn',
+    location: 'Musterdorf',
+    price_kind: 'verkehrswert',
+    price_eur: 16000,
+    area_m2: 580,
+    status: 'nicht prüfbar',
+  };
+  assert.equal(isCandidate(garage), true);
+  assert.equal(isCandidate({ ...garage, area_m2: 18 }), false);
+  assert.equal(isCandidate({ ...garage, text: `${garage.text}, Teileigentum` }), false);
+});
+
+test('without a proven right to build only a conditional bid is named', () => {
+  const o = {
+    title: 'Unbebautes Grundstück',
+    text: '',
+    state: 'sn',
+    price_kind: 'verkehrswert',
+    price_eur: 16000,
+    area_m2: 580,
+  };
+  const facts = {
+    parcels: [
+      {
+        district: 'Musterdorf',
+        section: '1',
+        number: '7',
+        area_m2: 580,
+        rings: [
+          [
+            [0, 0],
+            [24, 0],
+            [24, 24],
+            [0, 24],
+            [0, 0],
+          ],
+        ],
+        uses: [],
+      },
+    ],
+    use: 'garten',
+    value: null,
+    zone: { eur_m2: 45 },
+    road_access: true,
+    slope_pct: 4,
+    flood: [],
+    zoned: null,
+  };
+  const judged = judgeLot(o, facts, { budget_eur: 25000 });
+  assert.equal(judged.status, 'nicht prüfbar');
+  assert.equal(judged.max_bid_eur, null);
+  assert.ok(judged.if_buildable_eur >= 1000 && judged.if_buildable_eur < 10000);
+  assert.match(judged.reasons[0], /^Nur falls die Gemeinde Baurecht bestätigt/);
+  // A flooded lot gets none.
+  assert.equal(judgeLot(o, { ...facts, flood: ['HQ100'] }, {}).if_buildable_eur, undefined);
 });
