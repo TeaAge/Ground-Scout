@@ -36,8 +36,11 @@ const found = await findGardens({
   budget_eur: Number(values.budget),
   pages: Number(values.pages),
 });
-const report = gardensMarkdown(found);
-mkdirSync(values.dir, { recursive: true });
-writeFileSync(join(values.dir, 'bericht.md'), report);
-writeFileSync(join(values.dir, 'daten.json'), JSON.stringify(found, null, 2));
-console.log(report);
+const { failedRun } = await import('../src/run-report.mjs');
+if (!failedRun(found.cards || found.candidates.length || found.zones?.length, found.errors)) {
+  const report = gardensMarkdown(found);
+  mkdirSync(values.dir, { recursive: true });
+  writeFileSync(join(values.dir, 'bericht.md'), report);
+  writeFileSync(join(values.dir, 'daten.json'), JSON.stringify(found, null, 2));
+  console.log(report);
+}

@@ -1,4 +1,5 @@
 // Garages and parking spaces for sale, judged by the rent and the monthly fee named in the advert.
+import { errorLines } from './run-report.mjs';
 import { feeOf, TYPICAL_PCT } from './commission.mjs';
 import { clean, deNumber, withoutNoLeasehold } from './core.mjs';
 import { classifiedCards, classifiedOffer, classifiedURL, readPages } from './live-offers.mjs';
@@ -380,7 +381,7 @@ export function parkingMarkdown({
     '- Ohne Prozentzahl: Boden nur gepachtet oder Erbbaurecht.',
     '- Bei Duplexparkern kostet eine neue Hebeanlage je Platz mehrere tausend Euro.',
     ...(errors.length ? ['', `${errors.length} Seiten waren nicht lesbar:`] : []),
-    ...errors.slice(0, 10).map((e) => `  - ${e.url}: ${e.error}`),
+    ...errorLines(errors, { shown: 10, bullet: '  - ' }),
     '',
   ].join('\n');
 }

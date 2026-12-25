@@ -4,6 +4,7 @@ Neueste Änderungen zuerst. Ältere Prüfberichte liegen in [docs/archiv](docs/a
 
 ## Investitionssuche für kleine Budgets
 
+- Gleiche Fehler stehen im Bericht in einer Zeile. Liest `plots`, `gardens` oder `goods` gar nichts, endet der Lauf mit Fehler und lässt die alten Ergebnisse stehen; `plots` merkt sich gesehene Anzeigen auch, wenn eine Quelle einmal fehlt.
 - `GROUND_SCOUT_OHNE` lässt Quellen aus, etwa Kleinanzeigen und markt.de, deren AGB automatisches Auslesen verbieten.
 - `land.immo` wird nicht an den Marktlauf angeschlossen (AGB verbieten automatisiertes Auslesen); Zschopau aus den Gemeindeseiten entfernt.
 - Ohne Punktseite prüfen Bauplatzsuche und Marktlauf weiter Hang und Hochwasser bei den Landesdiensten; der Tageszähler folgt der deutschen Zeit, `plots` und `watch` nehmen höchstens 5 der 15 Seiten.

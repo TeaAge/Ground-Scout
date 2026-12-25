@@ -1,5 +1,6 @@
 // Land for a small budget that its owner can work with: fields near towns for a pick-your-own
 // garden, and yards, parking areas or garage plots to let. Reads court sales and private adverts.
+import { errorLines } from './run-report.mjs';
 import regions from './classified-regions.json' with { type: 'json' };
 import towns from './towns.json' with { type: 'json' };
 import { bidOutlook, courtLots, parseCourtLot } from './court-flats.mjs';
@@ -303,7 +304,7 @@ export function landUseMarkdown({ read, fields, yards, errors }) {
       : ['Keine passende Fläche gefunden.']),
     '',
     ...(errors.length ? [`${errors.length} Seiten waren nicht lesbar:`] : []),
-    ...errors.slice(0, 10).map((e) => `  - ${e.url}: ${e.error}`),
+    ...errorLines(errors, { shown: 10, bullet: '  - ' }),
     '',
   ].join('\n');
 }

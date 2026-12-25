@@ -1,6 +1,7 @@
 // Building plots sold against a minimum bid or for little money. The advert rarely says more than
 // a size and a village. The size to the square metre finds the parcel in the land register, and at
 // that spot the state's own services tell the land value, the slope and the flood zone.
+import { errorLines } from './run-report.mjs';
 import { feeOf, lessFee } from './commission.mjs';
 import { OUTSIDE, brandenburgValue, saxonyValue, saxonyZonesAround } from './auction-land.mjs';
 import { plotWarnings, valueJump } from './plot-warnings.mjs';
@@ -1235,9 +1236,7 @@ export function plotsMarkdown({ cards, candidates, errors }) {
     ...(best.length ? [] : ['Kein Angebot trägt seinen Preis.', '']),
     '- Der Richtwert ist kein Verkaufspreis. Ein billiger Platz hat fast immer einen Grund: ihn vor dem Notar finden.',
     '- Ohne unabhängige Gegenprüfung nach AGENTS.md keine Empfehlung.',
-    ...(errors.length
-      ? ['', '## Nicht lesbar', '', ...errors.map((e) => `- ${e.url}: ${e.error}`)]
-      : []),
+    ...(errors.length ? ['', '## Nicht lesbar', '', ...errorLines(errors)] : []),
     '',
   ].join('\n');
 }

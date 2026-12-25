@@ -28,11 +28,20 @@ const found = await findPlots({
   budget_eur: Number(values.budget),
   pages: Number(values.pages),
 });
-const data = join(values.dir, 'daten.json');
-const earlier = existsSync(data) ? JSON.parse(readFileSync(data, 'utf8')).candidates : [];
-found.candidates = markNew(found.candidates, earlier);
-const report = plotsMarkdown(found);
-mkdirSync(values.dir, { recursive: true });
-writeFileSync(join(values.dir, 'bericht.md'), report);
-writeFileSync(data, JSON.stringify(found, null, 2));
-console.log(report);
+const { failedRun } = await import('../src/run-report.mjs');
+if (!failedRun(found.cards, found.errors)) {
+  const data = join(values.dir, 'daten.json');
+  const last = existsSync(data) ? JSON.parse(readFileSync(data, 'utf8')) : { candidates: [] };
+  // Also what an earlier run saw: a source missing once must not make its old adverts new again.
+  const known = [...new Set([...(last.known ?? []), ...last.candidates.map((c) => c.offer.url)])];
+  found.candidates = markNew(
+    found.candidates,
+    known.map((url) => ({ offer: { url } })),
+  );
+  found.known = known.slice(-5000);
+  const report = plotsMarkdown(found);
+  mkdirSync(values.dir, { recursive: true });
+  writeFileSync(join(values.dir, 'bericht.md'), report);
+  writeFileSync(data, JSON.stringify(found, null, 2));
+  console.log(report);
+}

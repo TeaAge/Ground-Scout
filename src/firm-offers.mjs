@@ -1,5 +1,6 @@
 // Small firms for sale on nexxt-change, the public succession exchange (the website reads its
 // offers from the same open address), and classified adverts for a business takeover.
+import { errorLines } from './run-report.mjs';
 import { classifiedCards, classifiedOffer } from './live-offers.mjs';
 import { fetchPublic } from './network.mjs';
 import { calculateIRR } from './investment-models.mjs';
@@ -451,8 +452,6 @@ export function firmsMarkdown({ firms, found, adverts = 0, errors }) {
           `**nexxt-change wurde nicht (vollständig) gelesen.** Verkaufsangebote selbst suchen: ${NEXXT_SEARCH}`,
         ]
       : []),
-    ...(errors.length
-      ? ['', '## Nicht gelesen', '', ...errors.map((e) => `- ${e.source}: ${e.error}`)]
-      : []),
+    ...(errors.length ? ['', '## Nicht gelesen', '', ...errorLines(errors)] : []),
   ].join('\n')}\n`;
 }

@@ -1,5 +1,6 @@
 // Used vehicles and machines from public sales: what was really paid at VEBEG against what private
 // adverts ask. Running bids and minimum offers are never read as final prices.
+import { errorLines } from './run-report.mjs';
 import { classifiedCards, quantile } from './live-offers.mjs';
 import { fetchPublic } from './network.mjs';
 import { BUSINESS_RULE } from './service-business.mjs';
@@ -356,8 +357,6 @@ export function goodsMarkdown({ budget_eur, sales, open_lots, groups, lots, erro
     `- Unter ${FEW_SALES} Zuschlägen ist der Median unsicher. Baujahr, Laufleistung und Schäden unterscheiden die Fahrzeuge stark: Lostext lesen und besichtigen.`,
     '- Inseratspreise sind Forderungen, keine Verkäufe. VEBEG: keine Gewährleistung, Abholung binnen rund drei Wochen.',
     '- Wer wiederholt kauft und verkauft, handelt gewerblich (Gewerbe, Gewährleistung, Steuern).',
-    ...(errors.length
-      ? ['', '## Nicht gelesen', '', ...errors.map((e) => `- ${e.source}: ${e.error}`)]
-      : []),
+    ...(errors.length ? ['', '## Nicht gelesen', '', ...errorLines(errors)] : []),
   ].join('\n')}\n`;
 }

@@ -70,6 +70,7 @@ import {
   pointsDeferred,
   sizeFits,
 } from './point-facts.mjs';
+import { errorLines } from './run-report.mjs';
 import { quantile } from './live-offers.mjs';
 
 import { investSection, nearMisses, nearMissLines } from './near-miss.mjs';
@@ -1672,10 +1673,10 @@ export function marketMarkdown(
     ...(failed.length
       ? [
           '## Fehler (eine nicht gelesene Seite ist kein leerer Markt)',
-          failed
-            .slice(0, 30)
-            .map((e) => `- ${e.source}: ${e.error}${e.url ? ` (${e.url})` : ''}`)
-            .join('\n'),
+          errorLines(
+            failed.map((e) => ({ ...e, error: `${e.source}: ${e.error}` })),
+            { shown: 30 },
+          ).join('\n'),
         ]
       : []),
   ].join('\n\n');

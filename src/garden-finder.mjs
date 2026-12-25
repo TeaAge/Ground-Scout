@@ -1,5 +1,6 @@
 // Searches all of Baden-Württemberg for cheap garden plots whose parcel lies in an area where a
 // garden house is allowed, and says what such a plot must be worth for its price to pay.
+import { errorLines } from './run-report.mjs';
 import { coarseNote, coarseSlopes, steep } from './coarse-slope.mjs';
 import { fromUTM } from './cadastre.mjs';
 import { paidPrices, parseGarden, valueModel } from './garden-deals.mjs';
@@ -513,9 +514,7 @@ export function gardensMarkdown({ cards, candidates, zones, errors }) {
     '- Vor dem Kauf: Bebauungsplan mit Baufenster, Hang, Zufahrt, Leitungen und Grundbuch. Ein Flächennutzungsplan allein gibt kein Baurecht.',
     '- Ohne unabhängige Gegenprüfung nach AGENTS.md keine Empfehlung.',
     ...(zones ? zoneSection(zones) : []),
-    ...(errors.length
-      ? ['', '## Nicht lesbar', '', ...errors.map((e) => `- ${e.url}: ${e.error}`)]
-      : []),
+    ...(errors.length ? ['', '## Nicht lesbar', '', ...errorLines(errors)] : []),
     '',
   ].join('\n');
 }

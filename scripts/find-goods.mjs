@@ -22,8 +22,11 @@ const { values } = parseArgs({
 });
 const { findGoods, goodsMarkdown } = await import('../src/goods-resale.mjs');
 const found = await findGoods({ budget_eur: Number(values.budget) });
-const report = goodsMarkdown(found);
-mkdirSync(values.dir, { recursive: true });
-writeFileSync(join(values.dir, 'bericht.md'), report);
-writeFileSync(join(values.dir, 'daten.json'), JSON.stringify(found, null, 2));
-console.log(report);
+const { failedRun } = await import('../src/run-report.mjs');
+if (!failedRun(found.sales || found.open_lots, found.errors)) {
+  const report = goodsMarkdown(found);
+  mkdirSync(values.dir, { recursive: true });
+  writeFileSync(join(values.dir, 'bericht.md'), report);
+  writeFileSync(join(values.dir, 'daten.json'), JSON.stringify(found, null, 2));
+  console.log(report);
+}

@@ -1,5 +1,6 @@
 // Land that the federal land agency BVVG sells in eastern Germany by sealed bid: no premium, no
 // commission, and a bid costs nothing. The question is only how high a bid may be.
+import { errorLines } from './run-report.mjs';
 import { brandenburgValue, evaluateLand, farmlandValue, saxonyValue } from './auction-land.mjs';
 import {
   cadastreLot,
@@ -290,7 +291,6 @@ export function tendersMarkdown({ found, tenders, errors, stale = 0, refused = f
     '- [ ] Vor Ort ansehen; bei Pacht den Vertrag lesen.',
     '- [ ] Agrarland über der Freigrenze braucht eine Genehmigung.',
   ];
-  if (errors.length)
-    lines.push('', '## Fehler', '', ...errors.map((e) => `- ${e.url}: ${e.error}`));
+  if (errors.length) lines.push('', '## Fehler', '', ...errorLines(errors));
   return `${lines.join('\n')}\n`;
 }
