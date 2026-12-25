@@ -1579,7 +1579,40 @@ export function placeValue(o) {
   return o;
 }
 
-// "Festpreis je Grundstück, rund 800 m²" beside a total of 1600 m²: the size is not the price's.
+// An unbuilt court lot without a parcel is set against the lowest building value of its village.
+// Far below it the court itself saw farm land.
+const COURT_PLACE = { min_m2: 200, max_m2: 2000, least_share: 0.15 };
+const FARMED = /landwirtschaft|grünland|wiese|acker|wald|gehölz|außenbereich|gartenland/i;
+export function courtPlaceCompare(o) {
+  const said = `${o.title} ${o.text ?? ''} ${o.location ?? ''}`;
+  if (
+    o.price_kind !== 'verkehrswert' ||
+    !['bauplatz', 'sonstiges'].includes(o.kind) ||
+    !/unbebaut|baugrund|bauplatz|bauland/i.test(said) ||
+    FARMED.test(said) ||
+    o.parcel_check?.parcels.length ||
+    o.court?.unbuildable ||
+    documentDenies(o) ||
+    notForBuilding(o.title) ||
+    saysNoBuilding(said) ||
+    !(o.area_m2 >= COURT_PLACE.min_m2 && o.area_m2 <= COURT_PLACE.max_m2)
+  )
+    return null;
+  const found = buildingPlaceValue(o);
+  const share = found && o.price_eur / o.area_m2 / found.eur_m2;
+  if (!(share >= COURT_PLACE.least_share)) return null;
+  const diff = Math.round((share - 1) * 100);
+  const basis = `dem Ortswert ${num(found.eur_m2)} €/m² (${found.place}, Flurstück und Baurecht offen)`;
+  return {
+    diff_pct: diff,
+    value: found.eur_m2,
+    basis,
+    text: `Verkehrswert liegt ${Math.abs(diff)} % ${diff < 0 ? 'unter' : 'über'} ${basis}, kein Kaufpreis`,
+    place: true,
+  };
+}
+
+// "Festpreis je Grundstück, rund 800 m²\" beside a total of 1600 m²: the size is not the price's.
 const PER_PLOT = /(?:preis\s*(?:\/|je|pro)\s*|je\s+)grundstück/i;
 function severalPlots(o) {
   const said = `${o.title} ${o.text}`;
@@ -1659,7 +1692,7 @@ export function finishOffers(offers, sales) {
     hedgeLimit(o);
     placeValue(o);
     applyPoint(o);
-    const compare = comparisonOf(o);
+    const compare = comparisonOf(o) ?? courtPlaceCompare(o);
     if (compare) o.compare = compare;
     applyDocument(o);
   }
@@ -2119,7 +2152,8 @@ export function bearable(o, budget_eur) {
     lapsed: LIMITS_OFF.test(o.note ?? ''),
     ceiling: null,
   };
-  if (!FARM_KINDS.includes(o.kind) || !(o.compare?.value > 0) || documentBlocks(o)) return out;
+  const known = FARM_KINDS.includes(o.kind) || o.compare?.place;
+  if (!known || !(o.compare?.value > 0) || documentBlocks(o)) return out;
   try {
     const found = evaluateLand({
       price_eur: Math.min(Math.max(o.price_eur, 500), 500_000),

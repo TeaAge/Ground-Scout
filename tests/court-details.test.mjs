@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { bearable, courtPlaceCompare } from '../src/market-scan.mjs';
 import {
   addCourtDetails,
   appraisalOf,
@@ -336,4 +337,27 @@ test('two plots in the notice but one parcel read: the size is unsure', () => {
   assert.equal(lot(two, ['497']).area_unsure, true);
   assert.equal(lot(two, ['497', '499']).area_unsure, undefined);
   assert.equal(lot('Ein Grundstück, Lfd. Nr. 21', ['497']).area_unsure, undefined);
+});
+
+test('an unbuilt court lot is set against the building value of its village', () => {
+  const lot = {
+    url: 'https://www.zvg-pilot.de/objekt/K1-2030-hof',
+    title: 'Unbebautes Grundstück in Masserberg OT Schnett',
+    text: 'Unbebautes Grundstück',
+    location: '98666 Masserberg',
+    state: 'th',
+    kind: 'sonstiges',
+    price_kind: 'verkehrswert',
+    price_eur: 5100,
+    area_m2: 540,
+  };
+  const compare = courtPlaceCompare(lot);
+  assert.ok(compare.place && compare.diff_pct < 0);
+  assert.match(compare.text, /Ortsteil Schnett.*Baurecht offen.*kein Kaufpreis/);
+  assert.ok(bearable({ ...lot, compare }, 25000).ceiling > 0);
+  // Farm land, a value far below and a court that says no give no comparison.
+  assert.equal(courtPlaceCompare({ ...lot, text: 'Unbebautes Grundstück, Grünland' }), null);
+  assert.equal(courtPlaceCompare({ ...lot, price_eur: 700 }), null);
+  assert.equal(courtPlaceCompare({ ...lot, court: { unbuildable: true } }), null);
+  assert.equal(courtPlaceCompare({ ...lot, price_kind: 'fest' }), null);
 });
