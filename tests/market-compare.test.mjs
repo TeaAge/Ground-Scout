@@ -9,6 +9,7 @@ import {
   localValues,
   worthALook,
 } from '../src/market-compare.mjs';
+import LEVELS from '../src/land-price-levels.json' with { type: 'json' };
 import { halfChecked, isHouse, kindOf, scanMarket, takeOver } from '../src/market-scan.mjs';
 import { freeArea, offer } from '../src/market-sources.mjs';
 
@@ -240,4 +241,16 @@ test('a check with an unread map or a missing slope is made again', () => {
   assert.equal(again({ reasons: ['Hochwasserkarte nicht lesbar.'] }), true);
   // Where no service measures the slope, its absence is no failure.
   assert.equal(halfChecked({ ...old, state: 'br', slope_pct: undefined }), false);
+});
+
+test('land price levels: one value per place and use, none beyond belief', () => {
+  const seen = new Set();
+  for (const x of LEVELS) {
+    const key = `${x.state} ${x.ags ?? 'Land'} ${x.kind}`;
+    assert.ok(!seen.has(key), key);
+    seen.add(key);
+    assert.ok(x.eur_m2 >= 0.1 && x.eur_m2 <= 60, `${key}: ${x.eur_m2}`);
+  }
+  const rhineSieg = (kind) => LEVELS.find((x) => x.ags === '05382' && x.kind === kind)?.eur_m2;
+  assert.deepEqual(['acker', 'gruen', 'wald'].map(rhineSieg), [6.28, 2.61, 1.54]);
 });
