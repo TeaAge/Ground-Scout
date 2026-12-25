@@ -139,6 +139,8 @@ export function statedParcels(o) {
 }
 
 const lotStated = (o) => {
+  // Sources that contradict each other name no parcel one may look up.
+  if (o.parcel_conflict) return [];
   const own = statedParcels(o);
   const court = o.court?.places ?? [];
   // The full text of the court names the Flur more often than the summary does.
@@ -785,7 +787,7 @@ export function checkedSection(offers, shown = Infinity) {
       [...(o.point_notes ?? []), coarseNote(o.slope_coarse_pct), ...c.reasons]
         .filter(Boolean)
         .join(' '),
-    ).slice(0, 260)} |`;
+    ).slice(0, 260)}${o.same_place ? ` ${safe(o.same_place)}` : ''} |`;
   });
   return [
     '## Auktionen und Gericht mit geprüftem Flurstück',

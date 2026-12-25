@@ -951,7 +951,11 @@ export function judgePlot({
         ? ['Verkauf gegen Gebot: Der Preis ist nur die Untergrenze. Frist und Stand erfragen.']
         : []),
       ...(fee?.eur ? [`Käuferprovision ${fee.label} eingerechnet.`] : []),
-      max ? `Höchstens ${euro(max)} zahlen.` : 'Kein Preis erfüllt die Regel.',
+      max
+        ? !sure || wrong || suspect
+          ? `${IF_PARCEL} höchstens ${euro(max)}.`
+          : `Höchstens ${euro(max)} zahlen.`
+        : 'Kein Preis erfüllt die Regel.',
     ],
   };
   if (!stale) return judged;
@@ -961,6 +965,22 @@ export function judgePlot({
     verdict: judged.verdict === 'REJECT' ? 'REJECT' : 'UNKNOWN',
     old_catalogue: stale,
   };
+}
+
+export const IF_PARCEL = 'Nur falls das Flurstück stimmt:';
+// Results of earlier runs: a price limit on an unconfirmed parcel is no statement.
+export function hedgeLimit(o) {
+  if (o.parcel_check?.parcels.length) return o;
+  const said = o.reasons ?? [];
+  const open =
+    o.parcel_doubt?.startsWith('Flurstück unsicher') ||
+    (said.some((r) => /über die Fläche gefunden|Flurstücke dieser Größe/.test(r)) &&
+      !namedParcels(`${o.title} ${o.text}`).size);
+  if (open)
+    o.reasons = said.map((r) =>
+      r.replace(/^Höchstens (.+) zahlen\.$/, `${IF_PARCEL} höchstens $1.`),
+    );
+  return o;
 }
 
 export async function findPlots({

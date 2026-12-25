@@ -317,6 +317,8 @@ export function judgeGarage(o, budget_eur) {
 
 const named = (level, name) => level && { eur_m2: level.eur_m2, name };
 
+const NO_PRICE = { verkehrswert: 'Verkehrswert', start: 'Startpreis', mindest: 'Mindestgebot' };
+
 // How far the price lies from the best yardstick that exists for this offer.
 export function comparisonOf(o) {
   if (!forSale(o) || !(o.price_eur > 0)) return null;
@@ -326,7 +328,15 @@ export function comparisonOf(o) {
   const against = (value, basis, of = rate) => {
     const diff = Math.round((of / value - 1) * 100);
     const side = diff < 0 ? 'unter' : 'über';
-    return { diff_pct: diff, value, basis, text: `${Math.abs(diff)} % ${side} ${basis}` };
+    const gap = `${Math.abs(diff)} % ${side} ${basis}`;
+    // A court value, start or minimum price is no purchase price: its gap says nothing is cheap.
+    const asked = NO_PRICE[o.price_kind];
+    return {
+      diff_pct: diff,
+      value,
+      basis,
+      text: asked ? `${asked} liegt ${gap}, kein Kaufpreis` : gap,
+    };
   };
   if (o.kind === 'garage')
     return o.rent_eur_month && o.max_price_eur

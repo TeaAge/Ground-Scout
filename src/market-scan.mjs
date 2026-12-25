@@ -58,8 +58,10 @@ import {
   fillPointValue,
   saysBuildable,
   UNPROVEN,
+  statedParcels,
 } from './auction-parcels.mjs';
-import { checkPlots, exactSize, namedParcels, textFaults } from './plot-finder.mjs';
+import { neighbourHints, noteCopy, settleCopies } from './court-copies.mjs';
+import { checkPlots, exactSize, namedParcels, textFaults, hedgeLimit } from './plot-finder.mjs';
 import {
   DEFERRED,
   EXHAUSTED,
@@ -112,7 +114,20 @@ const ONLY_PLANNED =
 // "ist mit einer Doppelhaushälfte ... bebaut": the text says so although the title does not.
 const BUILT_SAYS =
   /(?:grundstück|fläche|es)\b[^.!?]{0,60}\bist mit (?:einem|einer)\s[^.!?]{0,40}?(?:haus|häuser|haushälfte|gebäude|halle)[^.!?]{0,60}\bbebaut/iu;
+// The text sells a built plot or speaks of the house that stands there.
+const HOME_WORD = String.raw`(?:(?:wohn|einfamilien|zweifamilien|mehrfamilien)?haus(?:es)?|wohngebäudes?|bungalows?)(?!\p{L})`;
+const STANDS = new RegExp(
+  String.raw`(?<!\p{L})(?:verkauf|angeboten wird|zum verkauf steht)[^.!?]{0,30}(?<!\p{L})bebaute[ns]? grundstück|(?:abriss|abbruch|sanierung) (?:des|der) (?:bestehenden|vorhandenen) (?:[\p{L}-]+ )?${HOME_WORD}|(?:bestehende|vorhandene)[ns]? ${HOME_WORD}[^.!?]{0,60}(?<!\p{L})(?:abgerissen werden|abreißen|saniert werden|sanieren)`,
+  'iu',
+);
+// Gone already: then it is a building plot again. "kann abgerissen werden" is not gone.
+const PULLED_DOWN =
+  /(?<!\p{L})(?:wurde|wurden|ist|sind)(?!\p{L})(?:(?!\bnicht\b|\bnoch\b)[^.!?]){0,40}(?<!\p{L})(?:abgerissen|abgebrochen|zurückgebaut)(?!\s+werden)|bereits (?:abgerissen|abgebrochen|zurückgebaut)(?!\s+werden)|(?:abriss|abbruch)[^.!?]{0,40}(?:ist|wurde) (?:bereits )?(?:erfolgt|durchgeführt|abgeschlossen)/iu;
+export const houseStands = (text) => STANDS.test(text ?? '') && !PULLED_DOWN.test(text ?? '');
+const houseLot = (o) =>
+  !(o.category === 'garage' && /garage|stellpl|carport|parker/i.test(o.title)) && isHouse(o);
 export function isHouse({ title: full, text }) {
+  if (houseStands(text)) return true;
   if (BUILT_SAYS.test(withoutStores(text ?? '')) || /mietwohngrundst/i.test(full ?? ''))
     return true;
   const title = withoutStores(String(full ?? '').replace(ONLY_PLANNED, ' '));
@@ -366,6 +381,7 @@ export function mergeOffers(offers) {
         (first.price_eur === o.price_eur && first.area_m2 === o.area_m2));
     if (repeat) {
       if (o.url !== first.url) (first.also ??= []).push(o.url);
+      if (o.url !== first.url) noteCopy(first, o);
       if (!first.area_m2 && o.area_m2) {
         first.area_m2 = o.area_m2;
         if (o.area_unsure) first.area_unsure = true;
@@ -408,6 +424,7 @@ export const noAccess = (o) => {
 export const faultsOf = (o) => {
   const said = `${o.title} ${o.text}`;
   const more = MORE_FAULTS.filter(([pattern]) => pattern.test(said)).map(([, note]) => note);
+  if (o.parcel_conflict) more.push(o.parcel_conflict);
   return [...new Set([...plotFaults(said), ...more])];
 };
 
@@ -731,6 +748,68 @@ export function courtTitles(offers) {
   });
 }
 
+// Court lots listed twice whose entry names no Flur yet: the other source's page may. Lots in the
+// budget come first, then states whose register can be read; a page read is good for 30 days.
+export async function copyDetails(
+  offers,
+  all,
+  { budget_eur, today, earlier = [], fetcher, pauseMs, errors, max = MARKET.zvnow_details },
+) {
+  const entries = new Map(all.map((o) => [o.url, o]));
+  const age = (d) => (Date.parse(today) - Date.parse(d)) / 86_400_000;
+  const known = new Map(
+    earlier
+      .filter((o) => o.zvnow_read && age(o.zvnow_read.read_at) <= MARKET.reuse_days)
+      .map((o) => [o.zvnow_read.url, o.zvnow_read]),
+  );
+  const wanted = [...new Set(offers)]
+    .filter((o) => o.source === 'zvg-pilot' && !settleCopies(o).parcel_conflict)
+    .filter((o) => ![...statedParcels(o), ...(o.court?.places ?? [])].some((x) => x.section))
+    .map((o) => ({
+      o,
+      copy: (o.also ?? []).map((url) => entries.get(url)).find((c) => c?.source === 'zvnow'),
+    }))
+    .filter(({ copy }) => copy);
+  const rank = ({ o }) =>
+    (o.price_eur > 0 && o.price_eur <= budget_eur ? 0 : 2) +
+    (AUCTION_PARCELS.states.includes(o.state) ? 0 : 1);
+  wanted.sort(
+    (a, b) => rank(a) - rank(b) || (a.o.deadline ?? '9999').localeCompare(b.o.deadline ?? '9999'),
+  );
+  const read = reader('zvnow', { fetcher, pauseMs });
+  let left = max;
+  let missed = 0;
+  for (const { o, copy } of wanted) {
+    let found = known.get(copy.url);
+    if (!found) {
+      if (left <= 0) {
+        missed++;
+        continue;
+      }
+      left--;
+      const detail = await read.get(copy.url, zvnowDetail, { detail: true });
+      if (!detail) continue;
+      found = { url: copy.url, text: detail.text, area_m2: detail.area_m2, read_at: today };
+    }
+    o.zvnow_read = found;
+    copy.text ||= found.text;
+    if (!sameLotSize(o, found)) continue;
+    o.area_m2 ||= found.area_m2;
+    noteCopy(o, { ...copy, area_m2: found.area_m2, text: found.text });
+    settleCopies(o);
+  }
+  errors.push(...read.errors);
+  if (missed)
+    errors.push({
+      source: 'zvnow',
+      limit: true,
+      error: `Grenze von ${MARKET.zvnow_details} Detailseiten erreicht: Flurstück von ${missed} Losen nicht gelesen.`,
+    });
+  return max - left;
+}
+const sameLotSize = (a, b) =>
+  !(a.area_m2 && b.area_m2 && Math.abs(a.area_m2 - b.area_m2) > a.area_m2 * 0.05);
+
 async function addAreas(offers, read, budget_eur) {
   const wanted = offers.filter(
     (o) => o.source === 'zvnow' && !o.area_m2 && o.price_eur <= budget_eur,
@@ -746,6 +825,7 @@ async function addAreas(offers, read, budget_eur) {
     o.area_m2 = detail?.area_m2 ?? null;
     if (detail?.text) o.text = detail.text;
   }
+  return open.length;
 }
 
 export async function scanMarket({
@@ -788,6 +868,7 @@ export async function scanMarket({
   const all = [];
   const stats = {};
   const books = account();
+  let zvnowRead = 0;
   for (const { name, rows, read } of results) {
     for (const d of read.dropped) books.drop(name, d.stage, d.row, d.reason);
     const land = rows.filter((o) => {
@@ -795,10 +876,7 @@ export async function scanMarket({
         books.drop(name, 'art', o, o.land === false ? 'Keine Fläche zum Kauf.' : 'Gesuch.');
         return false;
       }
-      if (
-        !(o.category === 'garage' && /garage|stellpl|carport|parker/i.test(o.title)) &&
-        isHouse(o)
-      ) {
+      if (houseLot(o)) {
         books.drop(name, 'haus', o, 'Gebäude oder Wohnung laut Titel oder Text.');
         return false;
       }
@@ -808,7 +886,7 @@ export async function scanMarket({
     if (name === 'zvnow') {
       // Sizes are only on the detail pages; lots already listed by zvg-pilot are not asked.
       const known = new Set(all.map((o) => `${o.postcode} v${o.price_eur}`));
-      await addAreas(
+      zvnowRead = await addAreas(
         land.filter((o) => !known.has(`${o.postcode} v${o.price_eur}`)),
         read,
         budget_eur,
@@ -844,11 +922,14 @@ export async function scanMarket({
     all.push({ ...old, kind: kindOf(old), seen_at, stale: true });
     stats[old.source].stale = (stats[old.source].stale ?? 0) + 1;
   }
+  // Entries of earlier runs are judged by today's house rule too.
+  for (const o of all.filter(houseLot))
+    books.drop(o.source, 'haus', o, 'Gebäude oder Wohnung laut Titel oder Text.');
   const over = (o) =>
     (/^\d{4}-\d\d-\d\d/.test(o.deadline ?? '') && o.deadline.slice(0, 10) < today) ||
     Boolean(o.aftersale && !afterSaleOpen(o.aftersale, today));
   for (const o of all.filter(over)) books.drop(o.source, 'termin', o, 'Termin vorbei.');
-  all.splice(0, all.length, ...all.filter((o) => !over(o)));
+  all.splice(0, all.length, ...all.filter((o) => !over(o) && !houseLot(o)));
   // Fuller sources come first, so their entry is the one that stays.
   const order = Object.keys(SOURCES);
   all.sort(
@@ -865,23 +946,32 @@ export async function scanMarket({
     s.unique = offers.filter((o) => o.source === name).length;
     s.errors = errors.filter((e) => e.source === name).length;
   }
+  const courtLots = [
+    ...offers,
+    ...[...courtAbove(all, budget_eur), ...all.filter(isLapsedLot)].flatMap((a) =>
+      all.filter((o) => o.url === a.url),
+    ),
+  ];
   if (lookups)
-    await addCourtDetails(
-      [
-        ...offers,
-        ...[...courtAbove(all, budget_eur), ...all.filter(isLapsedLot)].flatMap((a) =>
-          all.filter((o) => o.url === a.url),
-        ),
-      ],
-      {
-        budget_eur,
-        earlier: [...earlier, ...earlier_court, ...earlier_lapsed],
-        fetcher,
-        today,
-        errors,
-        log,
-      },
-    );
+    await addCourtDetails(courtLots, {
+      budget_eur,
+      earlier: [...earlier, ...earlier_court, ...earlier_lapsed],
+      fetcher,
+      today,
+      errors,
+      log,
+    });
+  if (lookups)
+    await copyDetails(courtLots, all, {
+      budget_eur,
+      today,
+      earlier: [...earlier, ...earlier_court, ...earlier_lapsed],
+      fetcher,
+      pauseMs,
+      errors,
+      max: MARKET.zvnow_details - zvnowRead,
+    });
+  for (const o of all) settleCopies(o);
   for (const o of all) applyCourt(o);
   // The middle price per square metre of every kind, including offers above the budget.
   const medians = {};
@@ -1176,6 +1266,7 @@ export function finishOffers(offers, sales) {
     const fee = feeOf(o);
     delete o.commission;
     if (fee) o.commission = fee;
+    hedgeLimit(o);
     placeValue(o);
     applyPoint(o);
     const compare = comparisonOf(o);
@@ -1215,6 +1306,7 @@ function courtSection(list, budget_eur) {
       o.note,
       ...(o.faults ?? []),
       ...courtHints(o),
+      o.same_place,
     ]
       .filter(Boolean)
       .join(' ');
@@ -1543,6 +1635,7 @@ function row(o, median) {
       ? `erwarteter Zuschlag ${euro(o.expected_hammer.eur)} (${euro(o.expected_hammer.low_eur)} bis ${euro(o.expected_hammer.high_eur)}, ${hammerBasis(o.expected_hammer)})`
       : null,
     o.repeat,
+    o.same_place,
     o.hammer_note,
     o.note,
     o.stale ? `alter Stand (zuletzt gelesen ${o.seen_at})` : null,
@@ -1586,6 +1679,7 @@ export function marketMarkdown(
   },
   runs = [],
 ) {
+  neighbourHints([offers, court_above, court_lapsed ?? []]);
   const today = new Date().toISOString().slice(0, 10);
   const invest = investSection(runs, { today });
   const near = [
