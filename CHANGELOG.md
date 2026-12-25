@@ -4,6 +4,7 @@ Neueste Änderungen zuerst. Ältere Prüfberichte liegen in [docs/archiv](docs/a
 
 ## Investitionssuche für kleine Budgets
 
+- Bauverpflichtung, Mehrerlösklausel und Wiederkaufsrecht gelten als Mangel: Dort lohnt es nicht, unbebaut weiterzuverkaufen. Niedrige Gebote an Gemeinden tragen einen Hinweis auf den Verkauf zum vollen Wert.
 - `npm run market` liest drei neue Quellen (nur unbebaute Grundstücke): Immobilienauktionshaus Deutschland, DB Immobilien und LEG Thüringen.
 - Gemeinden: 19 Orte neu; Dateien auf Unterseiten und hinter „?file=“, Preislisten je Parzelle und „für 42.200 €“ werden gelesen; Preise eines Nachbargrundstücks, Häuser und Satzungen zählen nicht mehr, und Seiten mit „cookie“ in der Klasse stürzen nicht mehr ab.
 - Vergleichswerte: Grünland im Kreis Kulmbach ergänzt. Eine falsche Postleitzahl ordnet ein Los nicht mehr dem Kreis eines anderen Landes zu.

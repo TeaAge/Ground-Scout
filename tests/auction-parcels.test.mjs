@@ -487,6 +487,7 @@ test('a town lot without a price gets a highest bid, a court lot without a value
     { budget_eur: 25000 },
   );
   assert.ok(judged.max_bid_eur > 1000 && judged.max_bid_eur < 24000);
+  assert.ok(judged.warnings.some((w) => /nur zum vollen Wert/.test(w)));
   applyParcelCheck(lot, { ...judged, checked_at: '2026-12-25' });
   assert.match(checkedSection([lot]).join('\n'), /gegen Gebot, kein Preis genannt/);
 });

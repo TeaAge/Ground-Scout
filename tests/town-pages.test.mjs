@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { faultsOf } from '../src/market-scan.mjs';
 import { SOURCES, townOffers, reader } from '../src/market-sources.mjs';
 import {
   buildWords,
@@ -267,6 +268,22 @@ test('"für 42.200,- €", buildings, house headings and statutes', () => {
     context,
   );
   assert.equal(table.inline.length, 3);
+});
+
+test('words for a right to build in municipal tenders', () => {
+  assert.equal(
+    buildWords('Zwei Baugrundstücke zur Bebauung mit Häusern laut Bebauungsplan Nr. 7 „Am Hang“'),
+    'Bauland im Bebauungsplan',
+  );
+  assert.equal(
+    buildWords('Es liegt innerhalb der im Zusammenhang bebauten Ortslage gemäß § 34 BauGB.'),
+    'Bauland, laut Text bebaubar',
+  );
+  assert.equal(buildWords('Es liegt nicht innerhalb der im Zusammenhang bebauten Ortslage.'), null);
+  const fault = /unbebaut weiterverkaufen lohnt nicht/;
+  const faults = (text) => faultsOf({ title: 'Bauplatz', text }).join(' ');
+  assert.match(faults('Bauverpflichtung und Mehrerlösklausel'), fault);
+  assert.doesNotMatch(faults('Keine Bauverpflichtung.'), fault);
 });
 
 test('a denied duty is no duty', () => {

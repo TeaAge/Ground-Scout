@@ -19,6 +19,7 @@ const MONTHS = 'januar februar märz april mai juni juli august september oktobe
 export const DUTIES = [
   [/bau(?:ungs)?verpflichtung|bauzwang|baupflicht|bebauungsfrist/i, 'Bauverpflichtung'],
   [/wiederkaufsrecht|rückübertragung/i, 'Wiederkaufsrecht'],
+  [/mehrerlös/i, 'Mehrerlösklausel'],
   [/aneignungsrecht|herrenlos/i, 'Aneignungsrecht, herrenlos'],
   [/kampfmittel/i, 'Kampfmittel'],
   [/bodendenkmal/i, 'Bodendenkmal'],
@@ -38,8 +39,10 @@ const DENIED = [
   /(?<!\p{L})(?:keine?r?|ohne)\s+(?:\p{L}+\s+){0,2}?(?:bau\p{L}*pflicht\p{L}*|bauzwang|altlast\p{L}*|wiederkaufsrecht\p{L}*|\p{L}*provision|courtage)/giu,
   /(?:bau\p{L}*pflicht\p{L}*|bauzwang|altlasten|wiederkaufsrecht)\s+(?:besteht|bestehen|ist|sind)\s+(?:\p{L}+\s+)?nicht(?:\s+(?:bekannt|vorgesehen|vereinbart))?/giu,
 ];
+export const withoutDenied = (text) =>
+  DENIED.reduce((left, re) => left.replace(re, ' '), String(text ?? ''));
 export const duties = (text) => {
-  const said = DENIED.reduce((left, re) => left.replace(re, ' '), String(text ?? ''));
+  const said = withoutDenied(text);
   return DUTIES.filter(([re]) => re.test(said)).map(([, label]) => label);
 };
 
@@ -138,7 +141,7 @@ export function parcelWords(said) {
 
 // The words that say a house may be built, unless the same sentence denies it.
 const BUILD_WORDS =
-  /(?:im geltungsbereich (?:des|eines) rechts(?:wirksamen|kräftigen|gültigen) bebauungsplan\p{L}*|(?:nach|gemäß|gem\.) § ?34 (?:baugb|baugesetzbuch\p{L}*) (?:zu )?bebaubar)/iu;
+  /(?:im geltungsbereich (?:des|eines) rechts(?:wirksamen|kräftigen|gültigen) bebauungsplan\p{L}*|(?:nach|gemäß|gem\.) § ?34 (?:baugb|baugesetzbuch\p{L}*) (?:zu )?bebaubar|innerhalb (?:der|des) im zusammenhang bebauten orts|(?:baugrundstück|zur bebauung)[^.;]{0,90}(?:laut|gemäß|nach) (?:dem )?bebauungsplan)/iu;
 export function buildWords(said) {
   const sentences = said.replace(/\s+/g, ' ').split(/(?<!Abs|Nr|gem|ca|bzw)[.;]\s/);
   const hit = sentences.find(

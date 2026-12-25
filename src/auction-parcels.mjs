@@ -581,6 +581,11 @@ export function judgeLot(o, facts, { budget_eur = 30000 } = {}) {
   }
   if (!max) return result('abgelehnt', 'Kein Gebot erfüllt die Regel.');
   base.max_bid_eur = max;
+  // Municipal codes allow a sale below the full value only as an exception.
+  if (openPrice(o) && max < value.eur_m2 * area * 0.7)
+    warnings.push(
+      'Öffentliche Verkäufer geben Land in der Regel nur zum vollen Wert ab: Ein Gebot in dieser Höhe hat wenig Aussicht.',
+    );
   if (value.rough) status = 'knapp';
   if (road_access === false || guessed) status = 'knapp';
   // Slope or flood that could not be read: never a pass.
@@ -1004,7 +1009,7 @@ export async function auctionParcelChecks(
 
 // Warnings judgeLot writes itself; whatever else stands there is a note from the reading.
 const OWN_WARNING =
-  /^(?:Flurstück nur über|Früherer Termin|Fläche unsicher|Laut Kataster|Zufahrt ungeprüft|Schmale Streifen|Hang |Hochwasser|Bodendenkmal|Höchstgebot unter)/;
+  /^(?:Flurstück nur über|Früherer Termin|Fläche unsicher|Laut Kataster|Zufahrt ungeprüft|Schmale Streifen|Hang |Hochwasser|Bodendenkmal|Öffentliche Verkäufer|Höchstgebot unter)/;
 // Older checks kept no facts: what the warnings and fields still say.
 function factsOf(check) {
   if (check.facts) {

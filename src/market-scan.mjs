@@ -46,6 +46,7 @@ import {
   zvnowDetail,
   otherIsLand,
 } from './market-sources.mjs';
+import { withoutDenied } from './town-pages.mjs';
 import { account, accountTable } from './market-account.mjs';
 import { fetchPublic } from './network.mjs';
 import {
@@ -575,6 +576,10 @@ const MORE_FAULTS = [
   [/landschaftsschutzgebiet/i, 'Landschaftsschutzgebiet.'],
   [/grunddienstbarkeit/i, 'Grunddienstbarkeit genannt: Inhalt prüfen.'],
   [/miteigentumsanteil/i, 'Miteigentumsanteil genannt: Was gehört allein?'],
+  [
+    /bau(?:ungs)?verpflichtung|bauzwang|baupflicht|mehrerlös|wiederkaufsrecht/i,
+    'Bauverpflichtung, Mehrerlösklausel oder Wiederkaufsrecht: unbebaut weiterverkaufen lohnt nicht.',
+  ],
 ];
 // Who buys this gets no land, only the right to claim it.
 const CLAIM_ONLY = /aneignungsrecht|herrenlos/i;
@@ -595,7 +600,8 @@ export const noAccess = (o) => {
 };
 export const faultsOf = (o) => {
   const said = `${o.title} ${o.text}`;
-  const more = MORE_FAULTS.filter(([pattern]) => pattern.test(said)).map(([, note]) => note);
+  const owed = withoutDenied(said);
+  const more = MORE_FAULTS.filter(([pattern]) => pattern.test(owed)).map(([, note]) => note);
   if (o.parcel_conflict) more.push(o.parcel_conflict);
   return [...new Set([...plotFaults(said), ...more])];
 };
