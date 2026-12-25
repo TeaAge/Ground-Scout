@@ -418,6 +418,16 @@ export const UNREAD_COURT = 'Gerichtstext nicht gelesen.';
 export const unreadCourt = (o) =>
   (o.source === 'zvg-pilot' && !o.court) || (o.source === 'zvnow' && !o.text);
 
+// Two or more plots in the notice but one parcel read: the size may be that of a single one.
+const SEVERAL_PLOTS =
+  /(?<!\p{L})(?:zwei|drei|vier|fünf|sechs|mehrere)\s+(?:\p{L}+\s+){0,3}(?:Grundstücke|Flurstücke)(?!\p{L})|Lfd\.?\s*Nr\.?\s*2(?!\d)/iu;
+export const partOfArea = (o) =>
+  Boolean(o.area_m2) &&
+  (o.court?.parcels?.length ?? 0) < 2 &&
+  !o.url.includes('#los-') &&
+  o.area_basis !== 'bestandsverzeichnis' &&
+  SEVERAL_PLOTS.test(`${o.title ?? ''} ${o.text ?? ''}`);
+
 // What the court says is put onto the offer; applying it twice changes nothing.
 export function applyCourt(o) {
   const court = o.court;
@@ -437,6 +447,7 @@ export function applyCourt(o) {
     if (court.area_unsure) o.area_unsure = true;
     o.eur_m2 = o.price_eur > 0 ? Math.round((o.price_eur / o.area_m2) * 100) / 100 : null;
   }
+  if (partOfArea(o)) o.area_unsure = true;
   const numbers = court.parcels.length ? `Flurstück ${court.parcels.join(', ')}.` : null;
   if (numbers && !String(o.text ?? '').includes(numbers))
     o.text = [o.text, numbers].filter(Boolean).join(' ');

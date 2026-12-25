@@ -320,3 +320,20 @@ test('garages of one court, place and date are also judged as one package', () =
     0,
   );
 });
+
+test('two plots in the notice but one parcel read: the size is unsure', () => {
+  const lot = (text, parcels) =>
+    applyCourt({
+      url: 'https://www.zvg-pilot.de/objekt/1K1-2030-hof',
+      title: 'Land',
+      text,
+      kind: 'gruen',
+      price_eur: 23900,
+      area_m2: 2420,
+      court: { parcels, uses: [], rights: [], ko: [], warnings: [] },
+    });
+  const two = 'Zwei landwirtschaftlich genutzte Grundstücke (Lfd. Nr. 1: Acker, Lfd. Nr. 2: Wiese)';
+  assert.equal(lot(two, ['497']).area_unsure, true);
+  assert.equal(lot(two, ['497', '499']).area_unsure, undefined);
+  assert.equal(lot('Ein Grundstück, Lfd. Nr. 21', ['497']).area_unsure, undefined);
+});

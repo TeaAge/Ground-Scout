@@ -4,6 +4,7 @@ Neueste Änderungen zuerst. Ältere Prüfberichte liegen in [docs/archiv](docs/a
 
 ## Investitionssuche für kleine Budgets
 
+- Gerichtslose mit mehreren Grundstücken im Text, aber nur einem gelesenen Flurstück, tragen „Fläche unsicher“.
 - „Aus der Investitionssuche“ nennt das Ergebnis einer Handprüfung statt „von Hand ansehen“.
 - Rheinland-Pfalz: Ackerwerte aller 24 Landkreise (Statistisches Landesamt, 2020, mit Quellenangabe frei) und Waldrichtwerte 2026 für vier Kreise statt des Landesmittels, das bei Wald rund dreimal so hoch lag.
 - `market` liest die frei verlinkten Gutachten der zvg-pilot-Lose und behält nur Fakten (Außenbereich, Schutzgebiet, Hochwasser, Zufahrt, Altlasten, Kampfmittel, Denkmalschutz, Baulast, Richtwert); sie können ein Los nur schlechter stellen.
