@@ -140,3 +140,30 @@ test('warnings for plots and adverts', () => {
   assert.ok(!keepByHand({ title: 'Wiese' }));
   assert.ok(keepByHand({ title: 'Wiese', described: true }));
 });
+
+test('Bavarian meadows get a district value only where an open source gives one', () => {
+  const meadow = {
+    state: 'by',
+    kind: 'gruen',
+    price_kind: 'verkehrswert',
+    title: 'Grünland',
+    text: '',
+    price_eur: 3400,
+    area_m2: 2437,
+    eur_m2: 1.4,
+  };
+  const got = comparisonOf({ ...meadow, district: '09477' });
+  assert.equal(got.value, 1.77);
+  assert.match(got.text, /Kreiswert 1,77 €\/m² \(Kulmbach, Grünland 2025, grobe Einordnung\)/);
+  assert.equal(comparisonOf({ ...meadow, district: '09472' }), null);
+  assert.equal(comparisonOf({ ...meadow, kind: 'wald', district: '09477' }), null);
+});
+
+test('a postcode of another state gives no district', async () => {
+  const offers = [
+    { state: 'by', kind: 'gruen', price_kind: 'verkehrswert', location: '48153 Theisseil' },
+  ];
+  const fetcher = async () => ({ text: JSON.stringify([{ district: { key: '05515' } }]) });
+  await districtsOf(offers, { fetcher, pauseMs: 0, errors: [], log() {} });
+  assert.equal(offers[0].district, undefined);
+});

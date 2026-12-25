@@ -41,6 +41,22 @@ export const landLevel = (state, kind, district) => {
 };
 const REGIONAL = new Set(LEVELS.filter((x) => x.ags).map((x) => x.state));
 const PLACES = 'https://openplzapi.org/de/Localities?postalCode=';
+// The first two digits of a district key name the state.
+const STATE_KEY = {
+  sh: '01',
+  ni: '03',
+  nw: '05',
+  he: '06',
+  rp: '07',
+  bw: '08',
+  by: '09',
+  sl: '10',
+  br: '12',
+  mv: '13',
+  sn: '14',
+  st: '15',
+  th: '16',
+};
 
 // The district of a postcode (official key), for the states with district values.
 export async function districtsOf(offers, { fetcher, pauseMs, errors, log }) {
@@ -72,7 +88,8 @@ export async function districtsOf(offers, { fetcher, pauseMs, errors, log }) {
         known.set(code, null);
       }
     }
-    if (known.get(code)) o.district = known.get(code);
+    // A wrong postcode in the advert must not move the lot into another state.
+    if (known.get(code)?.startsWith(STATE_KEY[o.state])) o.district = known.get(code);
   }
 }
 

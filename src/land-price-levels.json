@@ -2256,5 +2256,15 @@
   {"state": "he", "ags": "06434", "area": "Hochtaunuskreis", "kind": "wald", "eur_m2": 1.58, "year": 2023, "basis": "Waldpreis, Mittel 2021 bis", "source": "https://www.buck-vermessung.de/wp-content/uploads/2026/01/immobilienmarktbericht-hessen-2025.pdf"},
   {"state": "he", "ags": "06433", "area": "Groß-Gerau", "kind": "wald", "eur_m2": 1.51, "year": 2023, "basis": "Waldpreis, Mittel 2021 bis", "source": "https://www.buck-vermessung.de/wp-content/uploads/2026/01/immobilienmarktbericht-hessen-2025.pdf"},
   {"state": "he", "ags": "06533", "area": "Limburg-Weilburg", "kind": "wald", "eur_m2": 0.93, "year": 2023, "basis": "Waldpreis, Mittel 2021 bis", "source": "https://www.buck-vermessung.de/wp-content/uploads/2026/01/immobilienmarktbericht-hessen-2025.pdf"},
-  {"state": "he", "ags": "06531", "area": "Gießen", "kind": "wald", "eur_m2": 0.8, "year": 2023, "basis": "Waldpreis, Mittel 2021 bis", "source": "https://www.buck-vermessung.de/wp-content/uploads/2026/01/immobilienmarktbericht-hessen-2025.pdf"}
+  {"state": "he", "ags": "06531", "area": "Gießen", "kind": "wald", "eur_m2": 0.8, "year": 2023, "basis": "Waldpreis, Mittel 2021 bis", "source": "https://www.buck-vermessung.de/wp-content/uploads/2026/01/immobilienmarktbericht-hessen-2025.pdf"},
+  {
+    "state": "by",
+    "ags": "09477",
+    "area": "Kulmbach",
+    "kind": "gruen",
+    "eur_m2": 1.77,
+    "year": 2025,
+    "basis": "Grünland",
+    "source": "https://www.landkreis-kulmbach.de/fileadmin/user_upload/Umwelt-Wirtschaft-Verkehr/Gutachterausschuss/Immobilienmarktbericht-Landkreis-Kulmbach-2026_Leseprobe.pdf"
+  }
 ]
