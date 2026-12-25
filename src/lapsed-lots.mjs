@@ -107,7 +107,7 @@ export function roughValue(o, use) {
 // Without a checked parcel, building land only where the advert says one may build.
 const useOf = (o) =>
   o.parcel_check?.use ??
-  { acker: 'acker', gruen: 'gruen', wald: 'wald', garten: 'garten' }[o.kind] ??
+  { acker: 'acker', gruen: 'gruen', wald: 'wald', garten: 'garten', landforst: 'acker' }[o.kind] ??
   (saysBuildable(o) ? 'bau' : 'acker');
 
 export function lapsedHints(o) {

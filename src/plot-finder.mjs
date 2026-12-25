@@ -861,6 +861,7 @@ export function judgePlot({
     !inText.length &&
     faults.length > textCount &&
     !(worst.parcels ?? [worst.parcel]).some((p) => namedBy(said, p));
+  const unchecked = [...new Set(matches.flatMap((m) => m.unchecked ?? []))];
   const judged = {
     ...(away.length && { matches }),
     ...(wrong && { wrong_parcel: true }),
@@ -872,7 +873,13 @@ export function judgePlot({
         : good
           ? wrong
             ? 'UNKNOWN'
-            : matches.length === 1 && !openLand && !tight && !worst.walls?.length && !offer.brief
+            : matches.length === 1 &&
+                !openLand &&
+                !tight &&
+                !worst.walls?.length &&
+                !offer.brief &&
+                !unchecked.length &&
+                !worst.flood?.unread
               ? 'MAX_BID'
               : 'MARGINAL'
           : open || only_caution
@@ -903,6 +910,7 @@ export function judgePlot({
           ]
         : []),
       ...(faults.unread ? [faults.unread] : []),
+      ...unchecked.map((name) => `${name} nicht geprüft (Abruf gescheitert).`),
       ...(matches.length > 1 && wetPlaces.length && wetPlaces.length < matches.length
         ? [`${wetPlaces.length} von ${matches.length} Treffern liegen im Überschwemmungsgebiet.`]
         : []),
@@ -1100,6 +1108,17 @@ export async function checkPlots(
     let floor = null;
     // Where the one plot found lies, for a value asked later.
     let single;
+    // A side service that fails leaves only its own part open, not the whole check.
+    const side = async (m, name, job) => {
+      try {
+        return await job();
+      } catch (e) {
+        if (e.point) throw e;
+        (m.unchecked ??= []).push(name);
+        errors.push({ url, error: `${name}: ${String(e.message || e).slice(0, 180)}` });
+        return null;
+      }
+    };
     try {
       const found = (await findParcels(offer, fetcher)).slice(0, 12);
       if (['he', 'ni'].includes(offer.state)) {
@@ -1130,14 +1149,20 @@ export async function checkPlots(
       const here = matches.filter((m) => !otherPlace(offer, m.parcels));
       if (here.length === 1) {
         const [m] = here;
-        m.slope_pct = await parcelSlope(offer.state, m.parcel, fetcher);
-        m.flood = await floodAt(offer.state, m.spot, fetcher);
-        m.zoned = await zonedFor(offer.state, m.spot, fetcher);
-        m.walls = await housesOnBoundary(offer.state, m.parcels, fetcher);
+        m.slope_pct = await side(m, 'Hang', () => parcelSlope(offer.state, m.parcel, fetcher));
+        m.flood = await side(m, 'Hochwasser', () => floodAt(offer.state, m.spot, fetcher));
+        m.zoned = await side(m, 'Flächennutzungsplan', () =>
+          zonedFor(offer.state, m.spot, fetcher),
+        );
+        m.walls = await side(m, 'Nachbargebäude', () =>
+          housesOnBoundary(offer.state, m.parcels, fetcher),
+        );
         m.picture = pictureURL(offer.state, m.parcels).url;
       } else if (here.length > 1 && here.length <= PLOT_FINDER.flood_places)
         for (const m of here)
-          m.flood = await floodAt(offer.state, m.spot, fetcher, { decreeOnly: true });
+          m.flood = await side(m, 'Hochwasser', () =>
+            floodAt(offer.state, m.spot, fetcher, { decreeOnly: true }),
+          );
       const named = namedParcels(saidOf(offer));
       if (
         here.length &&

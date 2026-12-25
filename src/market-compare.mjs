@@ -47,7 +47,7 @@ export async function districtsOf(offers, { fetcher, pauseMs, errors, log }) {
     (o) =>
       !o.district &&
       REGIONAL.has(o.state) &&
-      ['acker', 'gruen'].includes(o.kind) &&
+      ['acker', 'gruen', 'landforst'].includes(o.kind) &&
       forSale(o) &&
       /\b\d{5}\b/.test(o.location ?? ''),
   );
@@ -113,6 +113,8 @@ const SERVICES = {
 // Land named for several uses, or only as "Landwirtschaft", is worth what its cheapest use is
 // worth: courts and appraisers often value such lots like meadow.
 export function mixedUse(o) {
+  // "Land- und forstwirtschaftlich" alone: field, meadow or forest, the cheapest counts.
+  if (o.kind === 'landforst') return { gruen: true, wald: true, acker: true };
   if (!['acker', 'gruen'].includes(o.kind)) return null;
   // The last pattern of NO_KIND drops partial uses, which count here.
   let said = NO_KIND.slice(0, -1).reduce(
@@ -284,8 +286,13 @@ export async function forestChecks(
 }
 
 // "Miete möglich 50 €" is a hope, not a rent.
-const HOPED =
-  /(?:erzielbar|möglich|potenzial|potential|könnte|kann|denkbar|üblich|erwartet|soll)[^.;!?]{0,30}miet|miet[\p{L}]*[^.;!?]{0,30}(?:erzielbar|möglich|denkbar|üblich|zu erwarten)/iu;
+// Whole words only ("ermöglicht" is no hope), and hope and rent have to share the clause.
+const HOPE = String.raw`(?<!\p{L})(?:(?:miet)?potenti?al|(?:miet)?potenzial|(?:orts)?üblich(?:e[nmrs]?)?|(?:erzielbar|möglich|denkbar|erwartet)(?:e[nmrs]?)?|könnten?|kann|soll(?:te)?)(?!\p{L})`;
+const HOPE_AFTER = String.raw`(?<!\p{L})(?:(?:erzielbar|möglich|denkbar|üblich)(?:e[nmrs]?)?|zu erwarten)(?!\p{L})`;
+const HOPED = new RegExp(
+  String.raw`${HOPE}[^.;!?,]{0,30}miet|miet\p{L}*[^.;!?,]{0,30}${HOPE_AFTER}`,
+  'iu',
+);
 
 export function judgeGarage(o, budget_eur) {
   const said = `${o.title}. ${o.text}`;
@@ -355,7 +362,7 @@ export function comparisonOf(o) {
   if (mixed) {
     // Without a value for a cheaper use nothing is said: the arable value would flatter.
     const local = /grün/i.test(o.local_value?.use ?? '') && o.local_value;
-    const low = [
+    const cheaper = [
       mixed.gruen &&
         (local
           ? { eur_m2: local.eur_m2, name: 'Grünlandwert im Ortsgebiet' }
@@ -363,9 +370,13 @@ export function comparisonOf(o) {
             named(landLevel(o.state, 'gruen', o.district), 'Grünlandwert'))),
       mixed.wald &&
         (farmPlaceValue(o, 'wald') ?? named(landLevel(o.state, 'wald', o.district), 'Waldwert')),
-    ]
-      .filter(Boolean)
-      .sort((a, b) => a.eur_m2 - b.eur_m2)[0];
+    ].filter(Boolean);
+    // With the use unknown the arable value competes too, but never stands alone.
+    const arable =
+      mixed.acker &&
+      cheaper.length &&
+      (farmPlaceValue(o, 'acker') ?? named(landLevel(o.state, 'acker', o.district), 'Ackerwert'));
+    const low = [...cheaper, arable].filter(Boolean).sort((a, b) => a.eur_m2 - b.eur_m2)[0];
     return low
       ? against(
           low.eur_m2,

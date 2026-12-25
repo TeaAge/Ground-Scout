@@ -7,6 +7,7 @@ import { firstLookList, hintsOf } from './market-compare.mjs';
 import {
   afterSaleSection,
   askBack,
+  courtGapSection,
   packageLines,
   PARKING_HEAD,
   parkingRow,
@@ -78,6 +79,7 @@ export function marketShort(found, runs = []) {
       near.map((o) => row(o, [o.missing, ...courtHints(o)])),
     ),
     ...checkedSection(offers, 15),
+    ...courtGapSection(found, { shown: 8 }),
     ...lapsedSection(found),
     ...table(
       'Lohnt eine Rückfrage',

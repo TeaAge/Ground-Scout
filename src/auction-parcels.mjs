@@ -1,5 +1,7 @@
 // Auction and court lots that name their parcel: find it in the official register and judge a
 // highest bid by the rules used elsewhere. A start price or market value is never a purchase price.
+import TOWNS from './towns.json' with { type: 'json' };
+import { distanceKm, postalLocation } from './geography.mjs';
 import {
   brandenburgValue,
   farmlandValue,
@@ -445,6 +447,8 @@ export function judgeLot(o, facts, { budget_eur = 30000 } = {}) {
   if (!max) return result('abgelehnt', 'Kein Gebot erfüllt die Regel.');
   base.max_bid_eur = max;
   if (road_access === false) status = 'knapp';
+  // Slope or flood that could not be read: never a pass.
+  if (flood?.unread || /(?:Hang|Hochwasserkarte) nicht lesbar/.test(note ?? '')) status = 'knapp';
   if (o.price_kind !== 'verkehrswert' && max < floor)
     return result(
       'abgelehnt',
@@ -482,9 +486,35 @@ export function limited(fetcher, { max = AUCTION_PARCELS.requests_per_host, paus
   return Object.assign(run, { counts });
 }
 
-async function facts(o, stated, fetcher) {
+const townOf = (location) =>
+  String(location ?? '')
+    .replace(/^.*?\b\d{5}\b\s*/, '')
+    .split(/\s*(?:,|\/|\(| OT\b| - )/)[0]
+    .trim()
+    .toLowerCase();
+// A starting point for a lot without coordinates: from its town, where the town list and the
+// postcodes of the other offers agree on one place in the state.
+export function placeSpot(o, offers = []) {
+  const town = townOf(o.location);
+  if (!town || !o.state || o.place_conflict) return null;
+  const points = [
+    ...TOWNS.filter(([name]) => name.toLowerCase() === town)
+      .map(([, code]) => postalLocation(code))
+      .filter((p) => p?.state === o.state),
+    ...offers.filter(
+      (x) => x.postcode && x.latitude != null && x.state === o.state && townOf(x.location) === town,
+    ),
+  ];
+  const [first] = points;
+  return first && points.every((p) => distanceKm(first, p) <= AUCTION_PARCELS.near_km / 2)
+    ? { latitude: first.latitude, longitude: first.longitude }
+    : null;
+}
+
+async function facts(o, stated, fetcher, from = null) {
   const state = o.state;
-  const spot = toUTM({ lat: o.latitude, lon: o.longitude }, zoneOf(state));
+  const at = from ?? o;
+  const spot = toUTM({ lat: at.latitude, lon: at.longitude }, zoneOf(state));
   const parcels = [];
   // Parcels with a size first: they tell the district code where the service names none.
   const codes = new Map();
@@ -506,6 +536,15 @@ async function facts(o, stated, fetcher) {
     if (!parcel && rest && !['th', 'he'].includes(state))
       ({ parcel = null, why = why } = await lookUp({ ...s, district: base }));
     if (!parcel) return { why };
+    // From a mere town the number alone proves nothing: size or district has to agree.
+    if (
+      from &&
+      !(s.area_m2 && near(parcel.area_m2, s.area_m2)) &&
+      districtName(parcel.district) !== districtName(s.district)
+    )
+      return {
+        why: `Flurstück ${s.number} nur über den Ort gesucht: weder Fläche noch Gemarkung bestätigt.`,
+      };
     codes.set(s.district, parcel.district);
     parcels.push(parcel);
   }
@@ -607,8 +646,15 @@ export async function auctionParcelChecks(
     today = new Date().toISOString().slice(0, 10),
     log = () => {},
     limit = AUCTION_PARCELS.lots,
+    places = offers,
   } = {},
 ) {
+  const from = new Map();
+  for (const o of offers)
+    if (o.latitude == null) {
+      const spot = placeSpot(o, places);
+      if (spot) from.set(o, spot);
+    }
   const read = limited(fetcher, { pauseMs });
   const rate = (o) => (o.area_m2 ? o.price_eur / o.area_m2 : Infinity);
   const open = offers
@@ -617,7 +663,7 @@ export async function auctionParcelChecks(
         // Without value limits a bid within the budget may win whatever the valuation.
         isCandidate(o, isLapsedLot(o) ? Infinity : budget_eur) &&
         !fresh(o, today) &&
-        o.latitude != null,
+        (o.latitude != null || from.has(o)),
     )
     .sort(
       (a, b) =>
@@ -639,7 +685,7 @@ export async function auctionParcelChecks(
       const found =
         stated.length > AUCTION_PARCELS.parcels_per_lot
           ? { why: `${stated.length} Flurstücke: Los zu groß für die Prüfung.` }
-          : await facts(o, stated, read);
+          : await facts(o, stated, read, from.get(o));
       const check = found.why
         ? { status: 'nicht prüfbar', reasons: [found.why], parcels: [], max_bid_eur: null }
         : judgeLot(o, found, { budget_eur });

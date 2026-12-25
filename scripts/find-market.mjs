@@ -33,6 +33,8 @@ const {
   scanMarket,
   markNew,
   marketMarkdown,
+  namedFailures,
+  refitKind,
 } = await import('../src/market-scan.mjs');
 const { collect, runningLot } = await import('../src/diia-sales.mjs');
 const { rejudge } = await import('../src/auction-parcels.mjs');
@@ -51,8 +53,10 @@ if (values.stored) {
   collect(sales, last.offers.map(runningLot));
   // Lots whose text says a house stands there are no offers any more.
   last.offers = last.offers.filter((o) => !houseStands(o.text));
+  namedFailures(last.offers, last.errors ?? []);
   for (const list of [last.offers, last.court_lapsed ?? []]) {
     for (const o of list) {
+      refitKind(o);
       rejudge(o, { budget_eur: last.budget_eur });
       if (o.slope_coarse_pct != null) applyCoarseSlope(o, o.slope_coarse_pct);
     }

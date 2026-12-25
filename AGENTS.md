@@ -142,7 +142,7 @@ Von Kleinanzeigen kommen Wald, Acker, Wiese, Garten und Lagerplatz dazu (höchst
 
 Hang ohne Landesdienst (`src/coarse-slope.mjs`, `market` und `gardens`): europäisches 25-m-Modell über `api.opentopodata.org` (1 Abruf je Sekunde, höchstens 30 je Lauf), nur für bestätigte Flurstücke oder genaue Koordinaten, die gezeigt würden. Ab 15 % Warnung, ab 25 % „Steilhang (grob)“: nicht unter „Zuerst ansehen“, Gärten mit dem vorsichtigen Wert. Nie allein eine Ablehnung.
 
-Aus zvg-pilot werden für Lose bis 50.000 € auch die Objektseiten gelesen (höchstens 120 je Lauf, Garagen, Gewerbe und unbebaute Lose im Budget zuerst, 30 Tage wiederverwendet; nur Fakten, kein Text). „Garagen und Stellplätze vor Gericht“ rechnet das Höchstgebot aus der Gutachtenmiete (Modell `auction-garages.mjs`, jedes Los einzeln); „angesetzt“ heißt nicht vermietet. `kurz.md` zeigt die drei wichtigsten Listen auf einer Seite.
+Aus zvg-pilot werden für Lose bis 50.000 € auch die Objektseiten gelesen (höchstens 120 je Lauf, Garagen, Gewerbe und unbebaute Lose im Budget zuerst, 30 Tage wiederverwendet; nur Fakten, kein Text). „Garagen und Stellplätze vor Gericht“ rechnet das Höchstgebot aus der Gutachtenmiete (Modell `auction-garages.mjs`, jedes Los einzeln); „angesetzt“ heißt nicht vermietet. `kurz.md` zeigt die drei wichtigsten Listen auf einer Seite. „Gerichtslose im Budget, nach Abstand zum Vergleichswert“ (höchstens 25, in `kurz.md` 8, nur künftige Termine) misst Verkehrswerte an groben Vergleichswerten: kein Kaufpreis, keine Empfehlung.
 
 Zusätzlich `fragen.md`: höchstens 15 Angebote, bei denen eine Antwort des Verkäufers viel ändern kann, mit Fragetext zum Kopieren. Keine Empfehlung; das Werkzeug verschickt nichts.
 

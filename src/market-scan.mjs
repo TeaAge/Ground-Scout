@@ -61,7 +61,14 @@ import {
   statedParcels,
 } from './auction-parcels.mjs';
 import { neighbourHints, noteCopy, settleCopies } from './court-copies.mjs';
-import { checkPlots, exactSize, namedParcels, textFaults, hedgeLimit } from './plot-finder.mjs';
+import {
+  checkPlots,
+  exactSize,
+  namedParcels,
+  textFaults,
+  hedgeLimit,
+  PLOT_FINDER,
+} from './plot-finder.mjs';
 import {
   DEFERRED,
   EXHAUSTED,
@@ -194,7 +201,44 @@ export function kindOf({ title: head, text: body, category, location }) {
   // A garage or a trade area mentioned in the text does not make the land one.
   for (const [kind, pattern] of KINDS)
     if (!['garage', 'gewerbe'].includes(kind) && pattern.test(text ?? '')) return kind;
-  return 'sonstiges';
+  // The official phrase names no single use: farm or forest land, not "other".
+  return LAND_AND_FOREST.test(`${head ?? ''} ${category ?? ''}`) || USED_AS_BOTH.test(body ?? '')
+    ? 'landforst'
+    : 'sonstiges';
+}
+const LAND_AND_FOREST = /(?:land|forst)-?\s*(?:und|u\.|oder|\/|&)\s*(?:forst|land)wirtschaft/i;
+const USED_AS_BOTH =
+  /(?:land|forst)-?\s*(?:und|u\.|\/|&)\s*(?:forst|land)wirtschaftlich(?:e[sn]?)?\s+(?:genutzt|grundstück|fläche)/i;
+export const KIND_NAMES = {
+  landforst: 'land- und forstwirtschaftlich (Nutzung gemischt oder unklar)',
+};
+// Offers of earlier runs that the plot check took for "other": they are judged as land again.
+export function refitKind(o) {
+  if (o.kind !== 'sonstiges' || kindOf(o) !== 'landforst') return o;
+  o.kind = 'landforst';
+  if (o.status !== 'nicht prüfbar' || o.parcel_check) return o;
+  for (const key of ['value_eur_m2', 'value_cautious', 'value_area_m2', 'parcel_doubt', 'spot'])
+    delete o[key];
+  delete o.checked_at;
+  o.reasons = [whyUnchecked(o) ?? o.reasons[0]];
+  return o;
+}
+
+// Why a planned parcel check brought no result: a closed service or a fault, not the limit.
+export function namedFailures(offers, errors) {
+  const failed = new Map(
+    errors.filter((e) => e.source === 'Richtwertprüfung' && e.url).map((e) => [e.url, e.error]),
+  );
+  for (const o of offers) {
+    const error = !o.checked_at && failed.get(o.url);
+    if (!error || !/Prüfumfang je Lauf|nicht erfasst/.test(o.reasons?.[0] ?? '')) continue;
+    o.reasons = [
+      /verweigert|captcha|HTTP (?:401|403|429)/i.test(error)
+        ? `Nicht geprüft: Dienst gesperrt (${error.split(' hat ')[0].slice(0, 80)}).`
+        : `Nicht geprüft: technischer Fehler (${error.slice(0, 100)}).`,
+    ];
+  }
+  return offers;
 }
 
 // Many adverts carry a rate per square metre in the price field, or only the first of two sums.
@@ -1039,6 +1083,7 @@ export async function scanMarket({
         errors,
         today,
         log,
+        places: all,
         limit: AUCTION_PARCELS.lots,
       }),
     );
@@ -1072,6 +1117,7 @@ export async function scanMarket({
   for (const o of todo.map((t) => byURL.get(t.url)))
     if (!o.checked_at && !checked.errors.some((e) => e.url === o.url))
       o.reasons = ['Von der Bauplatzprüfung nicht erfasst (Titel, Größe oder Verkaufsart).'];
+  namedFailures(offers, errors);
   for (const o of offers.filter((x) => x.kind === 'garage')) judgeGarage(o, budget_eur);
   if (lookups) {
     await gardenChecks(offers, { budget_eur, fetcher, pauseMs, errors, today, log });
@@ -1380,7 +1426,7 @@ const KEPT = [
   'value_unofficial',
 ];
 // A closed service or a point still to be read is no result.
-const CLOSED = /Dienst sperrt|Punktprüfung/;
+const CLOSED = /Dienst sperrt|Punktprüfung|Abruf gescheitert/;
 // The same address at the same price and size: its earlier result still holds for a month.
 export function takeOver(offers, earlier, { earlier_at, today, earlier_budget, budget_eur }) {
   // Highest prices depend on the budget: under another one everything is judged again.
@@ -1699,6 +1745,64 @@ export const PASSED_NOTE =
 export const passedLine = (o) =>
   `- [${safe(o.title).slice(0, 80)}](${o.url}) (${safe(o.location) || '?'}): ${priceCell(o)}, ${o.status} ${euro(o.max_price_eur)}${o.stale ? `, alter Stand (${o.seen_at})` : ''}. Gegenprüfung nötig.`;
 
+// Court lots within the budget, those furthest below their yardstick first.
+const WET =
+  /Hochwasserfläche|Hochwasser:|(?:liegt|ganz|teilweise) im [^.]*Überschwemmungsgebiet|^Überschwemmungsgebiet\b(?! nicht)/i;
+export function courtGaps(offers, budget_eur, today = germanDay()) {
+  const lots = offers.filter(
+    (o) => o.price_kind === 'verkehrswert' && o.price_eur <= budget_eur && o.status !== 'abgelehnt',
+  );
+  const wet = (o) =>
+    o.point_facts?.flood === 'rot' ||
+    o.parcel_check?.facts?.flood?.hits?.length ||
+    [...(o.faults ?? []), ...(o.court?.ko ?? []), ...(o.reasons ?? [])].some((r) => WET.test(r));
+  const list = lots
+    .filter(
+      (o) =>
+        o.kind !== 'garage' &&
+        o.deadline >= today &&
+        o.compare?.diff_pct < 0 &&
+        !o.area_odd &&
+        !wet(o) &&
+        !steep(o.slope_coarse_pct) &&
+        !(o.slope_pct >= PLOT_FINDER.steep_pct),
+    )
+    .sort((a, b) => a.compare.diff_pct - b.compare.diff_pct);
+  return { list, total: lots.length };
+}
+const partition = (o) =>
+  o.court?.partition ||
+  /Aufhebung der Gemeinschaft|Teilungsversteigerung/i.test(`${o.title} ${o.text}`)
+    ? 'ja'
+    : o.court
+      ? 'nein'
+      : 'ungelesen';
+export function courtGapSection({ offers, budget_eur }, { shown = 25, today } = {}) {
+  const { list, total } = courtGaps(offers, budget_eur, today);
+  if (!total) return [];
+  const rows = list.slice(0, shown).map((o) => {
+    const notes = [
+      o.same_place,
+      o.area_unsure ? 'Fläche unsicher.' : null,
+      ...(o.court?.ko ?? []).map((k) => `K.-o.: ${k}`),
+      ...(o.faults ?? []),
+    ].filter(Boolean);
+    return `| ${o.deadline} | [${safe(o.title).slice(0, 70)}](${o.url}) | ${safe(o.location) || '–'} | ${euro(o.price_eur)} | ${o.area_m2 ? num(o.area_m2) : '–'} | ${o.eur_m2 != null ? num(o.eur_m2) : '–'} | ${-o.compare.diff_pct} % unter ${safe(o.compare.basis)} | ${partition(o)} | ${safe(notes.join(' ')).slice(0, 200) || '–'} |`;
+  });
+  return [
+    '## Gerichtslose im Budget, nach Abstand zum Vergleichswert',
+    'Verkehrswert, kein Kaufpreis. Vergleichswerte ohne Flurstück (Kreis, Land, Zone) sind grob: kein Höchstpreis, keine Empfehlung. Ohne unglaubhafte Flächen, rotes Hochwasser und Steilhang; nur künftige Termine.',
+    rows.length
+      ? [
+          '| Termin | Angebot | Ort | Verkehrswert | m² | €/m² | Vergleichswert | Teilungsversteigerung | Hinweis |',
+          '| --- | --- | --- | --- | --- | --- | --- | --- | --- |',
+          ...rows,
+        ].join('\n')
+      : 'Keine.',
+    `Übrige Gerichtslose im Budget, nicht abgelehnt und nicht in dieser Liste: ${total - rows.length}. Alle mit Daten in daten.json.`,
+  ];
+}
+
 export function marketMarkdown(
   {
     budget_eur,
@@ -1738,7 +1842,7 @@ export function marketMarkdown(
     const list = cheap(open.filter((o) => o.kind === kind && o.price_kind === 'fest'));
     if (!list.length) return [];
     return [
-      `## ${kind}${medians[kind] ? ` (Mitte aller gelesenen Angebote ${num(medians[kind])} €/m²)` : ''}`,
+      `## ${KIND_NAMES[kind] ?? kind}${medians[kind] ? ` (Mitte aller gelesenen Angebote ${num(medians[kind])} €/m²)` : ''}`,
       table(list, medians),
     ];
   });
@@ -1768,6 +1872,7 @@ export function marketMarkdown(
     'Scheitern knapp an der Regel; das Urteil bleibt.',
     near.join('\n') || 'Keines.',
     ...checkedSection(offers),
+    ...courtGapSection({ offers, budget_eur }),
     ...lapsedSection({ budget_eur, offers, court_above, court_lapsed, court_parking }),
     ...askSection(offers),
     ...afterSaleSection(offers),

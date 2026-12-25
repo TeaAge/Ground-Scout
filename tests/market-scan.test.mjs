@@ -553,7 +553,7 @@ test('land without a way in is rejected, rights and shares are named', () => {
 
 test('surroundings, street names and the official phrase do not name the kind', () => {
   const kind = (title, text = '') => kindOf({ title, text });
-  assert.equal(kind('Land- und forstwirtschaftlich genutztes Grundstück'), 'sonstiges');
+  assert.equal(kind('Land- und forstwirtschaftlich genutztes Grundstück'), 'landforst');
   assert.equal(kind('Land- und forstwirtschaftliches Grundstück', 'Waldfläche'), 'wald');
   assert.equal(kind('Ackerland am Wald- und Feldrand'), 'acker');
   assert.equal(kind('Grundstück an der Waldstraße'), 'sonstiges');
