@@ -376,6 +376,14 @@ export function judgeCourtParking(o, { budget_eur }) {
   return end('nur bis Höchstgebot');
 }
 
+export const isPart = (o) => o.url.includes('#los-');
+const pageOf = (o) => o.url.split('#')[0];
+// The page describes the whole case: size, parcels and rent are not those of one plot.
+function partFacts(court) {
+  const { rent: _, area_unsure: __, ...rest } = court;
+  return { ...rest, area_m2: null, parcels: [], places: [], lease: null, appraisal: null };
+}
+
 export const UNREAD_COURT = 'Gerichtstext nicht gelesen.';
 // Without the court's page neither encumbrances nor shares are known.
 export const unreadCourt = (o) =>
@@ -439,31 +447,34 @@ export async function addCourtDetails(
   for (const o of offers)
     if (
       o.source === 'zvg-pilot' &&
-      o.price_eur > 0 &&
-      (o.price_eur <= Math.max(budget_eur, COURT_DETAILS.up_to_eur) || isLapsedLot(o))
+      (o.price_kind === 'anfrage' ||
+        (o.price_eur > 0 &&
+          (o.price_eur <= Math.max(budget_eur, COURT_DETAILS.up_to_eur) || isLapsedLot(o))))
     )
-      lots.set(o.url, [...(lots.get(o.url) ?? []), o]);
+      lots.set(pageOf(o), [...(lots.get(pageOf(o)) ?? []), o]);
   const fresh = (c) =>
     c && (Date.parse(today) - Date.parse(c.read_at)) / 86_400_000 <= COURT_DETAILS.reuse_days;
   const recent = earlier.filter((o) => fresh(o.court));
   // Facts read before the appraisal figures were kept are read once more.
-  const known = new Map(recent.map((o) => [o.url, o.court]));
+  const known = new Map(recent.map((o) => [pageOf(o), o.court]));
   const done = new Set(
     recent
       .filter((o) => 'appraisal' in o.court && (!isLapsedLot(o) || 'site' in o.court))
-      .map((o) => o.url),
+      .map(pageOf),
   );
-  const put = (url, court) => lots.get(url).forEach((o) => (o.court = court));
+  const put = (url, court) =>
+    lots.get(url).forEach((o) => (o.court = isPart(o) ? partFacts(court) : court));
   for (const url of lots.keys()) if (known.has(url)) put(url, known.get(url));
   // Garages, trade and unbuilt land that a bid within the budget may win come first,
   // each group by date; tiny shares come last.
   const rank = ([, [o]]) =>
     isLapsedLot(o)
       ? -1
-      : o.price_eur < 1000
+      : o.price_eur != null && o.price_eur < 1000
         ? 3
         : isParkingLot(o) ||
-            (o.price_eur <= budget_eur &&
+            (o.price_eur > 0 &&
+              o.price_eur <= budget_eur &&
               /gewerb|lager|stellpl|garage|unbebaut|baugrund|bauland|bauplatz/i.test(
                 String(o.title).split(':')[0],
               ))

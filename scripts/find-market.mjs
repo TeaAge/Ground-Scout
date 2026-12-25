@@ -74,6 +74,9 @@ writeFileSync(join(values.dir, 'bericht.md'), report);
 writeFileSync(join(values.dir, 'kurz.md'), marketShort(found, runs));
 const parking = readParking(join(base, 'stellplaetze', 'daten.json'));
 writeFileSync(join(values.dir, 'fragen.md'), marketQuestions(found, { parking }));
-writeFileSync(data, JSON.stringify(found, null, 2));
+// What was left out stands in its own file.
+const { dropped, ...kept } = found;
+if (dropped) writeFileSync(join(values.dir, 'verworfen.json'), JSON.stringify(dropped, null, 2));
+writeFileSync(data, JSON.stringify(kept, null, 2));
 console.log(report.split('\n## ')[0]);
 console.log(`\nBericht: ${join(values.dir, 'bericht.md')}`);

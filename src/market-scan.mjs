@@ -20,7 +20,8 @@ import { bidWithin, leaseDeal, leaseLines } from './auction-land.mjs';
 import { lapsedSection } from './lapsed-lots.mjs';
 import { buildingPlaceValue, PLACE_SOURCE } from './land-values.mjs';
 import { notForBuilding, plotFaults } from './court-plots.mjs';
-import { isLapsedLot, SOURCES, reader, zvnowDetail } from './market-sources.mjs';
+import { isLapsedLot, SOURCES, reader, withoutStores, zvnowDetail } from './market-sources.mjs';
+import { account, accountTable } from './market-account.mjs';
 import { fetchPublic } from './network.mjs';
 import {
   comparisonOf,
@@ -75,7 +76,7 @@ const PLOT_WORD = /grundst|bauplatz|bauland|baugrund|acker|wiese|wald|garten|fl�
 const BUILT =
   /\bmit\s+(?:[\p{L}-]+\s+){0,3}(?:(?:wohn|einfamilien|zweifamilien|mehrfamilien|reihen)?haus)(?![\p{L}])|(?<!un)(?<!nicht )\bbebaut(?!\s+werden)|abrisshaus|gehöft|resthof|bauernhaus/iu;
 const HOUSE =
-  /(?:haus|häuser|ruine)(?![\p{L}])|wohnung|\bzimmer|apartment|villa|bungalow|gebäude|hofstelle|datsche|ferienheim|mobilheim|wohnwagen|bauwagen|container/iu;
+  /(?:haus|häuser|ruine)(?![\p{L}])|wohnung|\bzimmer|apartment|villa|bungalow|(?<!lager)gebäude|hofstelle|datsche|ferienheim|mobilheim|wohnwagen|bauwagen|container/iu;
 // "mit Baugenehmigung für ein Einfamilienhaus": the house is only allowed, not there.
 const ONLY_PLANNED =
   /\bmit\s+(?:[\p{L}-]+\s+){0,2}(?:bau(?:genehmigung|vorbescheid|recht|antrag)|planung|genehmigung)\b[^,;]{0,40}?haus/giu;
@@ -83,8 +84,9 @@ const ONLY_PLANNED =
 const BUILT_SAYS =
   /(?:grundstück|fläche|es)\b[^.!?]{0,60}\bist mit (?:einem|einer)\s[^.!?]{0,40}?(?:haus|häuser|haushälfte|gebäude|halle)[^.!?]{0,60}\bbebaut/iu;
 export function isHouse({ title: full, text }) {
-  if (BUILT_SAYS.test(text ?? '') || /mietwohngrundst/i.test(full ?? '')) return true;
-  const title = String(full ?? '').replace(ONLY_PLANNED, ' ');
+  if (BUILT_SAYS.test(withoutStores(text ?? '')) || /mietwohngrundst/i.test(full ?? ''))
+    return true;
+  const title = withoutStores(String(full ?? '').replace(ONLY_PLANNED, ' '));
   if (BUILT.test(title)) return true;
   if (/wohnung(?![\p{L}])/iu.test(title) && !/grundst|bauplatz|bauland/i.test(title)) return true;
   return !PLOT_WORD.test(title) && HOUSE.test(title);
@@ -350,7 +352,10 @@ export const faultsOf = (o) => {
 
 export function whyUnchecked(o) {
   if (o.price_kind === 'pacht_jahr') return 'Pacht oder Miete, kein Kauf.';
-  if (o.price_kind === 'anfrage') return 'Kein Preis genannt: Preis erfragen.';
+  if (o.price_kind === 'anfrage')
+    return o.source === 'zvg-pilot'
+      ? 'Verkehrswert fehlt: Gutachten oder Gericht fragen.'
+      : 'Kein Preis genannt: Preis erfragen.';
   if (!o.price_eur) return 'Kein Preis genannt.';
   if (o.price_kind === 'erbbau') return 'Erbbaurecht: Preis ist kein Kaufpreis für das Land.';
   if (o.price_kind === 'unklar') return 'Preis wohl Platzhalter oder je m².';
@@ -602,9 +607,41 @@ const placeKey = (o) => o.postcode ?? o.location?.toLowerCase() ?? null;
 
 // Such an advert is the court's lot again if place and value or size agree; else it stays with
 // a hint. Its number is never a fixed price.
+const slugWords = (said) =>
+  String(said ?? '')
+    .toLowerCase()
+    .replace(/[äöü]/g, (c) => ({ ä: 'a', ö: 'o', ü: 'u' })[c])
+    .replace(/[^a-z]+/g, '-');
+
+// Is this entry the whole case whose single plots are listed? Same sum, and the same case
+// number, place, size of all plots or town name.
+function wholeCase(o, parts) {
+  if (o.lot_total_eur) return null;
+  const page = (x) => x.url.split('#')[0];
+  return parts.find((part) => {
+    if (o.source === 'zvg-pilot') return caseOf({ url: page(o) }) === caseOf({ url: page(part) });
+    if (o.price_kind !== 'verkehrswert' && !COURT_TITLE.test(o.title)) return false;
+    const sums = [part.lot_total_eur, part.lot_source_eur].filter(Boolean).map(Math.round);
+    if (!sums.includes(Math.round(o.price_eur))) return false;
+    const town = slugWords(part.location?.replace(/^\d{5}\s*/, '').split(/[,(/]| OT /)[0]);
+    return (
+      (placeKey(o) && placeKey(o) === placeKey(part)) ||
+      (o.area_m2 && Math.abs(o.area_m2 - part.lot_area_m2) < 1) ||
+      (town.length > 3 && slugWords(`${o.url} ${o.location}`).includes(town))
+    );
+  });
+}
+
 export function courtTitles(offers) {
   const lots = offers.filter((o) => COURT_SOURCES.includes(o.source));
+  // A copy of the whole case would count its single plots a second time.
+  const parts = offers.filter((o) => o.lot_total_eur);
   return offers.filter((o) => {
+    const split = wholeCase(o, parts);
+    if (split) {
+      if (!(split.also ??= []).includes(o.url)) split.also.push(o.url);
+      return false;
+    }
     if (o.source !== 'sueddeutsche' || !COURT_TITLE.test(o.title)) return true;
     const size = (x) => x.area_m2 && o.area_m2 && Math.abs(x.area_m2 - o.area_m2) < 1;
     const same = lots.filter(
@@ -679,16 +716,24 @@ export async function scanMarket({
   );
   const all = [];
   const stats = {};
+  const books = account();
   for (const { name, rows, read } of results) {
-    const land = rows.filter(
-      (o) =>
-        o.land !== false &&
-        !WANTED.test(o.title) &&
-        (o.category === 'garage' && /garage|stellpl|carport|parker/i.test(o.title)
-          ? true
-          : !isHouse(o)),
-    );
-    stats[name] = { read: rows.length, land: land.length };
+    for (const d of read.dropped) books.drop(name, d.stage, d.row, d.reason);
+    const land = rows.filter((o) => {
+      if (o.land === false || WANTED.test(o.title)) {
+        books.drop(name, 'art', o, o.land === false ? 'Keine Fläche zum Kauf.' : 'Gesuch.');
+        return false;
+      }
+      if (
+        !(o.category === 'garage' && /garage|stellpl|carport|parker/i.test(o.title)) &&
+        isHouse(o)
+      ) {
+        books.drop(name, 'haus', o, 'Gebäude oder Wohnung laut Titel oder Text.');
+        return false;
+      }
+      return true;
+    });
+    stats[name] = { read: rows.length + read.dropped.length, land: land.length };
     if (name === 'zvnow') {
       // Sizes are only on the detail pages; lots already listed by zvg-pilot are not asked.
       const known = new Set(all.map((o) => `${o.postcode} v${o.price_eur}`));
@@ -720,6 +765,7 @@ export async function scanMarket({
     stats[old.source].stale = (stats[old.source].stale ?? 0) + 1;
   }
   const over = (o) => /^\d{4}-\d\d-\d\d/.test(o.deadline ?? '') && o.deadline.slice(0, 10) < today;
+  for (const o of all.filter(over)) books.drop(o.source, 'termin', o, 'Termin vorbei.');
   all.splice(0, all.length, ...all.filter((o) => !over(o)));
   // Fuller sources come first, so their entry is the one that stays.
   const order = Object.keys(SOURCES);
@@ -730,7 +776,8 @@ export async function scanMarket({
   // Offers without a named price are kept and shown as "Preis erfragen".
   const within = (o) =>
     o.price_kind === 'anfrage' || (o.price_eur > 0 && o.price_eur <= budget_eur);
-  const offers = mergeOffers(courtTitles(all)).filter(within);
+  const merged = mergeOffers(courtTitles(all));
+  const offers = merged.filter(within);
   for (const [name, s] of Object.entries(stats)) {
     s.in_budget = all.filter((o) => o.source === name && within(o)).length;
     s.unique = offers.filter((o) => o.source === name).length;
@@ -825,6 +872,12 @@ export async function scanMarket({
     await forestChecks(offers, { budget_eur, fetcher, pauseMs, errors, today, log });
   }
   const court_parking = courtParking(all, offers, budget_eur);
+  books.close(stats, {
+    all,
+    merged,
+    offers,
+    beside: [...courtAbove(all, budget_eur), ...court_lapsed],
+  });
   const court_packages = judgeCourtPackages(court_parking, all, { budget_eur });
   finishOffers(offers);
   finishOffers(beside);
@@ -840,6 +893,7 @@ export async function scanMarket({
     court_parking,
     court_packages,
     errors,
+    dropped: books.examples(),
   };
 }
 
@@ -862,7 +916,9 @@ export function courtLapsed(all, offers) {
 
 // All court garages, whatever their value: the highest bid is bounded by the budget anyway.
 export function courtParking(all, offers, budget_eur) {
-  const lots = new Map(all.filter(isParkingLot).map((o) => [caseOf(o) ?? o.url, o]));
+  const lots = new Map(
+    all.filter((o) => isParkingLot(o) && o.price_eur > 0).map((o) => [caseOf(o) ?? o.url, o]),
+  );
   const order = ['nur bis Höchstgebot', 'abgelehnt', 'nicht prüfbar'];
   // Flaws named in the advert count as doubts, like the warnings of the court.
   const rows = [...lots.values()].map((o) =>
@@ -1218,7 +1274,7 @@ const PRICE = {
 const HEAD = `| Stand | Angebot | Ort | Preis | Provision | m² | €/m² | Höchstens | Hinweis |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- |`;
 export const feeCell = (o) => feeOf(o)?.label ?? '–';
 const priceCell = (o) => {
-  if (!o.price_eur) return 'Preis erfragen';
+  if (!o.price_eur) return o.source === 'zvg-pilot' ? 'Verkehrswert fehlt' : 'Preis erfragen';
   if (!o.start_eur) return `${euro(o.price_eur)} ${PRICE[o.price_kind]}`;
   const bids = o.bids ? `${o.bids} ${o.bids === 1 ? 'Gebot' : 'Gebote'}, ` : '';
   return `${euro(o.price_eur)} Gebotsstand (${bids}Start ${euro(o.start_eur)})`;
@@ -1334,13 +1390,7 @@ export function marketMarkdown(
     ...lapsedSection({ budget_eur, offers, court_above, court_lapsed, court_parking }),
     ...askSection(offers),
     ...parkingSection(court_parking, court_packages),
-    '| Quelle | gelesen | Grundstücke | im Budget | davon eigene | Fehler |\n| --- | --- | --- | --- | --- | --- |\n' +
-      Object.entries(stats)
-        .map(
-          ([name, s]) =>
-            `| ${name} | ${s.read} | ${s.land} | ${s.in_budget} | ${s.unique} | ${s.errors} |`,
-        )
-        .join('\n'),
+    accountTable(stats),
     '## Mit amtlichem Richtwert bis zu einem Höchstpreis vertretbar',
     passed.length ? table(passed, medians) : 'Keines.',
     ...sections,

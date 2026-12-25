@@ -50,7 +50,6 @@ export const AUCTION_PARCELS = {
   // A district of the same name further away from the postcode is another place.
   near_km: 15,
   pause_ms: 1000,
-  auction_fee_pct: 17.85,
 };
 
 const NUM = String.raw`\d+(?:\/\d+)?(?![\d\/])(?!\.\d)(?!\s*(?:m²|m2|qm|€|euro|ha\b))`;
@@ -396,7 +395,8 @@ export function judgeLot(o, facts, { budget_eur = 30000 } = {}) {
   if (stop.length) return result('nicht prüfbar', ...stop);
   if (area < 100) return result('nicht prüfbar', 'Unter 100 m²: keine Rechnung.');
   const fee = feeOf(o);
-  const premium = court(o) ? 0 : o.source === 'diia' ? AUCTION_PARCELS.auction_fee_pct : null;
+  // DIIA's conditions of 2023 step the premium by the price like the other houses.
+  const premium = court(o) ? 0 : null;
   const floor = nextBid(o);
   let max;
   let status = 'nur bis Höchstgebot';

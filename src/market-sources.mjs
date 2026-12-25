@@ -6,6 +6,7 @@ import REGIONS from './classified-regions.json' with { type: 'json' };
 import { AMOUNT, clean, deNumber, wholeNumber, withoutNoLeasehold } from './core.mjs';
 import { appraisalOf, isUnitShare } from './court-details.mjs';
 import { courtLots, parseCourtLot } from './court-flats.mjs';
+import { splitLot } from './court-split.mjs';
 import { neighbourPostcode, postalLocation, stateAt, stateNear } from './geography.mjs';
 import { classifiedCards, portalCards } from './live-offers.mjs';
 import { fetchPublic } from './network.mjs';
@@ -273,7 +274,9 @@ export function bimaOffers(json, url) {
         ? 'start'
         : /Mindestgebot/i.test(a.description_note ?? '')
           ? 'mindest'
-          : 'fest',
+          : a.price_on_application || !a.display_price
+            ? 'anfrage'
+            : 'fest',
       area_m2: /plot/.test(a.display_area_attribute_name ?? '') ? a.display_area : null,
     });
   });
@@ -442,8 +445,16 @@ export function marktCards(html, url, today = new Date()) {
   });
 }
 
-const LAND_TITLE = /unbebaut|grundstück|acker|wald|wiese|bauplatz|bauland|garten|landwirt/i;
-const BUILT_TITLE = /haus|wohn|gebäude|halle|(?<!un)bebaut/i;
+const LAND_TITLE =
+  /unbebaut|grundstück|acker|wald|wiese|bauplatz|bauland|garten|landwirt|grünland|garage|stellpl|(?<!\p{L})lager(?!haus)|halle(?!n?haus)/iu;
+const BUILT_TITLE = /haus|wohn|(?<!lager)gebäude|(?<!un)bebaut/i;
+// Built over with a garage, hall or store only: no house stands there.
+const STORE_BUILT =
+  /(?:mit\s+)?(?:(?:einer?[mnrs]?|zwei|drei|\d+)\s+)?(?:[\p{L}-]+\s+){0,2}?[\p{L}-]*(?:garagen?|carports?|(?<!verkaufs|wohn|turn|sport)hallen?|lager\p{L}*|schuppen|scheunen?)\s+(?:bebaute?[snm]?|bestandene[sn]?)(?!\p{L})/giu;
+const DWELLS =
+  /(?<!garten|geräte|gewächs|lager)(?:haus|häuser|haushälfte)|wohnung|wohngebäude|hofstelle|resthof/i;
+export const withoutStores = (said) =>
+  DWELLS.test(said) ? said : String(said).replace(STORE_BUILT, ' ');
 export function zvnowCards(html, url) {
   return [...dom(html).querySelectorAll('a[href^="/zwangsversteigerungen/"]')].flatMap((a) => {
     const value = a.querySelector('p.font-bold');
@@ -463,7 +474,7 @@ export function zvnowCards(html, url) {
           price_kind: 'verkehrswert',
           deadline: a.querySelector('time')?.getAttribute('datetime')?.slice(0, 10),
         }),
-        land: LAND_TITLE.test(title) && !BUILT_TITLE.test(title),
+        land: LAND_TITLE.test(title) && !BUILT_TITLE.test(withoutStores(title)),
       },
     ];
   });
@@ -515,6 +526,27 @@ export function zvnowDetail(html) {
 const PILOT_LAND =
   /unbebaut|baureif|bauland|bauplatz|land- und forst|acker|wald|garten|stellplatz|garage|gewerblich genutztes grundstück|gewerbefläche|gewerbegrundstück|lagerplatz|lagerfläche/i;
 const PILOT_BUILT = /haus|wohnung|wohnen|hofstelle|gebäude(?! und freifläche)/i;
+// Further kinds of land, stores and halls; nothing to live in and no share or unit.
+const NOT_LAND_KIND =
+  /teileigentum|erbbau|wohn(?!baufläche)|büro|gaststätte|laden|hotel|villa|anwesen|hofstelle|hofreite|(?:vier|drei)seit|resthof|yacht|wasserkraft|pv-|pflegeheim|appartment|anteil|gebäude|(?<!garten|gewächs|geräte|lager)(?:haus|häuser)/i;
+const STORE_KIND = /lager|halle|garage|carport|schuppen|scheune/i;
+const MORE_LAND =
+  /landwirtschaft|grünland|baugrundstück|bauerwartungsland|wohnbaufläche|brachland|freifläche|forst|weinberg|baumwiese|ödland|arrondierung|lager|halle/i;
+// "Grundstück" and "Sonstiges" say nothing: the court's words must not name a home.
+const HOME_SAID =
+  /wohnhaus|wohnhäuser|wohngebäude|wohnung|familienhaus|reihenhaus|bauernhaus|haushälfte|resthof|hofstelle/i;
+export function pilotKind(kind, said = '') {
+  if (PILOT_LAND.test(kind) && !PILOT_BUILT.test(kind)) return true;
+  if (NOT_LAND_KIND.test(kind)) return false;
+  if (/(?<!un)bebaut/i.test(kind) && !STORE_KIND.test(kind)) return false;
+  if (MORE_LAND.test(kind)) return true;
+  if (!/grundstück|sonstiges/i.test(kind) || HOME_SAID.test(said)) return false;
+  return (
+    !/sonstiges/i.test(kind) ||
+    /grundstück|fläche|flurstück|acker|wiese|wald|garage|stellplatz|garten/i.test(`${kind} ${said}`)
+  );
+}
+
 // Repeated dates without value limits are read whatever the valuation: land, garages, yards and
 // stores, never anything to live in.
 export const LAPSED = { up_to_eur: 250_000 };
@@ -534,38 +566,88 @@ export const isLapsedLot = (o) =>
   /Wertgrenzen laut Quelle weggefallen/.test(o.note ?? '') &&
   openKind(String(o.title).split(':')[0]);
 
-export function pilotOffers(items, today = new Date().toISOString().slice(0, 10)) {
+const SINGLE = 'Einzelausgebot (§ 63 ZVG), beim Gericht bestätigen.';
+const money = (n) => `${n.toLocaleString('de-DE', { useGrouping: 'always' })} €`;
+
+// `drop` hears of every lot that is left out, with the stage.
+export function pilotOffers(items, today = new Date().toISOString().slice(0, 10), drop = () => {}) {
   return items.flatMap((item) => {
     const lot = parseCourtLot(item);
     const kind = item.objektart ?? '';
     const said = `${item.beschreibung ?? ''} ${item.detaillierteBeschreibung ?? ''}`;
+    const out = (stage, reason) => {
+      const title = `${kind}: ${item.titel ?? ''}`;
+      drop(
+        stage,
+        { url: lot.url, title, location: lot.location, price_eur: lot.valuation_eur },
+        reason,
+      );
+      return [];
+    };
     const open = lot.limits_lapsed && openKind(kind, said);
-    if (!open && (!PILOT_LAND.test(kind) || PILOT_BUILT.test(kind))) return [];
-    if (lot.auction_date && lot.auction_date < today) return [];
-    return [
-      {
-        ...offer({
-          source: 'zvg-pilot',
-          url: lot.url,
-          title: `${kind}: ${item.titel ?? ''}`,
-          text: `${item.beschreibung ?? ''} ${item.bruchteil && !isUnitShare(item.bruchteil) ? `Bruchteil ${item.bruchteil}.` : ''}`,
-          location: lot.location,
-          postcode: lot.postcode,
-          state: lot.state === 'unknown' ? null : lot.state,
-          price_eur: lot.valuation_eur,
-          price_kind: 'verkehrswert',
-          area_m2: lot.land_m2,
-          // Read for the size only; court texts are not kept in full.
-          more: `${item.detaillierteBeschreibung ?? ''} ${item.hinweis ?? ''}`,
-          deadline: lot.auction_date,
+    if (!open && !pilotKind(kind, `${item.titel ?? ''} ${said}`))
+      return out('art', `Objektart ${kind || 'fehlt'}.`);
+    if (lot.auction_date && lot.auction_date < today) return out('termin', 'Termin vorbei.');
+    const split = splitLot(item, lot.valuation_eur);
+    const notes = [
+      lot.limits_lapsed && 'Wiederholter Termin: Wertgrenzen laut Quelle weggefallen.',
+      lot.earlier_bid_below_half && 'Früherer Termin: Zuschlag nach § 85a ZVG versagt.',
+    ];
+    const fields = {
+      source: 'zvg-pilot',
+      url: lot.url,
+      title: `${kind}: ${item.titel ?? ''}`,
+      location: lot.location,
+      postcode: lot.postcode,
+      state: lot.state === 'unknown' ? null : lot.state,
+      deadline: lot.auction_date,
+      latitude: lot.latitude,
+      longitude: lot.longitude,
+    };
+    const whole = (price) => (price ? 'verkehrswert' : 'anfrage');
+    if (split?.parts)
+      return split.parts.map((part, i) => {
+        const one = offer({
+          ...fields,
+          url: `${lot.url}#los-${i + 1}`,
+          title: `${fields.title} (Einzelgrundstück ${part.label})`,
+          text: part.parcel ?? '',
+          price_eur: part.value_eur,
+          price_kind: whole(part.value_eur),
+          area_m2: part.area_m2,
           note: [
-            lot.limits_lapsed && 'Wiederholter Termin: Wertgrenzen laut Quelle weggefallen.',
-            lot.earlier_bid_below_half && 'Früherer Termin: Zuschlag nach § 85a ZVG versagt.',
+            SINGLE,
+            `Eines von ${split.parts.length} Grundstücken des Verfahrens, zusammen ${money(split.total_eur)}.`,
+            ...notes,
           ]
             .filter(Boolean)
             .join(' '),
-          latitude: lot.latitude,
-          longitude: lot.longitude,
+        });
+        // A size in the title or text belongs to the whole case.
+        one.area_m2 = part.area_m2;
+        one.eur_m2 = null;
+        delete one.area_unsure;
+        return {
+          ...one,
+          appraisal: null,
+          lot_total_eur: split.total_eur,
+          ...(lot.land_m2 && { lot_area_m2: lot.land_m2 }),
+          ...(lot.valuation_eur && { lot_source_eur: lot.valuation_eur }),
+        };
+      });
+    return [
+      {
+        ...offer({
+          ...fields,
+          text: `${item.beschreibung ?? ''} ${item.bruchteil && !isUnitShare(item.bruchteil) ? `Bruchteil ${item.bruchteil}.` : ''}`,
+          price_eur: lot.valuation_eur,
+          price_kind: whole(lot.valuation_eur),
+          area_m2: lot.land_m2,
+          // Read for the size only; court texts are not kept in full.
+          more: `${item.detaillierteBeschreibung ?? ''} ${item.hinweis ?? ''}`,
+          note: [!lot.valuation_eur && 'Verkehrswert fehlt in der Quelle.', ...notes, split?.hint]
+            .filter(Boolean)
+            .join(' '),
         }),
         appraisal: appraisalOf(item),
       },
@@ -877,7 +959,10 @@ export function reader(source, { fetcher = fetchPublic, pauseMs = 600 } = {}) {
     return [...seen.values()];
   };
   const requests = () => asked;
-  return { get, paged, limit, requests, errors };
+  // Entries a source itself leaves out, for the account of the report.
+  const dropped = [];
+  const drop = (stage, row, reason) => dropped.push({ stage, row, reason });
+  return { get, paged, limit, requests, errors, drop, dropped };
 }
 
 // Farm and forest land is a list of its own.
@@ -893,7 +978,14 @@ export async function immoweltLists(read, categories) {
           STRICT,
         )) ?? []),
       );
-  return oneEach(offers);
+  return counted(read, offers);
+}
+
+function counted(read, offers) {
+  const kept = oneEach(offers);
+  const left = new Set(kept);
+  for (const o of offers) if (!left.has(o)) read.drop?.('doppel', o, 'Gleiche Anzeige zweimal.');
+  return kept;
 }
 
 export const ZVNOW = { pages: 25, requests: 260, per_page: 40 };
@@ -945,7 +1037,7 @@ export const SOURCES = {
   async 'zvg-pilot'(read, { fetcher, pauseMs }) {
     const { items, errors } = await courtLots({ fetcher, pauseMs: Math.min(pauseMs, 250) });
     read.errors.push(...errors.map((e) => ({ source: 'zvg-pilot', ...e })));
-    return pilotOffers(items);
+    return pilotOffers(items, undefined, read.drop);
   },
   async zvnow(read) {
     const offers = [];
@@ -1018,7 +1110,7 @@ export const SOURCES = {
       offers.push(...got.rows);
     }
     if (pages > 8) read.limit(`Grenze von 8 Seiten erreicht: ${pages} Seiten vorhanden.`);
-    return sparkasseExposes(oneEach(offers), read, context);
+    return sparkasseExposes(counted(read, offers), read, context);
   },
   async 'blb-brandenburg'(read, { budget_eur }) {
     const url =
