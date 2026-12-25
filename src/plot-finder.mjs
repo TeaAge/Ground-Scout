@@ -205,18 +205,35 @@ export async function publishedValue(point, fetcher) {
   return facts.flood === 'rot' ? null : homeValue(facts);
 }
 
-async function outsideZone(spot, fetcher) {
-  const layer = 'bebaute_flaeche_im_aussenbereich';
+// Mecklenburg-Vorpommern answers every zone at the point. The zones for farmsteads outside the
+// villages span whole districts, towns included, so they say nothing and are not asked.
+const MV_LAYERS = 'wohnbauflaeche,gemischte_bauflaeche,sanierungsgebiet';
+export async function mvValue(spot, fetcher) {
   const { text } = await fetcher(
     `https://www.geodaten-mv.de/dienste/bodenrichtwerte_wms?${at(spot, 20, {
-      LAYERS: layer,
-      QUERY_LAYERS: layer,
+      LAYERS: MV_LAYERS,
+      QUERY_LAYERS: MV_LAYERS,
       SRS: 'EPSG:25833',
       INFO_FORMAT: 'text/plain',
     })}`,
   );
-  if (/ServiceException/.test(text ?? '')) throw new Error('Richtwerte nicht lesbar');
-  return /Feature \d/.test(text ?? '');
+  const said = String(text ?? '');
+  if (/ServiceException/.test(said) || !/GetFeatureInfo results|Layer '/.test(said))
+    throw new Error('Richtwerte nicht lesbar');
+  return lowest(
+    said
+      .split(/(?=^\s*Feature \d)/m)
+      .slice(1)
+      .map((zone) => {
+        const get = (name) => new RegExp(`^\\s*${name} = '([^']*)'`, 'm').exec(zone)?.[1].trim();
+        return {
+          eur_m2: get('ewzkuerzel') === 'B' ? number(get('brwkon')) : null,
+          date: get('stag') || null,
+          use: get('class') || null,
+          serviced: get('bazkuerzel') || null,
+        };
+      }),
+  );
 }
 
 // The lowest value for homes or mixed use around the parcels; null where no service lists zones.
@@ -250,8 +267,8 @@ export async function buildingValue(state, spot, fetcher) {
       if (e.code !== 'BLOCKED') throw e;
       return published();
     }
-  if (state === 'mv' && (await outsideZone(spot, fetcher))) return null;
-  if (['rp', 'mv', 'nw'].includes(state)) return published();
+  if (state === 'mv') return mvValue(spot, fetcher);
+  if (['rp', 'nw'].includes(state)) return published();
   return state === 'sn'
     ? saxonyValue(point, fetcher, 'building')
     : brandenburgWithPast(point, fetcher);

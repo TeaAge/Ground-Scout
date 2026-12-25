@@ -130,8 +130,8 @@ export function judgeGap(lot, { budget_eur = 30000, income_tax_percent = 35 } = 
   return { ...base, verdict, max_price_eur: max, bid_pct: outlook.pct, model };
 }
 
-// The public page allows few points a day; three states answer single points themselves.
-const OFFICIAL = { th: 32, sn: 33, br: 33 };
+// The public page allows few points a day; four states answer single points themselves.
+const OFFICIAL = { th: 32, sn: 33, br: 33, mv: 33 };
 export function valueAt({ state, latitude, longitude }, fetcher) {
   const point = { lat: latitude, lon: longitude };
   return OFFICIAL[state]

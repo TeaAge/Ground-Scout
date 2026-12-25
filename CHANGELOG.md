@@ -4,6 +4,8 @@ Neueste Änderungen zuerst. Ältere Prüfberichte liegen in [docs/archiv](docs/a
 
 ## Investitionssuche für kleine Budgets
 
+- Mecklenburg-Vorpommern: Baulandwerte kommen vom amtlichen Dienst des Landes statt von `grundradar.de` (kein Tageslimit). Die kreisweiten Zonen für Höfe im Außenbereich löschen den Wert nicht mehr; vorher galt dadurch sogar die Innenstadt von Güstrow als Außenbereich.
+- `market` zeigt „Baulandzone, Baurecht ungeklärt“: Auktions- und Gerichtslose, deren Flurstück laut Richtwertkarte zum Bauland zählt, ohne dass Text oder Kataster ein Baurecht belegen.
 - `market` zeigt Gerichtstage mit mehreren passenden Losen: dasselbe Gericht, derselbe oder folgende Tag, 5/10-Gebot im Budget und vom Vergleichswert getragen.
 - Gerichtsverfahren mit vielen Flurstücken: `market` macht aus den Einzelwerten auf zvnow je Flurstück ein Einzelausgebot, wenn Summe und Bestandsverzeichnis passen; Nutzung (Acker, Grünland, Wald) aus dem Gerichtstext, bebaute Flurstücke fallen weg; Flurstücke, die ins Budget passen, stehen bei den Angeboten.
 - Nordrhein-Westfalen: Acker-, Grünland- und Waldwerte je Kreis (Grundstücksmarktbericht NRW 2026, dl-de/zero-2-0).

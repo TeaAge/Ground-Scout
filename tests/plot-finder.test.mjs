@@ -458,14 +458,26 @@ test('a zone for farmsteads outside every village is no value for open land', as
     saxonyZones(text, 'building').map((z) => z.eur_m2),
     [40],
   );
-  // Mecklenburg-Vorpommern: the state's own layer overrules the public page.
+  // Mecklenburg-Vorpommern: those zones span whole districts and are not even asked for.
   const asked = [];
   const mv = async (url) => {
     asked.push(url);
-    return { text: "Layer 'bebaute_flaeche_im_aussenbereich' Feature 47182:" };
+    return { text: 'GetFeatureInfo results:\n\n  Search returned no results.' };
   };
   assert.equal(await buildingValue('mv', [386000, 6046000], mv), null);
   assert.equal(asked.length, 1);
+  assert.doesNotMatch(asked[0], /aussenbereich/);
+  // Its own value for building land; land not yet ready for building has none.
+  const mvZone = (state) => async () => ({
+    text: `GetFeatureInfo results:\n\nLayer 'wohnbauflaeche'\n  Feature 45310: \n    brwkon = '55'\n    stag = '01.01.2026'\n    class = 'Wohnbauflächen '\n    ewzkuerzel = '${state}'\n    bazkuerzel = 'frei'\n`,
+  });
+  const value = await buildingValue('mv', [386000, 6046000], mvZone('B'));
+  assert.deepEqual([value.eur_m2, value.date, value.use], [55, '01.01.2026', 'Wohnbauflächen']);
+  assert.equal(await buildingValue('mv', [386000, 6046000], mvZone('E')), null);
+  await assert.rejects(
+    buildingValue('mv', [386000, 6046000], async () => ({ text: '<html/>' })),
+    /nicht lesbar/,
+  );
 });
 
 test('unconfirmed parcel: the lowest value in the place counts, water and woodland do not', () => {

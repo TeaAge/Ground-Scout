@@ -1,5 +1,5 @@
 // The three lists worth acting on, on one page.
-import { checkedSection, withCheckedAbove } from './auction-parcels.mjs';
+import { checkedSection, openZoneSection, withCheckedAbove } from './auction-parcels.mjs';
 import { feeOf } from './commission.mjs';
 import { COURT_DAYS, courtDaysSection } from './court-days.mjs';
 import { courtHints } from './court-details.mjs';
@@ -79,6 +79,7 @@ export function marketShort(found, runs = []) {
       'Fast bestanden',
       near.map((o) => row(o, [o.missing, ...courtHints(o)])),
     ),
+    ...openZoneSection(withCheckedAbove(found), { shown: 5 }),
     ...checkedSection(withCheckedAbove(found), 15),
     ...courtDaysSection(found, { shown: COURT_DAYS.short }),
     ...courtGapSection(found, { shown: 8 }),

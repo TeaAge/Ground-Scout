@@ -187,6 +187,8 @@ Zusätzlich `fragen.md`: höchstens 15 Angebote, bei denen eine Antwort des Verk
 
 Auktions- und Gerichtslose, die Flur und Flurstück nennen, werden im Kataster gesucht (BB, SN, MV, TH, HE, NW; höchstens 60 Lose und 100 Abrufe je Host, 30 Tage wiederverwendet) und stehen mit Höchstgebot unter „Auktionen und Gericht mit geprüftem Flurstück“ (`src/auction-parcels.mjs`). In Hessen gibt es so nur Bauland-, keine Ackerwerte.
 
+„Baulandzone, Baurecht ungeklärt“ (auch in `kurz.md`): Die Richtwertkarte zählt das Flurstück zum Bauland, Text oder Kataster belegen kein Baurecht. Die Karte gibt keines; „Mit Baurecht bis“ gilt nur nach schriftlicher Auskunft des Bauamts.
+
 „Wiederholter Termin ohne Wertgrenzen“ (`src/lapsed-lots.mjs`): Lose ohne Wohnhaus bis 250.000 € Verkehrswert, weil auch ein Gebot im Budget den Zuschlag bekommen kann; „nötig ab … €/m²“ ist kein Höchstgebot, der Orientierungswert kein Beleg. `--stored` beurteilt die gespeicherten Prüfungen nach den aktuellen Regeln neu.
 
 Lose ohne Verkehrswert bleiben als „Verkehrswert fehlt“ stehen. Nennt der Gerichtstext sichere Einzelwerte mehrerer Grundstücke, steht je Grundstück eine Zeile „Einzelausgebot (§ 63 ZVG), beim Gericht bestätigen“ (`src/court-split.mjs`); die Quelle summiert dabei teils Einzelwerte und Gesamtwert doppelt. Bei Land- und unbebauten Verfahren über dem Budget oder ohne Wert liest `market` die zvnow-Seite (höchstens 40 neue je Lauf) und bildet dieselben Zeilen je Flurstück, wenn Größe und Wert jedes Stücks dastehen, die Summe zum Gesamtwert passt und das Bestandsverzeichnis jedes bestätigt; das Gesamtlos bleibt stehen, Flurstücke werden nicht zusammengerechnet. Die Quellentabelle zählt, was an welcher Stufe verworfen wurde, Beispiele in `verworfen.json`.

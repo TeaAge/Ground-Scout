@@ -9,6 +9,7 @@ import {
   isCandidate,
   lookupURL,
   mixedValue,
+  openZoneSection,
   parcelBySize,
   piecesOf,
   rejudge,
@@ -564,4 +565,59 @@ test('a court lot without a number is found by exact size close to its exact poi
   });
   const again = rejudge(stored, { budget_eur: 25000 });
   assert.equal(again.reasons.filter((r) => /nur über Größe/.test(r)).length, 1);
+});
+
+test('a garden in a building zone is listed for a question to the town, never with a bid', () => {
+  const lot = {
+    url: 'https://beispiel.example/los',
+    source: 'zvg-pilot',
+    title: 'Unbebautes Grundstück im Außenbereich',
+    text: '',
+    location: '18573 Musterdorf',
+    state: 'mv',
+    price_eur: 9500,
+    price_kind: 'verkehrswert',
+    deadline: '2027-01-14',
+    area_m2: 1382,
+  };
+  const garden = {
+    district: 'Musterdorf',
+    section: '1',
+    number: '140',
+    area_m2: 1382,
+    rings: [
+      [
+        [0, 0],
+        [37, 0],
+        [37, 37],
+        [0, 37],
+        [0, 0],
+      ],
+    ],
+    uses: [{ use: 'Garten', area_m2: 1382 }],
+  };
+  const facts = {
+    parcels: [garden],
+    use: 'garten',
+    value: { eur_m2: 1, basis: 'Richtwert Grünland' },
+    zone: { eur_m2: 55 },
+    road_access: true,
+    slope_pct: 1,
+    flood: [],
+  };
+  const listed = (extra = {}, today = '2026-12-25') => {
+    const judged = judgeLot(lot, { ...facts, ...extra }, { budget_eur: 25000 });
+    const o = applyParcelCheck(
+      { ...lot },
+      { ...judged, checked_at: '2026-12-25', facts: { ...facts, ...extra } },
+    );
+    assert.equal(o.status, 'abgelehnt');
+    assert.equal(o.max_price_eur, null);
+    return openZoneSection([o], { today }).join('\n');
+  };
+  assert.match(listed(), /Baurecht ungeklärt[^]*4\.750 €[^]*55 €\/m²/);
+  assert.equal(listed({ road_access: false }), '');
+  assert.equal(listed({ zone: { eur_m2: 12 } }), '');
+  assert.equal(listed({ flood: ['HQ100'] }), '');
+  assert.equal(listed({}, '2027-01-15'), '');
 });

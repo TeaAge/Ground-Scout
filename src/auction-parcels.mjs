@@ -44,7 +44,7 @@ import {
   textFaults,
   zonedFor,
 } from './plot-finder.mjs';
-import { DEFERRED, EXHAUSTED, FLOOD_NOTE, homeValue, pointAt } from './point-facts.mjs';
+import { DEFERRED, EXHAUSTED, FLOOD_NOTE, germanDay, homeValue, pointAt } from './point-facts.mjs';
 
 export const AUCTION_PARCELS = {
   // Only states whose register may be read; the other services are closed or unknown.
@@ -519,18 +519,18 @@ export function judgeLot(o, facts, { budget_eur = 30000 } = {}) {
   };
   const result = (status, ...reasons) => ({ ...base, status, reasons: [...reasons, ...warnings] });
   if (o.court?.ko?.length) return result('abgelehnt', ...stop);
+  // What the lot would be worth with a right to build: the reason to ask the town, no bid.
+  const net =
+    zone?.eur_m2 && !flood?.length && area >= 100
+      ? judgePlot({
+          offer: { ...o, area_m2: area, point: true, price_eur: Math.max(o.price_eur, 1000) },
+          matches: [{ parcel: parcels[0], parcels, value: zone, slope_pct, flood, zoned }],
+          budget_eur,
+        }).max_price_eur
+      : null;
+  const bid = net && Math.floor((court(o) ? net : bidWithin(net)) / 100) * 100;
+  if (bid) base.if_buildable_eur = bid;
   if (!value) {
-    // What the lot would be worth with a right to build: the reason to ask the town, no bid.
-    const net =
-      zone?.eur_m2 && !flood?.length && area >= 100
-        ? judgePlot({
-            offer: { ...o, area_m2: area, point: true, price_eur: Math.max(o.price_eur, 1000) },
-            matches: [{ parcel: parcels[0], parcels, value: zone, slope_pct, flood, zoned }],
-            budget_eur,
-          }).max_price_eur
-        : null;
-    const bid = net && Math.floor((court(o) ? net : bidWithin(net)) / 100) * 100;
-    if (bid) base.if_buildable_eur = bid;
     return result(
       'nicht prüfbar',
       ...(bid
@@ -880,7 +880,7 @@ async function facts(o, stated, fetcher, from = null, districts = null) {
     use,
     value,
     // Kept for a lot in a building zone whose right to build nobody has shown.
-    ...(!value && !unread && zone?.eur_m2 && { zone: { eur_m2: zone.eur_m2 } }),
+    ...(map !== 'bau' && !unread && zone?.eur_m2 && { zone: { eur_m2: zone.eur_m2 } }),
     road_access,
     slope_pct,
     flood,
@@ -1125,6 +1125,49 @@ export function withCheckedAbove({ offers, court_above = [], court_lapsed = [] }
   return [
     ...offers,
     ...court_above.filter((o) => o.parcel_check && !known.has(o.url) && !turnedDown(o)),
+  ];
+}
+
+// Lots the state's land value map counts as building land while text or register speak against it.
+// Whoever gets the right to build confirmed owns a plot for the price of a garden; most do not.
+export function openZoneLots(offers, today) {
+  return offers
+    .map((o) => {
+      const c = o.parcel_check;
+      const zone = c?.facts?.zone?.eur_m2;
+      const least =
+        o.price_kind === 'verkehrswert' && !isLapsedLot(o) ? o.price_eur / 2 : nextBid(o);
+      return { o, c, zone, least, rate: zone && c.area_m2 ? least / c.area_m2 / zone : null };
+    })
+    .filter(
+      ({ o, c, zone, least }) =>
+        zone &&
+        c.if_buildable_eur >= least &&
+        c.road_access !== false &&
+        !c.unsure &&
+        !(o.deadline && o.deadline.slice(0, 10) < today) &&
+        !turnedDown(o) &&
+        !(o.court?.ko ?? []).length,
+    )
+    .sort((a, b) => a.rate - b.rate);
+}
+
+export function openZoneSection(offers, { shown = 15, today = germanDay() } = {}) {
+  const lots = openZoneLots(offers, today);
+  if (!lots.length) return [];
+  return [
+    '## Baulandzone, Baurecht ungeklärt',
+    `${lots.length} Lose${lots.length > shown ? `, gezeigt ${shown}` : ''}. Die amtliche Richtwertkarte zählt das Flurstück zum Bauland, Text oder Kataster belegen aber kein Baurecht. Die Karte gibt keines: Vor jedem Gebot Bauamt und Gemeinde fragen (§ 34, Satzung, Bebauungsplan, Baulasten). „Mit Baurecht bis“ gilt nur, wenn es bestätigt ist; ohne Baurecht zählt der Preis als Garten oder Wiese.`,
+    [
+      '| Ort | Fläche | Verlangt | Kleinstes Gebot | Zonenwert | Mit Baurecht bis | Frist |',
+      '| --- | --- | --- | --- | --- | --- | --- |',
+      ...lots
+        .slice(0, shown)
+        .map(
+          ({ o, c, zone, least }) =>
+            `| [${safe(o.location ?? o.title)}](${o.url}) | ${num(c.area_m2)} m² | ${o.price_eur > 0 ? euro(o.price_eur) : '–'} ${ASKED[o.price_kind] ?? ''} | ${least > 0 ? euro(least) : '–'} | ${num(zone)} €/m² | ${euro(c.if_buildable_eur)} | ${o.deadline ?? '–'} |`,
+        ),
+    ].join('\n'),
   ];
 }
 

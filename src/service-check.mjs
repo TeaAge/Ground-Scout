@@ -36,7 +36,7 @@ export function checksFor(state, probe, fetcher) {
       },
     ],
   ];
-  if (['br', 'sn', 'th'].includes(state))
+  if (['br', 'sn', 'th', 'mv'].includes(state))
     checks.push([
       'Bauland',
       async () => {
