@@ -83,7 +83,7 @@ export async function thuringiaZones(point, fetcher) {
     .map((part) => ({
       eur_m2: Number(tag(part, 'BODENRICHTWERT')),
       use: tag(part, 'NUTZUNG_ART'),
-      name: /<boris:(?!GEMARKUNGS|GEMEINDE)[A-Z_]*NAME>([^<]*)/.exec(part)?.[1].trim() ?? null,
+      name: tag(part, 'BODENRICHTWERTZONENAME') || null,
       date: tag(part, 'STICHTAG'),
     }));
 }
