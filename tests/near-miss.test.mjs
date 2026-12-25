@@ -9,7 +9,13 @@ import {
 } from '../src/garden-deals.mjs';
 import { buildingsOn } from '../src/garden-zones.mjs';
 import { keepByHand } from '../src/investment-hunt.mjs';
-import { comparisonOf, districtsOf, hintsOf, landLevel } from '../src/market-compare.mjs';
+import {
+  comparisonOf,
+  districtOf,
+  districtsOf,
+  hintsOf,
+  landLevel,
+} from '../src/market-compare.mjs';
 import { investSection, nearMiss, nearMissLines } from '../src/near-miss.mjs';
 import { plotWarnings, valueJump } from '../src/plot-warnings.mjs';
 
@@ -157,6 +163,23 @@ test('Bavarian meadows get a district value only where an open source gives one'
   assert.match(got.text, /Kreiswert 1,77 €\/m² \(Kulmbach, Grünland 2025, grobe Einordnung\)/);
   assert.equal(comparisonOf({ ...meadow, district: '09472' }), null);
   assert.equal(comparisonOf({ ...meadow, kind: 'wald', district: '09477' }), null);
+});
+
+test('the place name settles a postcode across districts, and answers are kept', async () => {
+  const places = [
+    ['Pettendorf', 'Pettendorf', '09375'],
+    ['Weiler', 'Hummeltal', '09472'],
+    ['Berg', 'Hummeltal', '09472'],
+  ];
+  assert.equal(districtOf(places, '95503 Hummeltal-Pettendorf', 'by'), '09375');
+  assert.equal(districtOf(places, '95503 Hummeltal', 'by'), '09472');
+  assert.equal(districtOf(places, '95503 Bergdorf', 'by'), null);
+  assert.equal(districtOf(places, '95503 Pettendorf', 'sn'), null);
+  const lot = { state: 'by', kind: 'wald', price_kind: 'fest', location: '95503 Berg' };
+  const never = async () => assert.fail('asked again');
+  const options = { fetcher: never, pauseMs: 0, errors: [], log() {} };
+  await districtsOf([lot], { ...options, postcodes: { 95503: places } });
+  assert.equal(lot.district, '09472');
 });
 
 test('a postcode of another state gives no district', async () => {

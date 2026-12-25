@@ -6,6 +6,7 @@ Neueste Änderungen zuerst. Ältere Prüfberichte liegen in [docs/archiv](docs/a
 
 - Vergleichswerte: Grünland im Kreis Kulmbach ergänzt. Eine falsche Postleitzahl ordnet ein Los nicht mehr dem Kreis eines anderen Landes zu.
 - Anzeigen mit der Gerichtsüberschrift „… genutzte Grundstücke:“ gelten als Verkehrswert, nicht als Festpreis.
+- Marktlauf: Der Landkreis einer Postleitzahl wird von Lauf zu Lauf gemerkt; liegt sie in mehreren Kreisen, entscheidet der Ortsname.
 - Marktlauf: von Hand durchgefallene Lose verbrauchen keine Detail-, Kataster- und Punktabfragen mehr; das Kontingent bleibt für offene Angebote.
 - `npm run reviewed` merkt sich Prüfungen von Hand (nur lokal); durchgefallene Lose verlassen die Listen von `invest`, `plots`, `gardens`, `parking`, `watch` und `market` und stehen mit Höchstpreis und Grund am Ende, bis ihr Preis passen kann.
 - Marktlauf: Auf zvnow zählen Fläche und Flurstücke aus dem Bestandsverzeichnis, Gericht und Aktenzeichen führen Dubletten zusammen (von zvg-pilot verdoppelte Verkehrswerte werden dabei halbiert, Einzellose nur verknüpft). „Gerichtslose im Budget“ zeigt den tragbaren Preis neben der 5/10-Grenze und lässt Lose weg, bei denen er darunter liegt.

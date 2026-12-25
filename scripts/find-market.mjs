@@ -82,6 +82,7 @@ const found = values.stored
       earlier_court: earlierCourt,
       earlier_lapsed: last?.court_lapsed ?? [],
       earlier_pages: last?.zvnow_pages ?? {},
+      postcodes: last?.postcodes ?? {},
       earlier_budget: last?.budget_eur,
       earlier_at: last
         ? (last.scanned_at ?? statSync(data).mtime.toISOString().slice(0, 10))

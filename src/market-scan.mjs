@@ -982,6 +982,8 @@ export async function scanMarket({
   earlier_lapsed = [],
   // Detail pages of zvnow by address, from the last run.
   earlier_pages = {},
+  // Districts of postcodes, from the last run.
+  postcodes = {},
   earlier_at = null,
   earlier_budget = null,
   today = germanDay(),
@@ -1194,7 +1196,13 @@ export async function scanMarket({
   if (lookups) {
     await gardenChecks(worth(offers), { budget_eur, fetcher, pauseMs, errors, today, log });
     await localValues(worth(offers), { fetcher, pauseMs, errors, today, log });
-    await districtsOf(worth([...offers, ...beside]), { fetcher, pauseMs: 400, errors, log });
+    await districtsOf(worth([...offers, ...beside]), {
+      fetcher,
+      pauseMs: 400,
+      errors,
+      log,
+      postcodes,
+    });
     await forestChecks(worth(offers), { budget_eur, fetcher, pauseMs, errors, today, log });
   }
   const court_parking = courtParking(all, offers, budget_eur);
@@ -1230,6 +1238,7 @@ export async function scanMarket({
     budget_eur,
     scanned_at: today,
     zvnow_pages,
+    postcodes,
     stats,
     medians,
     offers,

@@ -58,39 +58,71 @@ const STATE_KEY = {
   th: '16',
 };
 
-// The district of a postcode (official key), for the states with district values.
-export async function districtsOf(offers, { fetcher, pauseMs, errors, log }) {
+const plain = (s) =>
+  String(s ?? '')
+    .toLowerCase()
+    .replace(/[^\p{L}]+/gu, ' ')
+    .trim();
+// A postcode in one district names it. Across districts the place named beside it decides,
+// otherwise only the government region they share.
+export function districtOf(places, location, state) {
+  // A wrong postcode in the advert must not move the lot into another state.
+  const here = places.filter(([, , key]) => key.startsWith(STATE_KEY[state]));
+  const only = (list) => {
+    const keys = [...new Set(list.map(([, , key]) => key))];
+    return keys.length === 1 ? keys[0] : null;
+  };
+  const said = ` ${plain(location)} `;
+  const named = (n) => here.filter((p) => p[n] && said.includes(` ${plain(p[n])} `));
+  const regions = [...new Set(here.map(([, , key]) => key.slice(0, 3)))];
+  return (
+    only(here) ?? only(named(0)) ?? only(named(1)) ?? (regions.length === 1 ? regions[0] : null)
+  );
+}
+
+// The district of a postcode (official key), for the states with district values. Answers are kept
+// in "postcodes" from run to run, so that the limit only counts places not seen before.
+export async function districtsOf(offers, { fetcher, pauseMs, errors, log, postcodes = {} }) {
   const open = offers.filter(
     (o) =>
-      !o.district &&
       REGIONAL.has(o.state) &&
       ['acker', 'gruen', 'wald', 'landforst'].includes(o.kind) &&
       forSale(o) &&
       /\b\d{5}\b/.test(o.location ?? ''),
   );
-  log(`Kreise für ${open.length} Angebote`);
-  const known = new Map();
+  let asked = 0;
+  let refused = false;
+  const failed = new Set();
+  const skipped = new Set();
   for (const o of open) {
     const code = /\b\d{5}\b/.exec(o.location)[0];
-    if (!known.has(code)) {
-      if (known.size >= MARKET.district_lookups) continue;
-      if (known.size && pauseMs) await wait(pauseMs);
-      try {
-        const places = JSON.parse((await fetcher(PLACES + code)).text);
-        const keys = [...new Set(places.map((p) => p.district?.key).filter(Boolean))];
-        // A postcode across districts still fixes the government region, if they share it.
-        const regions = [...new Set(keys.map((k) => k.slice(0, 3)))];
-        known.set(code, keys.length === 1 ? keys[0] : regions.length === 1 ? regions[0] : null);
-      } catch (e) {
-        const error = String(e.message || e).slice(0, 200);
-        errors.push({ source: 'Kreiszuordnung', url: o.url, error });
-        if (REFUSED.test(error)) return;
-        known.set(code, null);
+    if (!postcodes[code] && !failed.has(code) && !refused) {
+      if (asked >= MARKET.district_lookups) skipped.add(code);
+      else {
+        if (asked++ && pauseMs) await wait(pauseMs);
+        try {
+          const places = JSON.parse((await fetcher(PLACES + code)).text);
+          postcodes[code] = places
+            .filter((p) => p.district?.key)
+            .map((p) => [p.name ?? '', p.municipality?.name ?? '', p.district.key]);
+        } catch (e) {
+          const error = String(e.message || e).slice(0, 200);
+          errors.push({ source: 'Kreiszuordnung', url: o.url, error });
+          failed.add(code);
+          refused = REFUSED.test(error);
+        }
       }
     }
-    // A wrong postcode in the advert must not move the lot into another state.
-    if (known.get(code)?.startsWith(STATE_KEY[o.state])) o.district = known.get(code);
+    const district = postcodes[code] && districtOf(postcodes[code], o.location, o.state);
+    if (district) o.district = district;
   }
+  log(`Kreise für ${open.length} Angebote, ${asked} Postleitzahlen neu gefragt`);
+  if (skipped.size)
+    errors.push({
+      source: 'Kreiszuordnung',
+      limit: true,
+      error: `Grenze von ${MARKET.district_lookups} neuen Postleitzahlen erreicht: ${skipped.size} bleiben für den nächsten Lauf.`,
+    });
 }
 
 // Asks a state service once per offer; a refusal ends that state.
