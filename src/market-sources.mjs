@@ -126,6 +126,7 @@ export const forRent = (title) => {
   return RENTAL.test(said) && !SALE.test(said);
 };
 
+const OPEN_LAND = /wald|wiese|acker|grünland|weide|garten(?!haus)|streuobst|unland/i;
 function priceKind(fields, said) {
   // A symbolic market value (contaminated site, way) or a misread one is no price to compare.
   if (fields.price_kind === 'verkehrswert' && fields.price_eur != null && fields.price_eur < 10)
@@ -140,9 +141,12 @@ function priceKind(fields, said) {
   if (AUCTION.test(sold)) return 'start';
   if (BIDS.test(said)) return 'mindest';
   // One euro or a few hundred for a whole plot is a placeholder or a rate per square metre.
+  // A small wood, meadow or garden really does change hands for a few hundred euros.
   const { price_eur: price, area_m2: size } = fields;
   return price != null &&
-    (price < 300 || (price < 1000 && price / (size || 1) < 2) || price / (size || 1) < 0.1)
+    (price < 300 ||
+      (price < 1000 && price / (size || 1) < 2 && !OPEN_LAND.test(fields.title ?? '')) ||
+      price / (size || 1) < 0.1)
     ? 'unklar'
     : 'fest';
 }

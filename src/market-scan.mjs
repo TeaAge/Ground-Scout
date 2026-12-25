@@ -564,7 +564,11 @@ export function whyUnchecked(o) {
       : 'Kein Preis genannt: Preis erfragen.';
   if (!o.price_eur) return 'Kein Preis genannt.';
   if (o.price_kind === 'erbbau') return 'Erbbaurecht: Preis ist kein Kaufpreis für das Land.';
-  if (o.price_kind === 'unklar') return 'Preis wohl Platzhalter oder je m².';
+  if (o.price_kind === 'unklar') {
+    // Two euros and more for a plot of known size reads like a price per square metre.
+    const whole = o.price_eur >= 2 && o.price_eur <= 1000 && o.area_m2 >= 100;
+    return `Preis wohl Platzhalter oder je m²${whole ? ` (dann zusammen rund ${euro(Math.round((o.price_eur * o.area_m2) / 100) * 100)})` : ''}.`;
+  }
   if (!o.area_m2) return 'Fläche fehlt.';
   if (!['bauplatz', 'sonstiges'].includes(o.kind))
     return 'Richtwert fehlt: nur Ort bekannt, Lage des Flurstücks offen.';

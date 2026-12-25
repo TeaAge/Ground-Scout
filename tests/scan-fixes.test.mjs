@@ -391,3 +391,15 @@ test('a point far from the postcode or the court is not used', () => {
   assert.ok(!near.place_conflict);
   assert.equal(middle.latitude, null);
 });
+
+test('a few hundred euros are a price for open land and a doubt for a building plot', () => {
+  const kind = (title, price_eur, area_m2) =>
+    offer({ source: 'immowelt', url: 'https://a.test', title, price_eur, area_m2 }).price_kind;
+  assert.equal(kind('Gartengrundstück', 500, 500), 'fest');
+  assert.equal(kind('Baugrundstück', 500, 500), 'unklar');
+  assert.equal(kind('Wiese', 6, 2100), 'unklar');
+  const why = (price_eur, area_m2) =>
+    whyUnchecked({ price_kind: 'unklar', price_eur, area_m2, title: 'Bauplatz', text: '' });
+  assert.match(why(95, 950), /zusammen rund 90\.300 €/);
+  assert.match(why(1, 950), /oder je m²\.$/);
+});

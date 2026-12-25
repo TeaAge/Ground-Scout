@@ -17,6 +17,7 @@ Neueste Änderungen zuerst. Ältere Prüfberichte liegen in [docs/archiv](docs/a
 - Sachsen: Die Flur steht im Gemarkungsnamen („Knappenrode Flur 2“); Lose mit genannter Flur wurden deshalb nie gefunden. Behoben.
 - Gemeinden: Zwickau, Calbe, Ilmenau und Westliche Börde neu, mehrere Listenseiten je Stadt; Nebenkosten und Richtwerte zählen nicht mehr als Preis.
 - Sachsen: Flurstücke mit Buchstaben („173 d“) werden im Kataster richtig gesucht.
+- Wenige hundert Euro gelten bei Garten, Wiese, Acker und Wald als echter Preis; bei Preisen, die je m² gemeint sein können, nennt der Bericht die Summe.
 - Gerichtslose ohne Flurstücksnummer: Liegt höchstens 250 m neben dem genauen Punkt der Quelle genau ein Flurstück dieser Größe, wird es geprüft (Richtwert, Zufahrt, Hang, Hochwasser), höchstens als `knapp`.
 - Lose ohne Wertgrenzen: neue Spalte mit dem höchsten tragbaren Gebot, falls der Gerichtswert stimmt, und Hinweis auf frühere Prüfungen.
 - Ackerwerte je Landkreis für Sachsen, Mecklenburg-Vorpommern und Schleswig-Holstein, Grünland für die beiden letzten (Statistische Landesämter, 2025).
