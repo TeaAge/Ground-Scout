@@ -976,7 +976,8 @@ export function judgePlot({
           : open || only_caution
             ? 'UNKNOWN'
             : 'REJECT',
-    max_price_eur: max,
+    // On a slope, in the water or on a stranger's land the official value says nothing about a price.
+    max_price_eur: suspect || wrong ? null : max,
     commission_included: true,
     model,
     ...(cautious && { cautious_eur_m2: cautious.eur_m2 }),
@@ -1352,9 +1353,11 @@ const NAMES = {
 };
 export function plotsMarkdown({ cards, candidates, errors }) {
   const line = (c) => {
-    const base = c.model?.base;
+    // Without a price that holds, a return is no information either.
+    const doubtful = c.suspicion || c.wrong_parcel;
+    const base = doubtful ? null : c.model?.base;
     const [m] = c.matches;
-    return `| ${c.is_new ? 'NEU, ' : ''}${NAMES[c.verdict]} | [${c.offer.title.replace(/[|[\]]/g, ' ')}](${c.offer.url}) | ${c.offer.location} | ${euro(c.offer.price_eur)} | ${m ? `${m.value.eur_m2} €/m²` : '–'} | ${c.matches.length === 1 && m.slope_pct != null ? `${m.slope_pct} %` : '–'} | ${c.max_price_eur ? euro(c.max_price_eur) : '–'} | ${base ? `${base.irr_after_labour_pct} %` : '–'} | ${c.model ? `${c.model.stress.irr_after_labour_pct} %` : '–'} |`;
+    return `| ${c.is_new ? 'NEU, ' : ''}${NAMES[c.verdict]} | [${c.offer.title.replace(/[|[\]]/g, ' ')}](${c.offer.url}) | ${c.offer.location} | ${euro(c.offer.price_eur)} | ${m ? `${m.value.eur_m2} €/m²` : '–'} | ${c.matches.length === 1 && m.slope_pct != null ? `${m.slope_pct} %` : '–'} | ${c.max_price_eur ? euro(c.max_price_eur) : '–'} | ${base ? `${base.irr_after_labour_pct} %` : '–'} | ${base ? `${c.model.stress.irr_after_labour_pct} %` : '–'} |`;
   };
   const best = candidates.filter((c) => ['MAX_BID', 'MARGINAL'].includes(c.verdict));
   const compared = candidates.some((c) => c.is_new !== undefined);

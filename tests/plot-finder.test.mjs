@@ -162,6 +162,7 @@ test('the rule decides: value, slope, flood and unclear location', () => {
     const open = judge([match(80, fault)]);
     assert.equal(open.verdict, 'UNKNOWN');
     assert.match(open.suspicion[0], /Steilhang|Hochwasserfläche/);
+    assert.equal(open.max_price_eur, null);
     assert.match(open.reasons.join(' '), /nur nach Größe/);
   }
   assert.equal(judge([match(80), match(90)]).verdict, 'MARGINAL');
