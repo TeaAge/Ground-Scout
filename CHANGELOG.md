@@ -4,6 +4,7 @@ Neueste Änderungen zuerst. Ältere Prüfberichte liegen in [docs/archiv](docs/a
 
 ## Investitionssuche für kleine Budgets
 
+- „Aus der Investitionssuche“ nennt das Ergebnis einer Handprüfung statt „von Hand ansehen“.
 - Rheinland-Pfalz: Ackerwerte aller 24 Landkreise (Statistisches Landesamt, 2020, mit Quellenangabe frei) und Waldrichtwerte 2026 für vier Kreise statt des Landesmittels, das bei Wald rund dreimal so hoch lag.
 - `market` liest die frei verlinkten Gutachten der zvg-pilot-Lose und behält nur Fakten (Außenbereich, Schutzgebiet, Hochwasser, Zufahrt, Altlasten, Kampfmittel, Baulast, Richtwert); sie können ein Los nur schlechter stellen.
 - Mecklenburg-Vorpommern: Baulandwerte kommen vom amtlichen Dienst des Landes statt von `grundradar.de` (kein Tageslimit). Die kreisweiten Zonen für Höfe im Außenbereich löschen den Wert nicht mehr; vorher galt dadurch sogar die Innenstadt von Güstrow als Außenbereich.

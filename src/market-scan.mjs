@@ -2195,7 +2195,7 @@ export function marketMarkdown(
 ) {
   neighbourHints([offers, court_above, court_lapsed ?? []]);
   const today = germanDay();
-  const invest = investSection(runs, { today });
+  const invest = investSection(runs, { today, checked: reviewLine });
   const near = [
     ...invest.near,
     ...nearMissLines(

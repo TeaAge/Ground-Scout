@@ -17,6 +17,7 @@ import {
   hintsOf,
   landLevel,
 } from '../src/market-compare.mjs';
+import { reviewLine } from '../src/lot-reviews.mjs';
 import { investSection, nearMiss, nearMisses, nearMissLines } from '../src/near-miss.mjs';
 import { plotWarnings, valueJump } from '../src/plot-warnings.mjs';
 
@@ -127,6 +128,19 @@ test('a near miss names what is missing and leaves the verdict alone', () => {
   const got = investSection(runs, { today: '2030-01-10' });
   assert.equal(got.near.length, 1);
   assert.deepEqual([...got.urls], [lot.url]);
+  // A lot already checked by hand says what came of it.
+  const unknown = { ...lot, verdict: 'UNKNOWN', max_price_eur: null, model: null };
+  const line = (c) =>
+    investSection([{ date: '2030-01-09', candidates: [c] }], {
+      today: '2030-01-10',
+      checked: reviewLine,
+    }).lines[0];
+  assert.match(line(unknown), /Von Hand ansehen/);
+  const review = { max_eur: 3900, note: 'Büsche', date: '2030-01-08' };
+  assert.match(
+    line({ ...unknown, review }),
+    /geprüft am 08\.01\.2030: höchstens 3\.900 €\. Büsche/,
+  );
 });
 
 test('warnings for plots and adverts', () => {

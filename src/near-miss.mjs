@@ -73,7 +73,8 @@ export function nearMissLines(candidates) {
 }
 
 // Results of the investment searches for the market report: newest file first, one per address.
-export function investSection(runs, { today, days = 7 } = {}) {
+// `checked` tells what a check by hand found; this file also runs in the browser, which has none.
+export function investSection(runs, { today, days = 7, checked = () => null } = {}) {
   const seen = new Set();
   const found = [...runs]
     .filter((r) => (Date.parse(today) - Date.parse(r.date)) / 86_400_000 <= days)
@@ -89,7 +90,7 @@ export function investSection(runs, { today, days = 7 } = {}) {
     ),
     ...open.map(
       (c) =>
-        `- nicht prüfbar: [${safe(c.title).slice(0, 80)}](${c.url}): ${euro(c.price_eur)}, von Hand ansehen.`,
+        `- nicht prüfbar: [${safe(c.title).slice(0, 80)}](${c.url}): ${euro(c.price_eur)}. ${checked(c) ?? 'Von Hand ansehen.'}`,
     ),
   ];
   return {
