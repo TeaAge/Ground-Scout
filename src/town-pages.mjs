@@ -48,7 +48,7 @@ export const noPhone = (text) =>
     .replace(/(?:tel(?:efon)?\.?:?\s*)?\b0\d{2,5}\s*[/ -]\s*\d{3,}[\d -]*/gi, '');
 
 const number = (text) => Number(text.replaceAll('.', '').replace(/,(\d+)?-*$/, '.$1'));
-const AMOUNT = String.raw`(\d{1,3}(?:\.\d{3})+|\d+)(,\d{1,2}|,-+)?`;
+const AMOUNT = String.raw`(\d{1,3}(?:\.\d{3})+|\d+)(,\d{1,2}-*|,-+)?`;
 const CURRENCY = String.raw`(?:€|EUR\b|Euro\b)`;
 const PER_SQM = String.raw`\s*(?:\/|je|pro)\s*(?:m²|m2\b|qm\b|Quadratmeter)`;
 const LABEL = String.raw`(mindestgebot|mindestkaufpreis|mindestpreis|kaufpreisvorstellung|kaufpreis|verkaufspreis|angebotspreis|verkehrswert|preis)`;
@@ -208,13 +208,23 @@ export function townPage(html, context) {
   const root = page.base ? new URL(page.base, base) : base;
   const inline = [];
   // Tables with one plot per line.
-  const rows = page.text
-    .split('\n')
-    .filter((l) => /Flurst|Kaufpreis/i.test(l) && /\d\s*(?:m²|qm\b)/.test(l));
-  const blocks = rows.length >= 3 ? rows.map((l) => ({ title: l, text: l })) : page.blocks;
-  for (const block of blocks) {
+  const lines = page.text.split('\n');
+  const isRow = (l) => /Flurst|Kaufpreis/i.test(l) && /\d\s*(?:m²|qm\b)/.test(l);
+  const rows = lines.flatMap((l, i) => {
+    if (!isRow(l)) return [];
+    // Price and "verkauft" often stand on the line below the plot.
+    const below = lines[i + 1] ?? '';
+    const own = !isRow(below) && /€|EUR\b|verkauft|reserviert|vergeben/i.test(below);
+    return [{ title: l, text: own ? `${l}\n${below}` : l }];
+  });
+  const table = rows.length >= 3;
+  const said = [];
+  for (const block of table ? rows : page.blocks) {
+    if (table && GONE.test(block.text)) continue;
     const found = readBlock(block, context);
-    if (found) inline.push({ ...found, url: `${context.url}#angebot-${inline.length + 1}` });
+    if (!found) continue;
+    said.push(`${block.title}\n${block.text}`);
+    inline.push({ ...found, url: `${context.url}#angebot-${inline.length + 1}` });
   }
   const follow = new Map();
   const files = new Map();
@@ -250,7 +260,14 @@ export function townPage(html, context) {
         follow.set(url.href, link.text);
     }
   }
-  const listed = [...files].slice(0, TOWN.files).map(([url, label]) => ({
+  // A file about a district that the page itself already describes adds nothing.
+  const told = (label) => {
+    const district = /Gemarkung\s+(\p{Lu}[\p{L}-]+)/u.exec(label)?.[1];
+    // Its own link text on the page does not count.
+    return district && said.some((text) => text.replaceAll(label, '').includes(district));
+  };
+  const open = [...files].filter(([, label]) => !told(label));
+  const listed = open.slice(0, TOWN.files).map(([url, label]) => ({
     source: 'gemeinde',
     url,
     title: `${context.town}: ${label.slice(0, 140)}`,
@@ -264,7 +281,7 @@ export function townPage(html, context) {
       : null,
     note: 'Angaben stehen in einer Datei, nicht gelesen.',
   }));
-  const cut = Math.max(0, files.size - TOWN.files) + Math.max(0, follow.size - TOWN.details);
+  const cut = Math.max(0, open.length - TOWN.files) + Math.max(0, follow.size - TOWN.details);
   return { inline, listed, follow: [...follow].slice(0, TOWN.details), ...(cut && { cut }) };
 }
 

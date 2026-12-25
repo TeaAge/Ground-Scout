@@ -1,6 +1,6 @@
 // npm run tenders [-- --budget 30000 --dir ergebnis/bvvg]
 // Land the federal agency BVVG sells by sealed bid, with the highest sensible bid (about 3 min).
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -21,9 +21,16 @@ const { values } = parseArgs({
   },
 });
 const { findTenders, tendersMarkdown } = await import('../src/state-tenders.mjs');
-const found = await findTenders({ budget_eur: Number(values.budget) });
+const data = join(values.dir, 'daten.json');
+const earlier = existsSync(data)
+  ? {
+      at: statSync(data).mtime.toISOString().slice(0, 10),
+      ...JSON.parse(readFileSync(data, 'utf8')),
+    }
+  : null;
+const found = await findTenders({ budget_eur: Number(values.budget), earlier });
 const report = tendersMarkdown(found);
 mkdirSync(values.dir, { recursive: true });
 writeFileSync(join(values.dir, 'bericht.md'), report);
-writeFileSync(join(values.dir, 'daten.json'), JSON.stringify(found, null, 2));
+writeFileSync(data, JSON.stringify(found, null, 2));
 console.log(report);

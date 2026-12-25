@@ -455,6 +455,12 @@ const DWELLS =
   /(?<!garten|geräte|gewächs|lager)(?:haus|häuser|haushälfte)|wohnung|wohngebäude|hofstelle|resthof/i;
 export const withoutStores = (said) =>
   DWELLS.test(said) ? said : String(said).replace(STORE_BUILT, ' ');
+const FARM_STORE = /scheune|schuppen|(?<!\p{L})stall(?:ung|gebäude)?(?!\p{L})/iu;
+const HOME_BUILT = /haus|häuser|wohn|hofstelle|(?<!un)bebaut/i;
+const OTHER = /^sonstiges$/i;
+const LAND_SAID =
+  /acker|wiese|wald|grünland|landwirtschaft|unbebaut|bauland|bauplatz|gartenland|garage|stellpl|(?<!\p{L})lager|halle|scheune|schuppen|(?<!\p{L})stall/iu;
+export const otherIsLand = (text) => LAND_SAID.test(text ?? '') && !HOME_SAID.test(text ?? '');
 export function zvnowCards(html, url) {
   return [...dom(html).querySelectorAll('a[href^="/zwangsversteigerungen/"]')].flatMap((a) => {
     const value = a.querySelector('p.font-bold');
@@ -474,7 +480,12 @@ export function zvnowCards(html, url) {
           price_kind: 'verkehrswert',
           deadline: a.querySelector('time')?.getAttribute('datetime')?.slice(0, 10),
         }),
-        land: LAND_TITLE.test(title) && !BUILT_TITLE.test(withoutStores(title)),
+        land:
+          (LAND_TITLE.test(title) && !BUILT_TITLE.test(withoutStores(title))) ||
+          (FARM_STORE.test(title) && !HOME_BUILT.test(title)) ||
+          OTHER.test(title),
+        // "Sonstiges" says nothing: the words of the lot page decide.
+        ...(OTHER.test(title) && { other: true }),
       },
     ];
   });
@@ -663,37 +674,84 @@ export function pilotOffers(items, today = new Date().toISOString().slice(0, 10)
 }
 
 const PARKING = new Set([97, 99, 101, 137]);
-// Plots, commerce or parking and investments; houses and flats have other group numbers.
-export function sparkasseOffers(json) {
+// The figure as shown: "numeric" loses the decimal comma ("24.776,64 €" becomes 2477664).
+const shown = (item) =>
+  deNumber(/\d[\d.]*(?:,\d+)?/.exec(item?.value ?? '')?.[0] ?? '') ?? item?.numeric ?? null;
+// Parking and land also stand in the house group; without living space the title names them.
+const IN_HOUSES = [
+  [/stellpl|stellfläche|duplex|parkbox|parkplatz/i, 'Stellplatz'],
+  [/garage(?!n?(?:haus|hof))/i, 'Garage'],
+  [/(?<!\p{L})wald(?!straße|rand|weg|nähe|blick|siedlung|hof)|forstfläche/iu, 'Wald'],
+  [/(?<!\p{L})(?:streuobst)?wiese(?!n(?:straße|weg|grund))|grünland/iu, 'Wiese'],
+  [/(?<!\p{L})acker|ackerland|landwirtschaftsfläche/iu, 'Acker'],
+];
+const HOME_TITLE =
+  /(?<!park)haus|häuser|wohn|bungalow|villa|zimmer|apartment|(?:mit|inkl\.?|inklusive|samt|\+)\s+(?:\p{L}+\s+){0,2}?(?:garagen?|stellpl)/iu;
+export const isParkingOffer = (o) =>
+  /stellpl|stellfläche|duplex|parkbox|parkplatz|garage/i.test(o.title);
+// Plots, commerce or parking and investments, and what the house group hides of them.
+export function sparkasseOffers(json, drop = () => {}) {
   return json.estates.flatMap((e) => {
     const group = e.estateTypeGroupingId;
-    if (![397, 398, 404].includes(group)) return [];
-    const fact = (name) => e.mainFacts?.find((f) => f.name === name)?.numeric ?? null;
+    const fact = (name) => e.mainFacts?.find((f) => f.name === name);
+    const title = clean(e.title);
+    const house =
+      group === 396 && !shown(fact('livingSpace')) && !HOME_TITLE.test(title)
+        ? IN_HOUSES.find(([re]) => re.test(title))?.[1]
+        : undefined;
+    const url = `https://immobilien.sparkasse.de/expose/${e.id}.html`;
+    const price = shown(e.priceData);
+    if (!house && ![397, 398, 404].includes(group)) {
+      if (group === 396)
+        drop('haus', { title, url, location: e.subtitle, price_eur: price }, 'Haus-Gruppe.');
+      return [];
+    }
     const label =
-      group === 397
+      house ??
+      (group === 397
         ? 'Grundstück'
         : PARKING.has(e.estateSubTypeId)
           ? 'Stellplatz'
           : group === 404
             ? 'Gewerbe'
-            : 'Anlage';
-    const title = clean(e.title);
-    const price = e.priceData?.numeric ?? null;
+            : 'Anlage');
     return [
       offer({
         source: 'sparkasse',
-        url: `https://immobilien.sparkasse.de/expose/${e.id}.html`,
+        url,
         title: new RegExp(label, 'i').test(title) ? title : `${label}: ${title}`,
         text: /^ZV\b/.test(title) ? 'Zwangsversteigerung' : '',
         location: e.subtitle,
         price_eur: price,
         price_kind: price ? null : 'anfrage',
-        area_m2: fact('propertySpace'),
+        area_m2: shown(fact('propertySpace')),
         latitude: e.lat ?? null,
         longitude: e.lng ?? null,
       }),
     ];
   });
+}
+
+// The lists of all offers up to the budget, at most eight pages.
+export async function sparkasseList(read, { budget_eur }) {
+  const offers = [];
+  let pages = 1;
+  for (let page = 1; page <= Math.min(pages, 8); page++) {
+    const url = `https://immobilien.sparkasse.de/api/immobilien-api/estates?offerType=2&maxPrice=${budget_eur}&page=${page}&pageSize=100&size=100&limit=100`;
+    const got = await read.get(
+      url,
+      (text) => {
+        const json = JSON.parse(text);
+        return { pages: json.pageCount, rows: sparkasseOffers(json, read.drop) };
+      },
+      { ...STRICT, timeout_ms: 45_000 },
+    );
+    if (!got) break;
+    pages = got.pages;
+    offers.push(...got.rows);
+  }
+  if (pages > 8) read.limit(`Grenze von 8 Seiten erreicht: ${pages} Seiten vorhanden.`);
+  return offers;
 }
 
 export const SPARKASSE = { details: 80, pause_ms: 2000, reuse_days: 30 };
@@ -711,7 +769,9 @@ const withoutContacts = (text) =>
   );
 // "€ 2.380,00 %" is a sum: a share of that size does not exist.
 function commissionLine({ value, numeric }) {
-  if (numeric > 100) return `Käuferprovision: ${Math.round(numeric)} €.`;
+  const sum = shown({ value, numeric });
+  if (sum > 100 && !/^[^€]*%\s*$/.test(value ?? ''))
+    return `Käuferprovision: ${Math.round(sum)} €.`;
   if (/keine/i.test(value)) return 'Keine Käuferprovision.';
   return `Käuferprovision: ${clean(value)}.`;
 }
@@ -729,11 +789,12 @@ export function sparkasseDetail(html) {
         const { name, label = '', value, numeric } = item;
         if (content.type === 'attributeTable') {
           if (name === 'salesCommission' && value) facts.unshift(commissionLine(item));
-          else if (name === 'rentCold' && numeric > 0)
+          else if (name === 'rentCold' && numeric > 0) {
+            const rent = shown(item);
             facts.push(
-              `Miete: ${numeric} € ${numeric < 200 ? 'monatlich' : '(Zeitraum nicht genannt)'}.`,
+              `Miete: ${String(rent).replace('.', ',')} € ${rent < 200 ? 'monatlich' : '(Zeitraum nicht genannt)'}.`,
             );
-          else if (/erschlie|pacht|hausgeld|bebau|zustand/i.test(label) && value)
+          } else if (/erschlie|pacht|hausgeld|bebau|zustand/i.test(label) && value)
             facts.push(`${label}: ${value}.`);
         } else if (typeof item.content === 'string') {
           if (/^(?:estate|equipment)Description$/.test(name)) words.push(item.content);
@@ -783,15 +844,14 @@ export async function sparkasseExposes(
   const fresh = (day) => (Date.parse(today) - Date.parse(day)) / 86_400_000 <= SPARKASSE.reuse_days;
   let asked = 0;
   let unread = 0;
-  const out = [];
-  for (const o of offers) {
+  const full = new Map();
+  for (const o of [...offers].sort((a, b) => isParkingOffer(b) - isParkingOffer(a))) {
     const wanted =
       !/Zwangsversteigerung/.test(o.text) &&
       (o.price_kind === 'anfrage' || (o.price_eur > 0 && o.price_eur <= budget_eur));
     const old = known.get(o.url);
     if (wanted && old?.detail_at && fresh(old.detail_at) && old.price_eur === o.price_eur) {
-      out.push(withExpose(o, { text: old.text }, old.detail_at));
-      out.at(-1).location = old.location;
+      full.set(o, { ...withExpose(o, { text: old.text }, old.detail_at), location: old.location });
       continue;
     }
     let detail = null;
@@ -799,11 +859,11 @@ export async function sparkasseExposes(
       asked++;
       detail = await own.get(o.url, sparkasseDetail, ONE_PAGE);
     } else if (wanted) unread++;
-    out.push(detail ? withExpose(o, detail, today) : o);
+    if (detail) full.set(o, withExpose(o, detail, today));
   }
   read.errors.push(...own.errors);
   if (unread) read.limit(`Grenze von ${max} Exposés erreicht: ${unread} nicht gelesen.`);
-  return out;
+  return offers.map((o) => full.get(o) ?? o);
 }
 
 export function blbCards(html, url) {
@@ -951,15 +1011,18 @@ export function reader(source, { fetcher = fetchPublic, pauseMs = 600 } = {}) {
   // A reached limit means unread offers: it belongs in the report.
   const limit = (error) => errors.push({ source, limit: true, error });
   // Follows numbered pages until one brings nothing new.
-  const paged = async (urlOf, parse, max, full = 10, onLimit = null) => {
+  // `patience`: pages without anything new in a row that end the list.
+  const paged = async (urlOf, parse, max, full = 10, onLimit = null, patience = 1) => {
     const seen = new Map();
     let more = max <= 0;
+    let stale = 0;
     for (let n = 1; n <= max; n++) {
       const rows = await get(urlOf(n), parse);
       const fresh = rows?.filter((x) => !seen.has(x.url)) ?? [];
       fresh.forEach((x) => seen.set(x.url, x));
-      if (!fresh.length || rows.length < full) break;
-      more = n === max;
+      stale = fresh.length ? 0 : stale + 1;
+      if (stale >= patience || rows?.length < full) break;
+      more = n === max && fresh.length > 0;
     }
     if (more && onLimit) onLimit();
     else if (more) limit(`Grenze von ${max} Seiten erreicht: ${urlOf(max)}`);
@@ -1040,7 +1103,8 @@ export const SOURCES = {
       offers.push(...((await read.get(`${LGSA}${list}/`, lgsaCards)) ?? []));
     return offers;
   },
-  hlg: (read) => read.paged((n) => `${HLG}?seite=${n}`, hlgCards, 8),
+  // The pages overlap: only two without anything new in a row end the list.
+  hlg: (read) => read.paged((n) => `${HLG}?seite=${n}`, hlgCards, 8, 0, null, 2),
   async 'zvg-pilot'(read, { fetcher, pauseMs }) {
     const { items, errors } = await courtLots({ fetcher, pauseMs: Math.min(pauseMs, 250) });
     read.errors.push(...errors.map((e) => ({ source: 'zvg-pilot', ...e })));
@@ -1099,25 +1163,8 @@ export const SOURCES = {
       1,
     ),
   async sparkasse(read, context) {
-    const { budget_eur } = context;
-    const offers = [];
-    let pages = 1;
-    for (let page = 1; page <= Math.min(pages, 8); page++) {
-      const url = `https://immobilien.sparkasse.de/api/immobilien-api/estates?offerType=2&maxPrice=${budget_eur}&page=${page}&pageSize=100&size=100&limit=100`;
-      const got = await read.get(
-        url,
-        (text) => {
-          const json = JSON.parse(text);
-          return { pages: json.pageCount, rows: sparkasseOffers(json) };
-        },
-        { ...STRICT, timeout_ms: 45_000 },
-      );
-      if (!got) break;
-      pages = got.pages;
-      offers.push(...got.rows);
-    }
-    if (pages > 8) read.limit(`Grenze von 8 Seiten erreicht: ${pages} Seiten vorhanden.`);
-    return sparkasseExposes(counted(read, offers), read, context);
+    const offers = counted(read, await sparkasseList(read, context));
+    return sparkasseExposes(offers, read, context);
   },
   async 'blb-brandenburg'(read, { budget_eur }) {
     const url =

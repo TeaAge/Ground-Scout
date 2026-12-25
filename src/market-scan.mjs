@@ -20,7 +20,14 @@ import { bidWithin, leaseDeal, leaseLines } from './auction-land.mjs';
 import { lapsedSection } from './lapsed-lots.mjs';
 import { buildingPlaceValue, PLACE_SOURCE } from './land-values.mjs';
 import { notForBuilding, plotFaults } from './court-plots.mjs';
-import { isLapsedLot, SOURCES, reader, withoutStores, zvnowDetail } from './market-sources.mjs';
+import {
+  isLapsedLot,
+  SOURCES,
+  reader,
+  withoutStores,
+  zvnowDetail,
+  otherIsLand,
+} from './market-sources.mjs';
 import { account, accountTable } from './market-account.mjs';
 import { fetchPublic } from './network.mjs';
 import {
@@ -742,10 +749,19 @@ export async function scanMarket({
         read,
         budget_eur,
       );
+      for (const o of land.filter((x) => x.other && !otherIsLand(x.text))) {
+        books.drop(name, 'art', o, '„Sonstiges“ ohne Land- oder Lagerwort.');
+        land.splice(land.indexOf(o), 1);
+      }
+      stats[name].land = land.length;
     }
     errors.push(...read.errors);
     all.push(
-      ...land.map(({ land: _, ...o }) => ({ ...priceCheck(o), kind: kindOf(o), seen_at: today })),
+      ...land.map(({ land: _, other: _other, ...o }) => ({
+        ...priceCheck(o),
+        kind: kindOf(o),
+        seen_at: today,
+      })),
     );
   }
   // A source that failed is no empty market: its offers of the last runs stay, marked as old.

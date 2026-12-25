@@ -21,7 +21,8 @@ const { values } = parseArgs({
     dir: { type: 'string', default: join('ergebnis', 'stellplaetze') },
   },
 });
-const { findParking, parkingMarkdown } = await import('../src/parking-finder.mjs');
+const { findParking, parkingMarkdown, sparkasseParking } =
+  await import('../src/parking-finder.mjs');
 const data = join(values.dir, 'daten.json');
 const earlier = existsSync(data)
   ? {
@@ -33,6 +34,7 @@ const found = await findParking({
   budget_eur: Number(values.budget),
   pages: Number(values.pages),
   earlier,
+  sparkasse: sparkasseParking,
 });
 const report = parkingMarkdown(found);
 mkdirSync(values.dir, { recursive: true });

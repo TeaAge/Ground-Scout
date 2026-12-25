@@ -4,6 +4,8 @@ Neueste Änderungen zuerst. Ältere Prüfberichte liegen in [docs/archiv](docs/a
 
 ## Investitionssuche für kleine Budgets
 
+- Behoben: Sparkasse-Preise, Flächen und Mieten mit Komma wurden um das Zehn- oder Hundertfache zu hoch gelesen; Stellplätze, Garagen, Wald, Wiese und Acker unter „Häuser“ fehlten. `parking` liest die Sparkasse mit.
+- Behoben: verkaufte Bauplätze in Gemeindetabellen; doppelte Dateieinträge; HLG brach an einer doppelten Seite ab; zvnow ließ Scheunen und Ställe aus; Jahresmieten mit „ca.“ und „p. a.“ werden gelesen; BVVG-Ausfall behält den letzten Stand.
 - Gerichtswerte unter 0,15 €/m² gelten als unglaubhaft: Fläche unsicher, kein Höchstpreis.
 - Behoben: doppelt gezählte Verkehrswerte der Quelle werden nach dem Gerichtstext berichtigt; ein „Weg“ im Text gilt nicht mehr als Wohnungseigentum; durchgezählte Einzelwerte ohne Summe und unbebaute Grundstücke neben bebauten bekommen eigene Zeilen.
 - `npm run market`: Lose ohne Verkehrswert bleiben („Verkehrswert fehlt“); Einzelwerte mehrerer Grundstücke eines Verfahrens stehen je als Zeile (§ 63 ZVG); weitere Objektarten bei zvg-pilot und zvnow; BImA ohne Preis ist „Preis erfragen“; Garagen und Hallen machen kein Haus; die Quellentabelle zählt Verworfenes je Stufe (`verworfen.json`). DIIA-Aufgeld folgt der Gebotshöhe.

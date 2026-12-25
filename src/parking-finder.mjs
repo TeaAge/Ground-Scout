@@ -3,6 +3,12 @@ import { feeOf, TYPICAL_PCT } from './commission.mjs';
 import { clean, deNumber, withoutNoLeasehold } from './core.mjs';
 import { classifiedCards, classifiedOffer, classifiedURL, readPages } from './live-offers.mjs';
 import { DECISION_RULE, evaluateInvestmentModel } from './investment-models.mjs';
+import {
+  isParkingOffer,
+  reader as siteReader,
+  sparkasseExposes,
+  sparkasseList,
+} from './market-sources.mjs';
 
 const TERMS = [
   'tiefgaragenstellplatz-kaufen',
@@ -42,7 +48,7 @@ const amount = (text) => {
 const YEARLY_AFTER =
   /^\s*(?:netto|brutto|kalt)?\s*(?:(?:\/|pro|im|je|per)\s*jahr(?!\p{L})|jährlich|p\.\s?a\.)/iu;
 const YEARLY_BEFORE =
-  /jahres-?(?:netto|brutto)?-?(?:kalt|grund)?-?(?:miet|pacht|ertrag|einnahm)|jährlich/i;
+  /jahres-?(?:netto|brutto)?-?(?:kalt|grund)?-?(?:miet|pacht|ertrag|einnahm)|jährlich|(?:pro|je|im)\s+jahr\s*:/i;
 const perYear = (text, m) => {
   const end = m.index + m[0].length;
   const head = text
@@ -74,7 +80,10 @@ const unitsIn = (title) => {
 };
 
 export function parkingTerms(offer) {
-  const text = clean(`${offer.title}. ${offer.text}`);
+  // The dots of "ca." and "p. a." end no sentence.
+  const text = clean(`${offer.title}. ${offer.text}`)
+    .replace(/\bca\./gi, 'ca')
+    .replace(/\bp\.\s?a\./gi, 'jährlich');
   const rent = first(
     text,
     [
@@ -88,7 +97,7 @@ export function parkingTerms(offer) {
   const fee = first(
     text,
     [
-      String.raw`(?:hausgeld|wohngeld|hausgeldzahlung|nebenkosten|nk)\b[^.;!?\d]{0,45}?${MONEY}`,
+      String.raw`(?:hausgeld|wohngeld|hausgeldzahlung|nebenkosten|bewirtschaftungskosten|nk)\b[^.;!?\d]{0,45}?${MONEY}`,
       String.raw`${MONEY}[^.;!?\d]{0,12}(?:hausgeld|wohngeld)`,
     ],
     3,
@@ -98,6 +107,8 @@ export function parkingTerms(offer) {
   const units = unitsIn(offer.title);
   const per_unit =
     units > 1 &&
+    // Dealer pages with a count field name totals.
+    !/Anzahl der (?:Stellplätze|Garagen|Parkhaus-Boxen)/i.test(text) &&
     /(?:pro|je|jeder?)\s+(?:stellplatz|garage|platz|einheit)/i.test(text) &&
     !/preis\s+(?:versteht sich\s+)?(?:pro|je)\b|\bje\s+\d{1,2}\.\d{3}/i.test(text);
   const times = per_unit ? units : 1;
@@ -204,12 +215,45 @@ function known(earlier, today) {
   return new Map(rows.filter((x) => fresh(x.read_at)).map((x) => [x.url, x]));
 }
 
+export const PARKING_EXPOSES = 60;
+const SAVINGS = /^https:\/\/immobilien\.sparkasse\.de\//;
+const wanted = (o, budget_eur) =>
+  o.price_eur >= 2500 && o.price_eur <= budget_eur && !NOT_A_PLOT.test(o.title);
+
+// Parking offers of the savings banks, with what their exposés say about rent and fee.
+export async function sparkasseParking({
+  budget_eur,
+  earlier = [],
+  today,
+  fetcher,
+  pauseMs = 2000,
+}) {
+  const read = siteReader('sparkasse', { fetcher, pauseMs });
+  const rows = (await sparkasseList(read, { budget_eur })).filter(
+    (o) => isParkingOffer(o) && wanted(o, budget_eur),
+  );
+  const offers = await sparkasseExposes(rows, read, {
+    budget_eur,
+    fetcher,
+    pauseMs,
+    earlier,
+    today,
+    max: PARKING_EXPOSES,
+  });
+  return { offers, errors: read.errors };
+}
+
+// The same place at the same price is the same space offered on both sites.
+const spot = (o) =>
+  `${/\b\d{5}\b/.exec(o.location ?? '')?.[0] ?? clean(o.location).toLowerCase()} ${o.price_eur}`;
+
 export async function findParking({
   budget_eur = 25000,
   pages = 3,
   reader = readPages,
   earlier = null,
   today = new Date().toISOString().slice(0, 10),
+  sparkasse = null,
 } = {}) {
   const lists = await reader(parkingPages(pages), classifiedCards);
   const cards = [
@@ -217,7 +261,9 @@ export async function findParking({
   ].filter(
     (c) => c.price_eur >= 2500 && c.price_eur <= budget_eur && !NOT_A_PLOT.test(`${c.title}`),
   );
-  const seen = known(earlier, today);
+  const remembered = known(earlier, today);
+  const seen = new Map([...remembered].filter(([url]) => !SAVINGS.test(url)));
+  const banked = new Map([...remembered].filter(([url]) => SAVINGS.test(url)));
   // A changed price on the list means the advert has to be read again.
   const old = cards.flatMap((c) => {
     const x = seen.get(c.url);
@@ -241,6 +287,20 @@ export async function findParking({
   if (!listed && !lists.errors.length)
     errors.push({ url: 'Kleinanzeigen', error: 'Keine Anzeigen erkannt (Seitenaufbau prüfen).' });
   const failed = !listed || lists.errors.length > 0;
+  // Savings banks: offers in budget, without those the portal already has.
+  const bank = sparkasse
+    ? await sparkasse({
+        budget_eur,
+        today,
+        earlier: [...banked.values()].flatMap((x) => x.advert ?? []),
+      })
+    : { offers: [], errors: [] };
+  errors.push(...bank.errors);
+  const elsewhere = new Set(adverts.map((x) => spot(x.advert ?? x.row)));
+  const offered = bank.offers.filter((o) => isParkingOffer(o) && wanted(o, budget_eur));
+  const own = offered.filter((o) => !elsewhere.has(spot(o)));
+  adverts.push(...own.map((o) => ({ url: o.url, read_at: today, advert: o })));
+  const bankDown = !sparkasse || bank.errors.some((e) => !e.limit);
   const got = new Set(adverts.map((x) => x.url));
   const unread = new Set(details.errors.map((e) => e.url));
   const kept = [...seen.values()].filter(
@@ -248,6 +308,11 @@ export async function findParking({
       !got.has(x.url) &&
       (failed || unread.has(x.url)) &&
       (x.advert ?? x.row).price_eur <= budget_eur,
+  );
+  kept.push(
+    ...[...banked.values()].filter(
+      (x) => !got.has(x.url) && bankDown && (x.advert ?? x.row).price_eur <= budget_eur,
+    ),
   );
   const order = ['besteht', 'nur bis Höchstpreis', 'nicht prüfbar', 'abgelehnt'];
   const offers = [...adverts, ...kept]
@@ -264,6 +329,8 @@ export async function findParking({
     );
   return {
     cards: cards.length,
+    sparkasse: own.length,
+    doubles: offered.length - own.length,
     read: details.pages.length,
     reused: old.length,
     unread: Math.max(0, fresh.length - PARKING_DETAIL_LIMIT),
@@ -283,6 +350,7 @@ export function parkingMarkdown({
   reused = 0,
   unread = 0,
   stale = 0,
+  sparkasse = 0,
   offers,
   errors,
 }) {
@@ -291,6 +359,7 @@ export function parkingMarkdown({
     '# Stellplätze und Garagen zum Vermieten',
     '',
     `${cards} Angebote gefunden, ${read} Anzeigen gelesen, ${reused} aus dem letzten Lauf übernommen, ${unread} nicht gelesen, ${priced.length} nennen eine Miete.`,
+    ...(sparkasse ? [`Dazu ${sparkasse} Angebote der Sparkasse.`] : []),
     ...(stale
       ? [`${stale} Anzeigen stammen aus einem früheren Lauf (alter Stand, nicht neu gelesen).`]
       : []),

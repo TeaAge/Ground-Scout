@@ -172,6 +172,8 @@ export async function findTenders({
   budget_eur = 30000,
   fetcher = fetchPublic,
   pauseMs = 900,
+  earlier = null,
+  today = new Date().toISOString().slice(0, 10),
 } = {}) {
   const errors = [];
   const wait = () => new Promise((done) => setTimeout(done, pauseMs));
@@ -188,17 +190,22 @@ export async function findTenders({
       return null;
     }
   };
-  const first = parseTenderList(await load(TENDERS));
-  const links = new Set(first.links);
-  for (let page = 2; page <= first.pages; page++)
-    for (const link of parseTenderList(await load(`${TENDERS}page/${page}/`)).links)
-      links.add(link);
+  const links = new Set();
   const tenders = [];
-  for (const url of links) {
+  let pages = 1;
+  // Each list page is followed by its offers, so a refusal later keeps what was read.
+  for (let page = 1; page <= pages; page++) {
+    const list = parseTenderList(await load(page > 1 ? `${TENDERS}page/${page}/` : TENDERS));
+    if (page === 1) pages = list.pages;
+    const fresh = list.links.filter((link) => !links.has(link));
+    fresh.forEach((link) => links.add(link));
+    for (const url of fresh) await read(url);
+  }
+  async function read(url) {
     const html = await load(url);
-    if (!html) continue;
+    if (!html) return;
     const t = parseTender(html, url);
-    if (!t.state || !t.area_m2) continue;
+    if (!t.state || !t.area_m2) return;
     const evidence = {};
     const number_ = t.parcels.length === 1 && t.district;
     if (number_ && ['mv', 'br', 'sn'].includes(t.state))
@@ -231,13 +238,24 @@ export async function findTenders({
     const bid = evidence.land_value ? highestBid(t, evidence.land_value, budget_eur) : null;
     tenders.push({ ...t, ...evidence, bid });
   }
+  // A failed run is no empty list: the offers of the last one stay, marked with their date.
+  let stale = 0;
+  if (errors.some((e) => e.url.startsWith(TENDERS))) {
+    const have = new Set(tenders.map((t) => t.url));
+    const iso = (day) => day?.split('.').reverse().join('-');
+    for (const old of earlier?.tenders ?? []) {
+      if (have.has(old.url) || (old.ends && iso(old.ends) < today)) continue;
+      tenders.push({ ...old, stale_since: old.stale_since ?? earlier.at ?? null });
+      stale++;
+    }
+  }
   tenders.sort(
     (a, b) =>
       Number(b.building) - Number(a.building) ||
       Number(!!b.bid) - Number(!!a.bid) ||
       a.area_m2 - b.area_m2,
   );
-  return { found: links.size, tenders, errors };
+  return { at: today, found: links.size, stale, refused, tenders, errors };
 }
 
 const eur = (n) => (n == null ? '–' : `${Math.round(n).toLocaleString('de-DE')} €`);
@@ -245,17 +263,24 @@ const worth = (t) =>
   t.bid
     ? `${Math.round((100 * t.bid.max_eur) / (t.land_value.eur_m2 * ((t.land_value.zone === 'building' && t.building_m2) || t.area_m2)))} %`
     : '–';
-export function tendersMarkdown({ found, tenders, errors }) {
+export function tendersMarkdown({ found, tenders, errors, stale = 0, refused = false }) {
+  const failed = errors.some((e) => e.url.startsWith(TENDERS));
   const lines = [
     '# Ausschreibungen der BVVG',
     '',
-    `${found} offene Ausschreibungen für Flächen. Verkauft wird nach Gebot, ohne Provision und Aufgeld; ein Gebot kostet nichts. Das Höchstgebot ist die Grenze nach der Entscheidungsregel, keine Schätzung, ob es für den Zuschlag reicht. Die BVVG verkauft zum Verkehrswert: Liegt das Höchstgebot unter der Hälfte des Richtwerts, gewinnt meist ein Landwirt aus dem Ort.`,
+    ...(failed
+      ? [
+          `**Ausfall:** bvvg.de ${refused ? 'hat den Abruf verweigert' : 'war nicht vollständig lesbar'}. Die Liste ist unvollständig; ${stale} Ausschreibungen sind alter Stand.`,
+          '',
+        ]
+      : []),
+    `${failed ? `In diesem Lauf ${found} Ausschreibungen in der Liste gesehen.` : `${found} offene Ausschreibungen für Flächen.`} Verkauft wird nach Gebot, ohne Provision und Aufgeld; ein Gebot kostet nichts. Das Höchstgebot ist die Grenze nach der Entscheidungsregel, keine Schätzung, ob es für den Zuschlag reicht. Die BVVG verkauft zum Verkehrswert: Liegt das Höchstgebot unter der Hälfte des Richtwerts, gewinnt meist ein Landwirt aus dem Ort.`,
     '',
     '| Fläche | Ort | Größe | Bauland? | Richtwert | Orientierungswert | Höchstgebot | Anteil am Richtwert | Plan: Gewinn | Schlecht | Hart | Hinweise | Frist |',
     '| --- | --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |',
     ...tenders.map(
       (t) =>
-        `| [${t.title.replace(/[|[\]]/g, '')}](${t.url}) | ${t.location} | ${t.area_m2.toLocaleString('de-DE')} m² | ${t.building ? `ja${t.building_m2 ? `, ${t.building_m2.toLocaleString('de-DE')} m²` : ''}` : '–'} | ${t.land_value ? `${String(t.land_value.eur_m2).replace('.', ',')} €/m²` : 'von Hand'} | ${eur(t.guide_eur)} | ${eur(t.bid?.max_eur)} | ${worth(t)} | ${eur(t.bid?.base.profit_after_tax_eur)} | ${eur(t.bid?.stress.profit_after_tax_eur)} | ${eur(t.bid?.severe.profit_after_tax_eur)} | ${[...t.warnings, t.land_value?.zone === 'none' && 'liegt in keiner Baulandzone, Höchstgebot nur nach Ackerwert', t.road_access === false && 'kein Weg am Flurstück', t.leased_until && `verpachtet bis ${t.leased_until}`].filter(Boolean).join(', ') || '–'} | ${t.ends ?? '–'} |`,
+        `| [${t.title.replace(/[|[\]]/g, '')}](${t.url})${t.stale_since ? ` (alter Stand ${t.stale_since})` : ''} | ${t.location} | ${t.area_m2.toLocaleString('de-DE')} m² | ${t.building ? `ja${t.building_m2 ? `, ${t.building_m2.toLocaleString('de-DE')} m²` : ''}` : '–'} | ${t.land_value ? `${String(t.land_value.eur_m2).replace('.', ',')} €/m²` : 'von Hand'} | ${eur(t.guide_eur)} | ${eur(t.bid?.max_eur)} | ${worth(t)} | ${eur(t.bid?.base.profit_after_tax_eur)} | ${eur(t.bid?.stress.profit_after_tax_eur)} | ${eur(t.bid?.severe.profit_after_tax_eur)} | ${[...t.warnings, t.land_value?.zone === 'none' && 'liegt in keiner Baulandzone, Höchstgebot nur nach Ackerwert', t.road_access === false && 'kein Weg am Flurstück', t.leased_until && `verpachtet bis ${t.leased_until}`].filter(Boolean).join(', ') || '–'} | ${t.ends ?? '–'} |`,
     ),
     '',
     'Baulandangaben stammen vom Verkäufer. Vor einem Gebot:',
