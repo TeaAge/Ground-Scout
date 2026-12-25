@@ -12,6 +12,8 @@ const { values, positionals } = parseArgs({
     note: { type: 'string' },
     // Only after an independent check: gut, nicht schlecht or schlecht at the price in --max.
     verdict: { type: 'string' },
+    // The checker's estimate in percent that a bid at --max wins.
+    chance: { type: 'string' },
     until: { type: 'string' },
     place: { type: 'string' },
     file: { type: 'string', default: join('ergebnis', 'pruefungen.json') },
@@ -24,6 +26,7 @@ const reviews = positionals.length
       note: values.note,
       date: germanDay(),
       ...(values.verdict && { verdict: values.verdict }),
+      ...(values.chance != null && { chance_pct: Number(values.chance) }),
       ...(values.until && { until: values.until }),
       ...(values.place && { place: values.place }),
     })

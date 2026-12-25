@@ -99,5 +99,16 @@ test('lots an independent check would still buy stand together, by date and up t
   const known = { url: reviews.find((r) => !court.url.includes(r.url)).url, read_at: '2026-12-24' };
   const [, , again] = bearableSection(reviews, [court], '2026-12-25', [known]);
   assert.match(again, /ohne festen Preis, zuletzt gelesen am 24\.12\.2026/);
+  // A bid that almost never wins stands last, even with the nearest date.
+  const odds = bearableSection(
+    [
+      kept('wette', { verdict: 'gut', until: '2027-01-01', chance_pct: 3 }),
+      kept('echt', { verdict: 'nicht schlecht', until: '2027-03-01', chance_pct: 25 }),
+    ],
+    [],
+    '2026-12-25',
+  )[2].split('\n');
+  assert.match(odds[0], /echt.*Zuschlagschance rund 25 %,/);
+  assert.match(odds[1], /wette.*Zuschlagschance rund 3 % \(fast aussichtslos\)/);
   assert.deepEqual(bearableSection([], [], '2026-12-25'), []);
 });

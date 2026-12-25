@@ -22,6 +22,8 @@ export function noteReview(file, review) {
     throw new Error(`Urteil unbekannt, erlaubt: ${VERDICTS.join(', ')}.`);
   if (review.until && !/^\d{4}-\d\d-\d\d$/.test(review.until))
     throw new Error('Frist bitte als JJJJ-MM-TT.');
+  if (review.chance_pct != null && !(review.chance_pct >= 0 && review.chance_pct <= 100))
+    throw new Error('Zuschlagschance bitte in Prozent von 0 bis 100.');
   const reviews = [
     ...readReviews(file).filter((r) => lotKey(r.url) !== lotKey(review.url)),
     review,
@@ -78,6 +80,10 @@ export const reviewLine = (o) =>
 // Lots an independent check would still buy up to its price. They stand first, with their date,
 // even where the last run did not read their source.
 // `elsewhere` holds lots of the other searches, each with the day it was read.
+// A bid that almost never wins stands behind the lots that can really be bought.
+const LONG_SHOT_PCT = 10;
+const longShot = (r) => r.chance_pct != null && r.chance_pct < LONG_SHOT_PCT;
+
 export const bearable = (r) => ['gut', 'nicht schlecht'].includes(r?.verdict) && r.max_eur > 0;
 export function bearableSection(reviews, offers, today, elsewhere = []) {
   const others = new Map(elsewhere.map((o) => [lotKey(o.url), o]));
@@ -91,7 +97,10 @@ export function bearableSection(reviews, offers, today, elsewhere = []) {
       return { r, offer, until: offer?.deadline?.slice(0, 10) ?? r.until ?? null };
     })
     .filter(({ until }) => !until || until >= today)
-    .sort((a, b) => (a.until ?? '9999').localeCompare(b.until ?? '9999'));
+    .sort(
+      (a, b) =>
+        longShot(a.r) - longShot(b.r) || (a.until ?? '9999').localeCompare(b.until ?? '9999'),
+    );
   if (!rows.length) return [];
   return [
     '## Gegengeprüft: nur bis zum Höchstpreis vertretbar',
@@ -110,7 +119,7 @@ export function bearableSection(reviews, offers, today, elsewhere = []) {
               : least
                 ? `möglich ab etwa ${euro(least)}`
                 : 'kein Mindestgebot bekannt';
-        return `- [${safe((offer?.read_at ? r.place : null) ?? offer?.location ?? r.place ?? 'Los')}](${r.url}): höchstens ${euro(r.max_eur)}, „${r.verdict}“, ${day}, ${price}. Geprüft am ${germanDay(r.date)}. ${safe(r.note)}`;
+        return `- [${safe((offer?.read_at ? r.place : null) ?? offer?.location ?? r.place ?? 'Los')}](${r.url}): höchstens ${euro(r.max_eur)}, „${r.verdict}“${r.chance_pct == null ? '' : `, Zuschlagschance rund ${r.chance_pct} %${longShot(r) ? ' (fast aussichtslos)' : ''}`}, ${day}, ${price}. Geprüft am ${germanDay(r.date)}. ${safe(r.note)}`;
       })
       .join('\n'),
   ];
