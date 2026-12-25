@@ -443,6 +443,14 @@ export function mergeOffers(offers) {
       if (o.price_eur) keys.push(`${place} ${size} ${o.price_eur}`);
       if (exactSize(size)) keys.push(`${place} ${size}`);
     }
+    // One portal shows a lot from two agencies' feeds, one of them with a rounded size.
+    const titled =
+      place &&
+      o.area_m2 &&
+      ['fest', 'start'].includes(o.price_kind) &&
+      o.price_eur > 0 &&
+      o.title?.length >= 20 &&
+      `${place} ${o.price_eur} ${o.title.toLowerCase()}`;
     // Court lists without a size: postcode and court value name the lot. Portals round it.
     if (place && o.price_eur && o.price_kind === 'verkehrswert')
       keys.push(`${place} v${Math.round(o.price_eur)}`);
@@ -460,6 +468,11 @@ export function mergeOffers(offers) {
     if (twin && twin.source !== o.source && !otherCase(twin, o) && !sizesDiffer(twin, o))
       first = twin;
     if (odd) keys.push(odd);
+    const same = !first && titled ? seen.get(titled) : null;
+    const rounded =
+      same && Math.abs(same.area_m2 - o.area_m2) <= 0.01 * Math.max(same.area_m2, o.area_m2);
+    if (rounded) first = same;
+    if (titled) keys.push(titled);
     if (!first && known) {
       const hint = (x) => `Gleiches Verfahren (Gericht, Aktenzeichen): ${x.url}`;
       if (!o.note?.includes(hint(known))) o.note = [o.note, hint(known)].filter(Boolean).join(' ');
@@ -470,6 +483,7 @@ export function mergeOffers(offers) {
       !otherCase(first, o) &&
       (first.source !== o.source ||
         first.url === o.url ||
+        rounded ||
         (first.price_eur === o.price_eur && first.area_m2 === o.area_m2));
     if (repeat) {
       if (o.url !== first.url && !first.also?.includes(o.url)) (first.also ??= []).push(o.url);

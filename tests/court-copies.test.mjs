@@ -309,3 +309,28 @@ test('a lot the yardstick cannot bear at half its value is counted, not listed',
   assert.match(said, /unter der 5\/10-Grenze: 1;/);
   assert.match(said, /\| – \| 1\.500 € \|/);
 });
+
+test('one lot from two feeds of a portal counts once, equal garages stay apart', () => {
+  const lot = (url, over) => ({
+    source: 'sueddeutsche',
+    url,
+    title: 'Erholungsfläche als Teil einer Kleingartenanlage',
+    text: '',
+    postcode: '03048',
+    price_eur: 9900,
+    price_kind: 'start',
+    area_m2: 2990,
+    ...over,
+  });
+  const [kept, ...rest] = mergeOffers([lot('a'), lot('b', { area_m2: 3000 })]);
+  assert.equal(rest.length, 0);
+  assert.deepEqual(kept.also, ['b']);
+  assert.equal(kept.area_m2, 2990);
+  assert.equal(mergeOffers([lot('a'), lot('b', { area_m2: 3100 })]).length, 2);
+  assert.equal(mergeOffers([lot('a'), lot('b', { area_m2: 3000, price_eur: 9000 })]).length, 2);
+  assert.equal(
+    mergeOffers([lot('a'), lot('b', { area_m2: 3000, title: 'Garten in der Anlage nebenan' })])
+      .length,
+    2,
+  );
+});
