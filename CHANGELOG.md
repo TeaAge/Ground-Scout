@@ -6,6 +6,7 @@ Neueste Änderungen zuerst. Ältere Prüfberichte liegen in [docs/archiv](docs/a
 
 - Vergleichswerte: Grünland im Kreis Kulmbach ergänzt. Eine falsche Postleitzahl ordnet ein Los nicht mehr dem Kreis eines anderen Landes zu.
 - Anzeigen mit der Gerichtsüberschrift „… genutzte Grundstücke:“ gelten als Verkehrswert, nicht als Festpreis.
+- `gaps`: In Thüringen, Sachsen und Brandenburg kommt der Bodenwert vom amtlichen Dienst statt von der knappen Punktseite; Waldflächen gelten nicht als Bauland.
 - Marktlauf: Bodenrichtwert aus Gutachtenauszug oder Gerichtstext dient als Vergleichswert (ungeprüft), Grundbuchlasten stehen als Hinweis dabei (nur die Art, keine Namen), und „land- und forstwirtschaftlich“ wird nach dem Text zu Acker, Grünland oder Wald.
 - Gerichtslose: Punkte weit weg von Postleitzahl oder Gericht (gleicher Ortsname in anderer Gegend, Mitte Deutschlands für unbekannte Orte) werden berichtigt oder als „Lage unklar“ verworfen.
 - Marktlauf: Der Landkreis einer Postleitzahl wird von Lauf zu Lauf gemerkt; liegt sie in mehreren Kreisen, entscheidet der Ortsname.

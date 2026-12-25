@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { APPRAISAL_INDEX } from '../src/appraisals.mjs';
-import { causesOf, findGaps, gapsMarkdown, judgeGap, wantedLot } from '../src/court-gaps.mjs';
+import {
+  causesOf,
+  findGaps,
+  gapsMarkdown,
+  judgeGap,
+  valueAt,
+  wantedLot,
+} from '../src/court-gaps.mjs';
 import { configurePoints } from '../src/point-facts.mjs';
 
 // No counter and no memory of the real runs.
@@ -145,4 +152,20 @@ test('reads feed, appraisals and land value, joins double cases and remembers lo
   assert.match(text, /NEU/);
   const again = await run([first.candidates[0].mark]);
   assert.equal(again.candidates[0].is_new, false);
+});
+
+test('three states answer with their official value, and woodland is no building land', async () => {
+  const asked = [];
+  const fetcher = async (url) => {
+    asked.push(new URL(url).hostname);
+    throw new Error('zu');
+  };
+  for (const state of ['th', 'sn', 'br'])
+    await valueAt({ state, latitude: 51, longitude: 12 }, fetcher).catch(() => null);
+  assert.ok(asked.length >= 3);
+  assert.ok(!asked.some((host) => host.includes('grundradar')));
+  assert.deepEqual(
+    causesOf('teilweise forstwirtschaftliche Fläche').map((c) => c.name),
+    ['kein Bauland'],
+  );
 });

@@ -4,7 +4,8 @@ import { appraisalsFor, caseKey } from './appraisals.mjs';
 import { bidOutlook, courtLots, parseCourtLot } from './court-flats.mjs';
 import { evaluatePlot } from './court-plots.mjs';
 import { fetchPublic } from './network.mjs';
-import { publishedValue } from './plot-finder.mjs';
+import { toUTM } from './cadastre.mjs';
+import { buildingValue, publishedValue } from './plot-finder.mjs';
 
 export const COURT_GAPS = {
   // Asking and official values are not what a village plot brings.
@@ -33,7 +34,11 @@ const CAUSES = [
   [/leitung|kanal|sammler/i, 'fixed', 'Leitung im Boden'],
   [/hang|topograf|gefälle|gründung|zuschnitt/i, 'fixed', 'Hang oder Zuschnitt'],
   [/gefangen|zufahrt fehlt|insellage/i, 'fixed', 'keine Zufahrt'],
-  [/außenbereich|kein(?:e)? (?:wohn)?bauland|nicht bebaubar/i, 'fixed', 'kein Bauland'],
+  [
+    /außenbereich|kein(?:e)? (?:wohn)?bauland|nicht bebaubar|forstwirtschaftliche (?:teil)?fläche|waldfläche/i,
+    'fixed',
+    'kein Bauland',
+  ],
   [/altlast|kontamin/i, 'fixed', 'Altlast'],
 ];
 export const causesOf = (text) =>
@@ -125,6 +130,15 @@ export function judgeGap(lot, { budget_eur = 30000, income_tax_percent = 35 } = 
   return { ...base, verdict, max_price_eur: max, bid_pct: outlook.pct, model };
 }
 
+// The public page allows few points a day; three states answer single points themselves.
+const OFFICIAL = { th: 32, sn: 33, br: 33 };
+export function valueAt({ state, latitude, longitude }, fetcher) {
+  const point = { lat: latitude, lon: longitude };
+  return OFFICIAL[state]
+    ? buildingValue(state, toUTM(point, OFFICIAL[state]), fetcher)
+    : publishedValue(point, fetcher);
+}
+
 export async function findGaps({
   budget_eur = 30000,
   now = Date.now(),
@@ -157,8 +171,7 @@ export async function findGaps({
     // The court gives a street, so the official zone at that point is the lot's own.
     if (!x.land_value_eur_m2 && x.address && x.latitude) {
       try {
-        const v = await publishedValue({ lat: x.latitude, lon: x.longitude }, fetcher);
-        x.land_value_eur_m2 = v?.eur_m2 ?? null;
+        x.land_value_eur_m2 = (await valueAt(x, fetcher))?.eur_m2 ?? null;
       } catch (e) {
         errors.push({ url: x.url, error: `Bodenrichtwert: ${String(e.message || e)}` });
       }
