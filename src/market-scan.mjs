@@ -444,6 +444,50 @@ const unevenValue = (o) =>
 const sizesDiffer = (a, b) =>
   a.area_m2 && b.area_m2 && Math.abs(a.area_m2 - b.area_m2) > a.area_m2 * 0.02;
 
+// zvnow often names a wrong town or none, but its address keeps the village of the notice. Same
+// day and same value, and the same size or village: one lot, if there is only one such pair.
+const longWords = (s) =>
+  String(s ?? '')
+    .toLowerCase()
+    .replaceAll('ß', 'ss')
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .match(/[a-z]{5,}/g) ?? [];
+function joinCourtTwins(offers) {
+  const court = offers.filter(
+    (o) => o.price_kind === 'verkehrswert' && o.deadline && o.price_eur >= 300 && !o.lot_total_eur,
+  );
+  const groups = Map.groupBy(court, (o) => `${o.deadline} ${Math.floor(o.price_eur)}`);
+  const gone = new Set();
+  for (const group of groups.values()) {
+    const pilots = group.filter((o) => o.source === 'zvg-pilot');
+    const others = group.filter((o) => o.source === 'zvnow');
+    const fits = (a, b) => {
+      if (sizesDiffer(a, b)) return false;
+      if (a.area_m2 >= 100 && Math.abs(a.area_m2 - (b.area_m2 ?? 0)) <= 1) return true;
+      const slug = new Set(longWords(b.url.split('/').at(-1).split('.')[0]));
+      return longWords(a.location).some((w) => slug.has(w));
+    };
+    for (const o of others) {
+      const hits = pilots.filter((p) => fits(p, o));
+      if (hits.length !== 1 || others.filter((x) => fits(hits[0], x)).length !== 1) continue;
+      const [first] = hits;
+      (first.also ??= []).push(o.url, ...(o.also ?? []));
+      first.also = [...new Set(first.also)];
+      noteCopy(first, o);
+      if (o.facts) first.facts ??= o.facts;
+      first.review ??= o.review;
+      if (first.review === undefined) delete first.review;
+      if (!first.area_m2 && o.area_m2) {
+        first.area_m2 = o.area_m2;
+        if (o.area_unsure) first.area_unsure = true;
+      }
+      gone.add(o);
+    }
+  }
+  return offers.filter((o) => !gone.has(o));
+}
+
 // Same postcode and size: an exact size is the same land, a round one needs the same price too.
 export function mergeOffers(offers) {
   const seen = new Map();
@@ -519,7 +563,7 @@ export function mergeOffers(offers) {
     keys.forEach((k) => seen.set(k, o));
     kept.push(o);
   }
-  return kept;
+  return joinCourtTwins(kept);
 }
 
 const MORE_FAULTS = [

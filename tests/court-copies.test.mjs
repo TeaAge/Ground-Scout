@@ -335,3 +335,38 @@ test('one lot from two feeds of a portal counts once, equal garages stay apart',
     2,
   );
 });
+
+test('a court lot under a wrong town is joined by day, value and village or size', () => {
+  const lot = (source, url, more) => ({
+    source,
+    url,
+    title: 'Grünland',
+    text: '',
+    state: 'by',
+    kind: 'gruen',
+    price_eur: 4100,
+    price_kind: 'verkehrswert',
+    deadline: '2027-01-28',
+    ...more,
+  });
+  const pilot = lot('zvg-pilot', 'https://www.zvg-pilot.de/objekt/K1-2025-bayreuth', {
+    location: 'Mühlendorf',
+    area_m2: 2420,
+  });
+  const now = (slug, more) =>
+    lot('zvnow', `https://www.zvnow.de/zwangsversteigerungen/${slug}.a1-b2`, {
+      location: 'Fernstadt',
+      ...more,
+    });
+  const merged = (...list) => mergeOffers(structuredClone(list));
+  const [one, ...rest] = merged(pilot, now('wiese-00000-muhlendorf'));
+  assert.equal(rest.length, 0);
+  assert.equal(one.location, 'Mühlendorf');
+  assert.equal(one.also.length, 1);
+  assert.equal(merged(pilot, now('wiese-00000', { area_m2: 2420, state: 'nw' })).length, 1);
+  assert.equal(merged(pilot, now('wiese-00000')).length, 2);
+  assert.equal(merged(pilot, now('wiese-00000-muhlendorf', { area_m2: 900 })).length, 2);
+  // Two lots of one day and value cannot be told apart.
+  const second = { ...pilot, url: 'https://www.zvg-pilot.de/objekt/K2-2025-bayreuth' };
+  assert.equal(merged(pilot, second, now('wiese-00000-muhlendorf')).length, 3);
+});
