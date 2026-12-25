@@ -340,7 +340,7 @@ export function reopen(o) {
   if (away) {
     delete o.value_eur_m2;
     delete o.slope_pct;
-    o.parcel_doubt = `${away.split(' Der Richtwert')[0]} Treffer verworfen. ${ASK}`;
+    o.parcel_doubt = `${away.split(/ Der Richtwert| Treffer verworfen/)[0]} Treffer verworfen. ${ASK}`;
     Object.assign(o, {
       status: rejected ? 'abgelehnt' : 'nicht prüfbar',
       max_price_eur: null,
