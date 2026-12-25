@@ -303,7 +303,7 @@ async function openValue(o, use, spot, fetcher) {
   const meadow = use !== 'acker' || o.kind === 'gruen';
   if (use === 'wald') {
     const value = o.state === 'th' ? farmPlaceValue(o, 'wald') : null;
-    return value && { eur_m2: value.eur_m2, basis: value.name };
+    return value ? { eur_m2: value.eur_m2, basis: value.name } : roughWood(o.state);
   }
   if (o.state === 'br') {
     const value = await brandenburgValue(point, fetcher, 'farm');
@@ -324,6 +324,16 @@ async function openValue(o, use, spot, fetcher) {
   return null;
 }
 
+// Where no state value for woods may be read in the east: what small woods were sold for. A rough
+// figure, so a verdict built on it is never better than "knapp".
+export const roughWood = (state) =>
+  ['br', 'mv', 'sn', 'st'].includes(state)
+    ? {
+        eur_m2: AUCTION_PARCELS.wood_eur_m2,
+        basis: 'Erfahrungswert kleiner Waldstücke, kein amtlicher Wert',
+        rough: true,
+      }
+    : null;
 const WOOD = /wald|gehölz|holz|gewässer|moor|sumpf/i;
 // Field and wood in one lot: each part at its own value, not all at that of the larger one.
 export function mixedValue(value, { use, wood, other }) {
@@ -333,7 +343,7 @@ export function mixedValue(value, { use, wood, other }) {
   const trees =
     use === 'wald'
       ? value
-      : (other ?? {
+      : ((other?.rough ? null : other) ?? {
           eur_m2: Math.min(value.eur_m2, AUCTION_PARCELS.wood_eur_m2),
           basis: 'Erfahrungswert Wald',
         });
@@ -341,6 +351,7 @@ export function mixedValue(value, { use, wood, other }) {
   const part = Math.round(wood * 100);
   return {
     eur_m2: Math.round((wood * trees.eur_m2 + (1 - wood) * field.eur_m2) * 100) / 100,
+    ...(trees.rough && { rough: true }),
     basis: `${part} % Wald oder Gehölz: ${trees.basis}, ${num(trees.eur_m2)} €/m²; Rest: ${field.basis}, ${num(field.eur_m2)} €/m²; Mittel`,
   };
 }
@@ -494,6 +505,7 @@ export function judgeLot(o, facts, { budget_eur = 30000 } = {}) {
   }
   if (!max) return result('abgelehnt', 'Kein Gebot erfüllt die Regel.');
   base.max_bid_eur = max;
+  if (value.rough) status = 'knapp';
   if (road_access === false) status = 'knapp';
   // Slope or flood that could not be read: never a pass.
   if (flood?.unread || /(?:Hang|Hochwasserkarte) nicht lesbar/.test(note ?? '')) status = 'knapp';
@@ -927,6 +939,7 @@ export function rejudge(o, { budget_eur }) {
   if (!old?.parcels?.length) return o;
   const stored = factsOf(old);
   const use = old.use;
+  if (use === 'wald') stored.value ??= roughWood(o.state);
   let next = judgeLot(
     o,
     { ...stored, use, road_access: old.road_access, slope_pct: old.slope_pct },

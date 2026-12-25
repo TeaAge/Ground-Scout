@@ -9,6 +9,7 @@ import {
   lookupURL,
   mixedValue,
   piecesOf,
+  rejudge,
   saysBuildable,
   valuation,
   pickParcel,
@@ -288,5 +289,37 @@ test('a size in hectares is no parcel number', () => {
   assert.deepEqual(
     stated.map((p) => p.number),
     ['925'],
+  );
+});
+
+test('a wood without a state value gets a rough figure, never better than close', () => {
+  const wood = {
+    ...lot,
+    title: 'Waldstück',
+    text: 'Waldfläche',
+    kind: 'wald',
+    state: 'br',
+    price_kind: 'verkehrswert',
+    price_eur: 4000,
+    bid_eur: null,
+    area_m2: 20000,
+    parcel_check: {
+      parcels: [{ district: 'Musterdorf', section: '1', number: '2', area_m2: 20000 }],
+      use: 'wald',
+      road_access: true,
+      slope_pct: null,
+      warnings: [],
+      reasons: ['Flurstück bestätigt, aber kein erlaubter Richtwert für Wald in diesem Land.'],
+      checked_at: '2030-01-01',
+    },
+  };
+  const judged = rejudge(structuredClone(wood), { budget_eur: 25000 });
+  assert.equal(judged.parcel_check.status, 'knapp');
+  assert.ok(judged.parcel_check.max_bid_eur > 0);
+  assert.match(judged.parcel_check.value_basis, /Erfahrungswert/);
+  // Hesse has no such figure.
+  assert.equal(
+    rejudge({ ...structuredClone(wood), state: 'he' }, { budget_eur: 25000 }).parcel_check.status,
+    'nicht prüfbar',
   );
 });
