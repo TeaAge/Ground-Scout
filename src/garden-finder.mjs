@@ -19,6 +19,7 @@ import {
   ZONE_CATEGORY,
   ZONE_LIMITS,
   checkZoneGarden,
+  namedZones,
   exactPoint,
   gardenNotes,
   limited,
@@ -78,7 +79,8 @@ export const zoneCandidate = (o, budget_eur) =>
   (['garten', 'gruen'].includes(o.kind) || GARDEN_WORD.test(o.title)) &&
   Boolean(
     exactPoint(o) ||
-    (o.state !== 'be' && (exactSize(o.area_m2) || namedParcels(`${o.title} ${o.text}`).size)),
+    (o.state !== 'be' && (exactSize(o.area_m2) || namedParcels(`${o.title} ${o.text}`).size)) ||
+    ['name', 'village'].includes(namedZones(o)?.basis),
   );
 
 async function zoneGardens({ offers, states, budget_eur, fetcher, pauseMs, errors, limits }) {

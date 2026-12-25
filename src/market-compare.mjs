@@ -13,6 +13,7 @@ import {
   ZONE_LIMITS,
   ZONE_STATES,
   checkZoneGarden,
+  namedZones,
   gardenNotes,
   limited,
 } from './zone-gardens.mjs';
@@ -146,23 +147,22 @@ export async function localValues(offers, { fetcher, pauseMs, errors, today, log
   });
 }
 
+const openLot = (o) => !o.checked_at && forSale(o) && o.price_eur > 0 && o.area_m2 >= 100;
 const gardenLot = (o) =>
-  o.latitude &&
-  !o.checked_at &&
-  forSale(o) &&
-  o.price_eur > 0 &&
-  o.area_m2 >= 100 &&
-  (exactSize(o.area_m2) || namedParcels(`${o.title} ${o.text}`).size);
+  openLot(o) && o.latitude && (exactSize(o.area_m2) || namedParcels(`${o.title} ${o.text}`).size);
+// Outside Baden-Württemberg a street or village in the advert is enough for the zone list.
+const namedLot = (o) => openLot(o) && ['name', 'village'].includes(namedZones(o)?.basis);
 
 // Gardens in Baden-Württemberg: parcel and land-use plan as in the garden search. Elsewhere: the
 // garden zone of the official values.
 export async function gardenChecks(offers, { budget_eur, fetcher, pauseMs, errors, today, log }) {
   const open = offers
-    .filter(
-      (o) =>
-        gardenLot(o) &&
-        ((o.state === 'bw' && o.kind === 'garten') ||
-          (ZONE_STATES.includes(o.state) && ['garten', 'gruen'].includes(o.kind))),
+    .filter((o) =>
+      o.state === 'bw'
+        ? o.kind === 'garten' && gardenLot(o)
+        : ZONE_STATES.includes(o.state) &&
+          ['garten', 'gruen'].includes(o.kind) &&
+          (gardenLot(o) || namedLot(o)),
     )
     .sort((a, b) => a.eur_m2 - b.eur_m2);
   log(`Gartenprüfung für ${Math.min(open.length, MARKET.garden_checks)} Angebote`);

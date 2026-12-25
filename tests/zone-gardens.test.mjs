@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { toUTM } from '../src/cadastre.mjs';
+import { matchZones, zoneCore, zoneList } from '../src/garden-zone-list.mjs';
 import {
   findGardens,
   gardensMarkdown,
@@ -17,6 +18,7 @@ import {
   gardenNotes,
   judgeZone,
   limited,
+  namedZones,
   pickZone,
   placeNames,
   readSaxonyZones,
@@ -55,6 +57,7 @@ test('a size match that contradicts the named street is dropped', async () => {
   const wrong = await checkZoneGarden(
     jena,
     thuringia(parcel('44/1', 'Ziegenhain', 707), 24, 'Ziegenhain Gärten'),
+    { zones: [] },
   );
   assert.equal(wrong.zone_kind, null);
   assert.equal(wrong.list, null);
@@ -216,4 +219,62 @@ test('the garden run takes market offers, skips the classified site and keeps th
   await saxony('https://geodienste.sachsen.de/a');
   await saxony('https://www.landesvermessung.sachsen.de/b');
   await assert.rejects(saxony('https://geodienste.sachsen.de/c'), /Grenze/);
+});
+
+const listed = (kind, eur_m2, name, district = '', town = 'Jena') => ({
+  kind,
+  eur_m2,
+  name,
+  district,
+  town,
+});
+const none = async () => ({ text: '' });
+
+test('the stored list matches the Jena street without any request: full value, no notice', async () => {
+  const asked = [];
+  const fetcher = async (url) => (asked.push(url), { text: '' });
+  const got = await checkZoneGarden({ ...jena, latitude: null }, fetcher);
+  assert.equal(got.by, 'name');
+  assert.equal(got.value_m2, 13);
+  assert.equal(got.share_pct, 100);
+  assert.equal(got.list, null);
+  assert.equal(got.max_price_eur, null);
+  assert.match(got.reasons.join(' '), /Über den Namen zugeordnet/);
+  assert.equal(asked.length, 0);
+  assert.ok(zoneList.th.zones.length > 2000 && zoneList.br.zones.length > 500);
+});
+
+test('names: span, village, town only; a question below 60 % of the lowest value', async () => {
+  const zones = [
+    listed('freizeit', 10, 'Gartenanlage Sonnenberg FGA', 'Kunitz'),
+    listed('freizeit', 20, 'Sonnenberg', 'Kunitz'),
+    listed('erholung', 40, 'Waldsiedlung SE', 'Maua'),
+  ];
+  const offer = { ...jena, latitude: null, price_eur: 2000, text: 'Gewann Sonnenberg' };
+  const span = await checkZoneGarden(offer, none, { zones });
+  assert.deepEqual([span.by, span.range, span.value_m2], ['name', [10, 20], 10]);
+  assert.equal(span.list, 'Lohnt eine Rückfrage');
+  const village = await checkZoneGarden({ ...offer, text: 'In Maua.' }, none, { zones });
+  assert.deepEqual([village.by, village.zone_kind, village.list], ['village', 'erholung', null]);
+  const town = await checkZoneGarden({ ...offer, text: 'Garten.' }, none, { zones });
+  assert.deepEqual(
+    [town.by, town.zone_kind, town.list, town.range],
+    ['town', null, null, [10, 40]],
+  );
+  assert.match(town.reasons.at(-1), /nur Orientierung/);
+  assert.equal(namedZones({ ...offer, location: '12345 Anderswo' }, zones), null);
+});
+
+test('zone names lose the words for the kind; the town itself is no name', () => {
+  assert.equal(zoneCore('Höhenland_SF_FGA'), 'Höhenland');
+  assert.equal(zoneCore('Kleingartenanlage Am Weinberg'), 'Am Weinberg');
+  const zones = [listed('freizeit', 5, 'Jena SF FGA', 'Jena')];
+  assert.equal(matchZones({ ...jena, text: 'Garten in Jena' }, [], zones).basis, 'town');
+});
+
+test('the name of a town made of two villages names neither', () => {
+  const zones = [listed('erholung', 13, 'x', 'Dornburg', 'Dornburg-Camburg')];
+  const offer = { ...jena, location: '07774 Dornburg-Camburg', text: 'Garten in Dornburg-Camburg' };
+  assert.equal(matchZones(offer, [], zones).basis, 'town');
+  assert.equal(matchZones({ ...offer, text: 'Garten in Dornburg' }, [], zones).basis, 'village');
 });

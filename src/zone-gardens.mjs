@@ -4,6 +4,7 @@ import { brandenburgAnswer, saxonyAnswer } from './auction-land.mjs';
 import { CADASTRE, centre, fromUTM, parcelsURL, readParcels, toUTM, zoneOf } from './cadastre.mjs';
 import { clean, deNumber } from './core.mjs';
 import { parseGarden, valueModel } from './garden-deals.mjs';
+import { matchZones, namedDistricts, townZones, ZONE_CODES } from './garden-zone-list.mjs';
 import { inside } from './garden-zones.mjs';
 import {
   likelyParcels,
@@ -249,7 +250,7 @@ function namedVillage(offer, parcel) {
 // Parcels an advert means: by the number it names, by the street it names or by its exact size in
 // the village it names. `unknown` says that only the size fits somewhere in a town; `zoneName`
 // that the street still has to be found in the name of the zone. `cache` spares requests.
-export async function gardenParcels(offer, fetcher, cache = new Map()) {
+export async function gardenParcels(offer, fetcher, cache = new Map(), wide = true) {
   const { state, area_m2: area } = offer;
   const said = `${offer.title} ${offer.text}`;
   const numbers = namedParcels(said);
@@ -264,9 +265,10 @@ export async function gardenParcels(offer, fetcher, cache = new Map()) {
   let found = [];
   if (state === 'th') {
     // The service refuses filters, so the surroundings are read square by square.
-    const centre100 = spot.map((v) => Math.round(v / 100) * 100);
-    const most = names.length ? ZONE_LIMITS.tiles_named : ZONE_LIMITS.tiles;
-    for (const [i, at] of tiles(centre100, most).entries()) {
+    // A fixed grid, so that adverts of one town share the squares already read.
+    const grid = spot.map((v) => Math.round(v / 1400) * 1400);
+    const most = names.length && wide ? ZONE_LIMITS.tiles_named : ZONE_LIMITS.tiles;
+    for (const [i, at] of tiles(grid, most).entries()) {
       if (i >= ZONE_LIMITS.tiles && found.some((p) => sameArea(p, area) && fits(p.name, names)))
         break;
       found.push(...(await read(parcelsURL(state, at, 700))));
@@ -357,15 +359,90 @@ export const exactPoint = (offer) => {
   return exact ? { lat: exact.latitude, lon: exact.longitude } : null;
 };
 
-// Parcel or exact point of one advert, the zone there and what it means for the price.
-export async function checkZoneGarden(offer, fetcher, { budget_eur = 30000, cache } = {}) {
-  let found = await gardenParcels(offer, fetcher, cache);
+// The zones of the municipality that the advert's street, field or village names point to.
+export const namedZones = (offer, zones) => matchZones(offer, placeNames(offer), zones);
+
+const range = (zones) => {
+  const values = zones.map((z) => z.eur_m2).sort((a, b) => a - b);
+  return [values[0], values.at(-1)];
+};
+const spanText = ([low, high]) =>
+  `${low.toLocaleString('de-DE')}${high > low ? ` bis ${high.toLocaleString('de-DE')}` : ''} €/m²`;
+
+// Without a parcel: a match by name is compared with its lowest value, never more than a question
+// to the seller. Without a match the zones of the municipality only give a rough idea.
+export function judgeNamed({ offer, match, budget_eur = 30000 }) {
+  const [low, high] = range(match.zones);
+  if (match.basis === 'town')
+    return {
+      zone_kind: null,
+      list: null,
+      by: match.basis,
+      range: [low, high],
+      share_low_pct: Math.round((offer.price_eur / (low * offer.area_m2)) * 100),
+      reason: `Gartenzonen in ${match.town}: ${spanText([low, high])}. Kein Name passt: nur Orientierung.`,
+    };
+  const kind = Object.values(ZONE_CODES).find((k) => match.zones.some((z) => z.kind === k));
+  const judged = judgeZone({ offer, zone: { kind, eur_m2: low }, sure: false, budget_eur });
+  const labels = [
+    ...new Set(match.zones.map((z) => [z.name, z.district].filter(Boolean).join(', Gemarkung '))),
+  ];
+  const how = match.basis === 'name' ? 'den Namen' : 'den Ortsteil';
+  return {
+    ...judged,
+    max_price_eur: null,
+    max_price_poor_eur: null,
+    by: match.basis,
+    range: [low, high],
+    zone_names: labels,
+    reasons: [
+      judged.reasons[0],
+      `Über ${how} zugeordnet: ${labels.slice(0, 3).join('; ')}${labels.length > 3 ? ' u. a.' : ''}.`,
+      ...(high > low
+        ? [`Spanne ${spanText([low, high])}, verglichen mit dem niedrigsten Wert.`]
+        : []),
+      'Flurstück unbestätigt: Nummer vom Verkäufer erfragen.',
+    ],
+  };
+}
+
+// Parcel or exact point of one advert, else the names it gives: the zone and what it means for
+// the price. `zones` replaces the stored list.
+export async function checkZoneGarden(offer, fetcher, options = {}) {
+  const { budget_eur = 30000, cache = new Map(), zones } = options;
+  const match = namedZones(offer, zones);
+  const { settled, ...got } = await zoneAtParcel(offer, fetcher, {
+    budget_eur,
+    cache,
+    // With a zone found by name the far search for the street adds little.
+    wide: match?.basis !== 'name',
+  });
+  if (got.zone_kind) return { ...got, by: 'parcel' };
+  if (settled || !match) return got;
+  const { reason, reasons, ...named } = judgeNamed({ offer, match, budget_eur });
+  return { ...got, ...named, parcels: [], reasons: reasons ?? [...got.reasons, reason] };
+}
+
+// Reading the register can only lead somewhere with a number, a street, a point or a village.
+function hopeless(offer) {
+  if (offer.state !== 'th' || exactPoint(offer)) return false;
+  if (namedParcels(`${offer.title} ${offer.text}`).size || placeNames(offer).length) return false;
+  const { town, zones } = townZones(offer);
+  return zones.length > 0 && !namedDistricts(offer, zones, town).length;
+}
+
+async function zoneAtParcel(offer, fetcher, { budget_eur, cache, wide }) {
+  let found = hopeless(offer) ? [] : await gardenParcels(offer, fetcher, cache, wide);
   const point = exactPoint(offer);
   const result = { offer, parcels: [], zone_kind: null, list: null };
-  const stop = (reason) => ({ ...result, reasons: [reason] });
+  // `settled`: the ground is certain, so names cannot say more.
+  const stop = (reason, settled = false) => ({ ...result, reasons: [reason], settled });
   const spotOf = (parcel) => fromUTM(centre([parcel]), zoneOf(offer.state));
-  const zonesAt = async (spot) =>
-    pickZone(await SERVICES[offer.state](spot, fetcher), `${offer.title} ${offer.text}`);
+  const zonesAt = async (spot) => {
+    const key = `zone ${offer.state} ${spot.lat.toFixed(5)} ${spot.lon.toFixed(5)}`;
+    if (!cache.has(key)) cache.set(key, await SERVICES[offer.state](spot, fetcher));
+    return pickZone(cache.get(key), `${offer.title} ${offer.text}`);
+  };
   if (found.some((f) => f.unknown)) {
     if (!point) return stop('Lage unbekannt: nur die Fläche passt, kein Zonenvergleich.');
     found = [];
@@ -393,13 +470,15 @@ export async function checkZoneGarden(offer, fetcher, { budget_eur = 30000, cach
     for (const { parcel } of found)
       picked.push(asked.get(parcel) ?? (await zonesAt(spotOf(parcel))));
   else picked.push(await zonesAt(point));
-  if (picked.some((p) => p.unclear)) return stop('Zone nicht eindeutig.');
+  const certain = found.length ? found.every((f) => f.numbered) : true;
+  if (picked.some((p) => p.unclear)) return stop('Zone nicht eindeutig.', certain);
   // Several parcels count only if every one of them lies in a garden zone.
   if (!picked.every((p) => p.zone))
     return stop(
       picked.some((p) => p.zone)
         ? `${picked.length} Flurstücke passen, nicht alle in einer Gartenzone: Nummer erfragen.`
         : 'Keine Gartenzone am Grundstück.',
+      certain,
     );
   const zone = picked.map((p) => p.zone).sort((a, b) => a.eur_m2 - b.eur_m2)[0];
   const sure = found.length ? found.length === 1 && Boolean(found[0].numbered) : true;

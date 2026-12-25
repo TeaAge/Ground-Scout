@@ -146,6 +146,8 @@ Ergebnis in `ergebnis/markt/`; oben stehen „Bestanden“ (Regel zum genannten 
 
 Fällt eine Quelle aus oder liefert nichts, bleiben ihre früheren Einträge als „alter Stand“ stehen (Markt 30, Stellplätze 14 Tage); vor jeder Empfehlung neu öffnen. Sperrt der amtliche Richtwertdienst in Hessen oder Niedersachsen, kommt der Wert von `grundradar.de` (nicht amtlich, vor dem Kauf bestätigen). Gerichtsgaragen ohne gelesene Objektseite oder mit Mängeln im Text bekommen kein Höchstgebot. nexxt-change liefert Listen nur über eine gesperrte Schnittstelle: selbst suchen unter `https://www.nexxt-change.org/suche/verkaufsangebote`.
 
+Gartenzonen (`gardens`, `market`): `src/garden-zone-list.json` hält alle amtlichen Zonen aus Thüringen (CC BY 4.0), Brandenburg (dl-de/by-2-0) und Berlin (dl-de/zero-2-0), Stand 01.01.2026; Sachsen erlaubt nur die Punktabfrage. Ohne Flurstück wird eine Anzeige über Straße, Gewann oder Ortsteil zugeordnet (höchstens „Lohnt eine Rückfrage“, unter 60 % des niedrigsten passenden Werts, ohne Höchstpreis); sonst zeigt der Bericht nur die Spanne der Gemeinde als Orientierung. Einmal im Jahr erneuern: `node scripts/update-garden-zones.mjs <leerer Ordner> <Jahr>`.
+
 Jede Suche schreibt in ihren eigenen Ordner. Unabhängige Suchen können gleichzeitig laufen.
 
 ## Kartendienste und robots.txt
