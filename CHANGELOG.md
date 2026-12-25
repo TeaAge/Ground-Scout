@@ -4,6 +4,7 @@ Neueste Änderungen zuerst. Ältere Prüfberichte liegen in [docs/archiv](docs/a
 
 ## Investitionssuche für kleine Budgets
 
+- `npm run gardens` und `npm run market`: Gartenzonen in Thüringen, Brandenburg, Berlin und Sachsen. Ein Flächentreffer zählt nicht, wenn Straße oder Gewann widersprechen, das Flurstück eine Hausnummer trägt oder nur die Stadt bekannt ist; Erholungsbauland (SE) und Kleingärten geben keinen Höchstpreis. `gardens` liest die Angebote des Marktlaufs mit.
 - Fehler aus einer Prüfung behoben: Mängel im Text und ungelesene Gerichtsseiten verhindern das Höchstgebot für Gerichtsgaragen; Jahresmieten und Monatsbeträge werden richtig gelesen; „kein Erbbaurecht“, „zur Vermietung ideal“ und „keine Versteigerung“ ändern die Preisart nicht; „2.50 €/m²“ sind 2,50 €; früheres Gartenland hebt ein genanntes Baurecht nicht auf; Brandenburg zählt bei Altpachten zum Osten.
 - `npm run market`: neuer Abschnitt „Bestanden“; vergangene Termine entfallen; Einträge ausgefallener Quellen bleiben als „alter Stand“; ein anderes Budget oder ein gesperrter Dienst führt zu neuer Prüfung; die Gerichtsliste beginnt bei kleinem Budget entsprechend tiefer.
 - Richtwert in Hessen und Niedersachsen ersatzweise von grundradar.de (nicht amtlich), ohne Flurstück am Punkt der Anzeige, höchstens ein Abruf je Angebot.

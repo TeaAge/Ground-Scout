@@ -378,7 +378,7 @@ export function reopen(o) {
   if (!o.parcel_doubt) return o;
   const unsold = o.reasons.some((r) => /^(?:Anzeige:|Alter Auktions)/.test(r));
   // A garden is not offered as a building plot: its title is no ground.
-  const rejected = unsold || (o.kind !== 'garten' && textFaults(o).length > 0);
+  const rejected = unsold || (o.kind !== 'garten' && !o.zone_kind && textFaults(o).length > 0);
   const away = o.reasons.find((r) => r.startsWith('Das gefundene Flurstück liegt in '));
   if (away) {
     delete o.value_eur_m2;
@@ -409,12 +409,15 @@ export const askBack = (offers) => {
         o.status === 'nicht prüfbar' &&
         o.parcel_doubt &&
         o.value_eur_m2 &&
+        // An allotment garden is not sold freely.
+        o.zone_kind !== 'kleingarten' &&
         o.area_m2 &&
         o.price_eur &&
         ['fest', 'start', 'mindest', 'verkehrswert'].includes(o.price_kind) &&
         share(o) <= MARKET.ask_share &&
         !CLAIM_ONLY.test(`${o.title} ${o.text}`) &&
-        !textFaults(o).length &&
+        // Land in a garden zone is no building plot: that alone is no fault.
+        !(o.zone_kind ? o.faults?.length : textFaults(o).length) &&
         !noAccess(o),
     )
     .sort((a, b) => share(a) - share(b))
@@ -870,6 +873,8 @@ const KEPT = [
   'local_value',
   'forest_max_eur',
   'value_asked_at',
+  'value_source',
+  'zone_kind',
   'checked_at',
 ];
 const CLOSED = /Dienst sperrt/;

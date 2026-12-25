@@ -172,7 +172,7 @@ const BB_MONUMENTS = 'https://gis-bldam-brandenburg.de/ows/bodendenkmale';
 
 // Brandenburg answers with every land value zone at the point: building land and farmland. The
 // lowest value of a kind counts, because the plot may lie in either zone.
-export async function brandenburgValue({ lat, lon }, fetcher, kind, year = 2026) {
+export async function brandenburgAnswer({ lat, lon }, fetcher, year = 2026) {
   const d = 0.0008;
   const layer = `brw_${year}`;
   const query = new URLSearchParams({
@@ -192,7 +192,11 @@ export async function brandenburgValue({ lat, lon }, fetcher, kind, year = 2026)
     INFO_FORMAT: 'text/html',
     FEATURE_COUNT: '10',
   });
-  const { text: answer } = await fetcher(`${BB_VALUES}?${query}`);
+  return (await fetcher(`${BB_VALUES}?${query}`)).text;
+}
+
+export async function brandenburgValue(point, fetcher, kind, year = 2026) {
+  const answer = await brandenburgAnswer(point, fetcher, year);
   const wanted = kind === 'building' ? /Baureifes Land/ : /Landwirtschaftliche Fläche/i;
   const zones = text(answer)
     .split('Bodenrichtwertanzeige')
@@ -213,9 +217,8 @@ export const OUTSIDE = /(?<!\p{L})ASB(?!\p{L})|(?:Au(?:ß|ss)en)bereich/u;
 
 // Saxony answers per kind of land with plain text, one line per attribute.
 const SAXONY_VALUES = 'https://www.landesvermessung.sachsen.de/fp/httpproxy/svcdep/wms/boris_';
-export async function saxonyValue({ lat, lon }, fetcher, kind, year = 2026) {
+export async function saxonyAnswer({ lat, lon }, fetcher, layer, year = 2026) {
   const [x, y] = toUTM33({ lat, lon });
-  const layer = `brw_${kind === 'building' ? 'bauland' : 'land_acker'}_${year}`;
   const query = new URLSearchParams({
     SERVICE: 'WMS',
     VERSION: '1.3.0',
@@ -234,7 +237,12 @@ export async function saxonyValue({ lat, lon }, fetcher, kind, year = 2026) {
     FEATURE_COUNT: '10',
   });
   const { text: answer } = await fetcher(`${SAXONY_VALUES}${year}?${query}`);
-  const zones = saxonyZones(answer, kind);
+  return answer;
+}
+
+export async function saxonyValue(point, fetcher, kind, year = 2026) {
+  const layer = `brw_${kind === 'building' ? 'bauland' : 'land_acker'}_${year}`;
+  const zones = saxonyZones(await saxonyAnswer(point, fetcher, layer, year), kind);
   return zones[0] ?? null;
 }
 

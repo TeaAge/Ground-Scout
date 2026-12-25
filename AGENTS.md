@@ -92,7 +92,7 @@ Billige Bauplätze gegen den amtlichen Richtwert prüfen (Nordrhein-Westfalen, R
 npm run plots -- --budget 30000
 ```
 
-Gärten in Baden-Württemberg, auf denen ein Gartenhaus erlaubt sein kann (liest Kleinanzeigen und immobilo.de, findet das Flurstück und liest den Flächennutzungsplan; rund 5 Minuten, höchstens einmal am Tag):
+Gärten in Baden-Württemberg, auf denen ein Gartenhaus erlaubt sein kann (Flurstück und Flächennutzungsplan), und in Thüringen, Brandenburg, Berlin und Sachsen Gärten gegen den Wert ihrer Richtwertzone (liest Kleinanzeigen, immobilo.de und `ergebnis/markt/daten.json`; `--no-kleinanzeigen` lässt Kleinanzeigen aus; höchstens 100 Abrufe je Kartendienst, in Sachsen 20; höchstens einmal am Tag). Zonentreffer sind „nur Zone, Hütte und Hang ungeprüft“; vor jeder Empfehlung Flurstück, Straße und Bebauung von Hand prüfen:
 
 ```bash
 npm run gardens -- --budget 30000

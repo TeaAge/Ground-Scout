@@ -569,6 +569,18 @@ export function evaluateGarden(input) {
   };
 }
 
+// A garden measured against one value per square metre from paid prices or an official list;
+// steep, overgrown or shaded plots are modelled with three quarters of it.
+export const valueModel = (offer, value, budget_eur) =>
+  evaluateGarden({
+    price_eur: offer.price_eur,
+    area_m2: offer.area_m2,
+    plain_value_m2: value,
+    paid_q25_m2: value * 0.75,
+    value_is_paid: true,
+    budget_eur,
+  });
+
 // Nature and water protection areas at the exact point, from the state environment agency
 // of Baden-Württemberg. Only useful when the advert gives coordinates.
 const LUBW = 'https://rips-gdi.lubw.baden-wuerttemberg.de/arcgis/rest/services/wms/';

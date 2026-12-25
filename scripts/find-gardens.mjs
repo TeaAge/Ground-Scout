@@ -1,6 +1,7 @@
-// npm run gardens [-- --budget 30000 --pages 4 --dir ergebnis/gaerten]
-// Cheap garden plots in Baden-Württemberg on which the zoning plan allows a garden house.
-import { mkdirSync, writeFileSync } from 'node:fs';
+// npm run gardens [-- --budget 30000 --pages 2 --dir ergebnis/gaerten --no-kleinanzeigen]
+// Cheap garden plots in Baden-Württemberg on which the zoning plan allows a garden house, and in
+// Thuringia, Brandenburg, Berlin and Saxony gardens measured against their land value zone.
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -17,12 +18,21 @@ if ((process.env.HTTPS_PROXY || process.env.https_proxy) && !process.env.NODE_US
 const { values } = parseArgs({
   options: {
     budget: { type: 'string', default: '30000' },
-    pages: { type: 'string', default: '4' },
+    pages: { type: 'string', default: '2' },
+    market: { type: 'string', default: join('ergebnis', 'markt', 'daten.json') },
+    'no-kleinanzeigen': { type: 'boolean', default: false },
+    // Requests per map service in this run; Saxony has its own lower limit.
+    'max-map': { type: 'string', default: '100' },
     dir: { type: 'string', default: join('ergebnis', 'gaerten') },
   },
 });
 const { findGardens, gardensMarkdown } = await import('../src/garden-finder.mjs');
+const { ZONE_LIMITS, ZONE_STATES } = await import('../src/zone-gardens.mjs');
 const found = await findGardens({
+  offers: existsSync(values.market) ? JSON.parse(readFileSync(values.market, 'utf8')).offers : [],
+  states: ZONE_STATES,
+  classified: !values['no-kleinanzeigen'],
+  limits: { ...ZONE_LIMITS, per_host: Number(values['max-map']) },
   budget_eur: Number(values.budget),
   pages: Number(values.pages),
 });

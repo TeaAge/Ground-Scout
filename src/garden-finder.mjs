@@ -1,7 +1,7 @@
 // Searches all of Baden-Württemberg for cheap garden plots whose parcel lies in an area where a
 // garden house is allowed, and says what such a plot must be worth for its price to pay.
 import { fromUTM } from './cadastre.mjs';
-import { evaluateGarden, paidPrices, parseGarden } from './garden-deals.mjs';
+import { paidPrices, parseGarden, valueModel } from './garden-deals.mjs';
 import { buildingsOn, landOf, planned } from './garden-zones.mjs';
 import {
   classifiedCards,
@@ -13,7 +13,16 @@ import {
 } from './live-offers.mjs';
 import { fetchPublic } from './network.mjs';
 import { withAge, youngerThan } from './offer-age.mjs';
-import { samePlots } from './plot-finder.mjs';
+import { exactSize, namedParcels, samePlots } from './plot-finder.mjs';
+import {
+  STATE_NAMES,
+  ZONE_CATEGORY,
+  ZONE_LIMITS,
+  checkZoneGarden,
+  exactPoint,
+  gardenNotes,
+  limited,
+} from './zone-gardens.mjs';
 
 const TERMS = [
   'gartengrundstück',
@@ -34,6 +43,65 @@ const OFFICIAL_LOW = [
   },
 ];
 export const DETAIL_LIMIT = 100;
+// All requests to Kleinanzeigen in one run, lists and adverts together.
+export const CLASSIFIED_LIMIT = 100;
+const ZONE_DETAILS = 20;
+const PORTAL_PAGES = 5;
+const ZONE_PLACES = {
+  th: ['thueringen', 3548],
+  br: ['brandenburg', 7711],
+  be: ['berlin', 3331],
+  sn: ['sachsen', 3799],
+};
+const SALE = ['fest', 'start', 'mindest', 'verkehrswert'];
+const NOT_A_GARDEN =
+  /^\s*suche|gesuch|stellplatz|garage|bauplatz|baugrundstück|haushälfte|wohnung|haus mit|zur pacht|zu verpachten|zu vermieten/i;
+const GARDEN_WORD = /garten|freizeit|erholung|wochenend|datsche|wiese|streuobst|grünland/i;
+
+export const zoneListPages = (states) =>
+  states.flatMap((state) =>
+    ['gartengrundstück', 'freizeitgrundstück'].map(
+      (term) =>
+        `https://www.kleinanzeigen.de/s-grundstuecke-garten/${ZONE_PLACES[state][0]}/${encodeURIComponent(term)}/k0c207l${ZONE_PLACES[state][1]}`,
+    ),
+  );
+
+// Offers worth a look in a zone state: land sold as a garden whose place on the map can be found.
+export const zoneCandidate = (o, budget_eur) =>
+  ZONE_PLACES[o.state] != null &&
+  o.price_eur >= 500 &&
+  o.price_eur <= budget_eur &&
+  o.area_m2 >= 150 &&
+  o.area_m2 <= 5000 &&
+  (!o.price_kind || SALE.includes(o.price_kind)) &&
+  !NOT_A_GARDEN.test(o.title) &&
+  (['garten', 'gruen'].includes(o.kind) || GARDEN_WORD.test(o.title)) &&
+  Boolean(
+    exactPoint(o) ||
+    (o.state !== 'be' && (exactSize(o.area_m2) || namedParcels(`${o.title} ${o.text}`).size)),
+  );
+
+async function zoneGardens({ offers, states, budget_eur, fetcher, pauseMs, errors, limits }) {
+  const cache = new Map();
+  const ask = limited(fetcher, limits);
+  const wanted = offers
+    .filter((o) => states.includes(o.state) && zoneCandidate(o, budget_eur))
+    .sort((a, b) => a.price_eur / a.area_m2 - b.price_eur / b.area_m2);
+  const out = [];
+  const closed = new Set();
+  for (const offer of wanted) {
+    if (closed.has(offer.state)) continue;
+    try {
+      out.push(await checkZoneGarden(offer, ask, { budget_eur, cache }));
+    } catch (e) {
+      // A service that refused or reached its limit is left alone.
+      if (['BLOCKED', 'LIMIT'].includes(e.code)) closed.add(offer.state);
+      errors.push({ url: offer.url, error: String(e.message || e).slice(0, 200) });
+    }
+    if (pauseMs) await new Promise((r) => setTimeout(r, pauseMs));
+  }
+  return { wanted: wanted.length, out };
+}
 
 // The site closes addresses with a price filter to programs, so prices are filtered here.
 export const gardenPages = (pages = 4) =>
@@ -48,19 +116,10 @@ export const gardenPages = (pages = 4) =>
 const portalPages = (budget_eur, pages = 7) =>
   Array.from({ length: pages }, (_, i) => portalURL('baden-wuerttemberg', i + 1, budget_eur));
 
-const model = (offer, value, budget_eur) =>
-  evaluateGarden({
-    price_eur: offer.price_eur,
-    area_m2: offer.area_m2,
-    plain_value_m2: value,
-    paid_q25_m2: value * 0.75,
-    value_is_paid: true,
-    budget_eur,
-  });
-
 // The lowest value per square metre at which the advertised price satisfies the decision rule.
 export function neededValue(offer, budget_eur = 30000) {
-  for (let v = 1; v <= 60; v += 0.5) if (model(offer, v, budget_eur).verdict === 'PASS') return v;
+  for (let v = 1; v <= 60; v += 0.5)
+    if (valueModel(offer, v, budget_eur).verdict === 'PASS') return v;
   return null;
 }
 
@@ -112,9 +171,9 @@ export function judgeGarden({ offer, how, matches, budget_eur = 30000 }) {
         'Richtwert für Gartenhausgebiete bei der Gemeinde oder in BORIS nachsehen.',
       ],
     };
-  const good = model(offer, value, budget_eur);
+  const good = valueModel(offer, value, budget_eur);
   // Steep, overgrown or shaded plots reach less than the low end of the list.
-  const poor = model(offer, value * 0.75, budget_eur);
+  const poor = valueModel(offer, value * 0.75, budget_eur);
   return {
     verdict: poor.verdict === 'PASS' ? 'PASS' : good.max_purchase_price_eur ? 'MAX_BID' : 'REJECT',
     needed_value_m2: needed,
@@ -178,12 +237,19 @@ export async function checkGarden(offer, fetcher, budget_eur = 30000) {
       zones: zones.flat(),
     });
   }
-  return {
-    offer,
-    how: land.how,
-    matches,
-    ...judgeGarden({ offer, how: land.how, matches, budget_eur }),
-  };
+  const judged = judgeGarden({ offer, how: land.how, matches, budget_eur });
+  // A hut the advert names counts only if the land register shows a building.
+  if (
+    matches.length === 1 &&
+    matches[0].kind &&
+    /laube|bungalow|datsche|gartenhaus|hütte/i.test(`${offer.title} ${offer.text}`)
+  ) {
+    let buildings = 0;
+    for (const parcel of land.matches[0]) buildings += await buildingsOn(parcel, fetcher);
+    if (!buildings)
+      judged.reasons = [...judged.reasons, 'Hütte nicht im Kataster, Bestandsschutz nicht belegt.'];
+  }
+  return { offer, how: land.how, matches, ...judged };
 }
 
 export async function findGardens({
@@ -192,9 +258,18 @@ export async function findGardens({
   max_age_days = null,
   fetcher = fetchPublic,
   pauseMs = 900,
+  // Adverts of the market run, states with garden zones, and whether Kleinanzeigen is read.
+  offers = [],
+  states = [],
+  classified = true,
+  limits = ZONE_LIMITS,
 } = {}) {
   const read = { fetcher, workers: 2, pauseMs };
-  const list = await readPages(gardenPages(pages), classifiedCards, read);
+  const classifiedRead = { fetcher, workers: 1, pauseMs: pauseMs && Math.max(pauseMs, 2000) };
+  const listed = classified ? gardenPages(pages) : [];
+  const zoneListed = classified ? zoneListPages(states) : [];
+  const list = await readPages(listed, classifiedCards, classifiedRead);
+  const zoneList = await readPages(zoneListed, classifiedCards, classifiedRead);
   const portal = await readPages(portalPages(budget_eur), portalCards, read);
   const cards = samePlots(withAge([...list.pages, ...portal.pages].flatMap((x) => x.value)));
   // Cheapest per square metre first, because the site refuses long runs.
@@ -209,13 +284,24 @@ export async function findGardens({
         !NOT_WANTED.test(c.title),
     )
     .sort((a, b) => a.price_eur / a.area_m2 - b.price_eur / b.area_m2)
-    .slice(0, DETAIL_LIMIT);
+    .slice(
+      0,
+      states.length
+        ? Math.max(
+            0,
+            Math.min(
+              DETAIL_LIMIT,
+              CLASSIFIED_LIMIT - listed.length - zoneListed.length - ZONE_DETAILS,
+            ),
+          )
+        : DETAIL_LIMIT,
+    );
   const byURL = new Map(wanted.map((c) => [c.url, c]));
   const [brief, full] = [wanted.filter((c) => c.brief), wanted.filter((c) => !c.brief)];
   const details = await readPages(
     full.map((c) => c.url),
     classifiedOffer,
-    read,
+    classifiedRead,
   );
   details.pages.push(...brief.map((c) => ({ url: c.url, value: c })));
   const errors = [
@@ -225,7 +311,67 @@ export async function findGardens({
     ...noCards('immobilo.de', portal),
     ...details.errors,
   ];
+  const zonePortal = await readPages(
+    states.flatMap((state) =>
+      Array.from({ length: PORTAL_PAGES }, (_, i) =>
+        portalURL(ZONE_PLACES[state][0], i + 1, budget_eur),
+      ),
+    ),
+    portalCards,
+    read,
+  );
+  errors.push(...zoneList.errors, ...zonePortal.errors);
+  const zoneCards = withAge([...zoneList.pages, ...zonePortal.pages].flatMap((x) => x.value));
+  // Only the advert itself names street, parcel and lease.
+  const opened = await readPages(
+    zoneCards
+      .filter((c) => !c.brief && zoneCandidate({ ...c, kind: 'garten' }, budget_eur))
+      .slice(0, ZONE_DETAILS)
+      .map((c) => c.url),
+    classifiedOffer,
+    classifiedRead,
+  );
+  errors.push(...opened.errors);
+  const adverts = new Map(opened.pages.map((p) => [p.url, p.value]));
+  const known = samePlots([
+    ...offers,
+    ...zoneCards.map((c) => {
+      const value = adverts.get(c.url);
+      return value && !value.unavailable
+        ? { ...c, text: value.text, point: value.point, price_kind: 'fest' }
+        : c;
+    }),
+  ]);
+  const zones = await zoneGardens({
+    offers: known,
+    states,
+    budget_eur,
+    fetcher,
+    pauseMs,
+    errors,
+    limits,
+  });
   const candidates = [];
+  const seen = new Set(details.pages.map((p) => p.url));
+  const market = offers.filter(
+    (o) =>
+      o.state === 'bw' &&
+      ['garten', 'gruen'].includes(o.kind) &&
+      SALE.includes(o.price_kind) &&
+      o.latitude &&
+      o.area_m2 >= 300 &&
+      o.price_eur >= 500 &&
+      o.price_eur <= budget_eur &&
+      !seen.has(o.url) &&
+      (exactSize(o.area_m2) || namedParcels(`${o.title} ${o.text}`).size),
+  );
+  for (const o of market) {
+    try {
+      candidates.push(await checkGarden(parseGarden(o), limited(fetcher, limits), budget_eur));
+    } catch (e) {
+      errors.push({ url: o.url, error: String(e.message || e).slice(0, 200) });
+    }
+  }
   for (const { url, value } of details.pages) {
     if (!value || value.unavailable) continue;
     const { latitude, longitude, area_m2, price_eur, location, age_days, old_price_eur } =
@@ -250,7 +396,12 @@ export async function findGardens({
       named(a) - named(b) ||
       a.offer.price_eur / a.offer.area_m2 - b.offer.price_eur / b.offer.area_m2,
   );
-  return { cards: cards.length, candidates, errors };
+  return {
+    cards: cards.length,
+    candidates,
+    ...(states.length ? { zones: zones.out, zone_wanted: zones.wanted } : {}),
+    errors,
+  };
 }
 
 const NAMES = {
@@ -261,7 +412,52 @@ const NAMES = {
 };
 const euro = (v) => `${Math.round(v).toLocaleString('de-DE')} €`;
 
-export function gardensMarkdown({ cards, candidates, errors }) {
+function zoneSection(zones) {
+  const cell = (t) => String(t ?? '').replace(/[|[\]\n]/g, ' ');
+  const row = (c) =>
+    `| [${cell(c.offer.title).slice(0, 70)}](${c.offer.url}) | ${cell(c.offer.location)} | ${euro(c.offer.price_eur)} | ${c.offer.area_m2} m² | ${c.zone_kind} | ${c.value_m2} €/m² | ${c.share_pct} % | ${c.offer.age_days ?? '–'} | ${c.max_price_eur ? euro(c.max_price_eur) : '–'} | ${cell([...(c.parcels.length ? [c.parcels.join(', ')] : []), ...gardenNotes(c.offer)].join('; '))} |`;
+  const table = (list) =>
+    list.length
+      ? [
+          '| Anzeige | Ort | Preis | Fläche | Zone | Wert | Preis/Wert | Tage im Netz | Höchstpreis | Flurstück, Hinweise |',
+          '|---|---|---|---|---|---|---|---|---|---|',
+          ...list.map(row),
+        ]
+      : ['Keines.'];
+  const counts = Object.entries(Object.groupBy(zones, (c) => c.offer.state)).map(
+    ([state, list]) =>
+      `| ${STATE_NAMES[state]} | ${list.length} | ${list.filter((c) => c.zone_kind).length} | ${list.filter((c) => c.share_pct < ZONE_LIMITS.share * 100).length} |`,
+  );
+  const inZone = zones.filter((c) => c.zone_kind);
+  return [
+    '',
+    '# Gartenzonen (Thüringen, Brandenburg, Berlin, Sachsen)',
+    '',
+    `Kategorie: ${ZONE_CATEGORY}. Kein Angebot gilt damit als bestanden.`,
+    '',
+    '| Land | geprüft | in Gartenzone | unter 60 % |',
+    '|---|---|---|---|',
+    ...counts,
+    ...['Zuerst ansehen', 'Lohnt eine Rückfrage'].flatMap((name) => [
+      '',
+      `## ${name}`,
+      '',
+      ...table(inZone.filter((c) => c.list === name)),
+    ]),
+    '',
+    '## Weitere Treffer in Gartenzonen',
+    '',
+    ...table(inZone.filter((c) => !c.list)),
+    '',
+    '## Ohne eindeutige Zone',
+    '',
+    ...zones
+      .filter((c) => !c.zone_kind)
+      .map((c) => `- [${cell(c.offer.title).slice(0, 70)}](${c.offer.url}): ${c.reasons[0]}`),
+  ];
+}
+
+export function gardensMarkdown({ cards, candidates, zones, errors }) {
   const shown = candidates.filter((c) => c.verdict !== 'REJECT' && c.matches.length);
   const line = (c) => {
     const one = c.matches.length === 1 ? c.matches[0] : null;
@@ -284,6 +480,7 @@ export function gardensMarkdown({ cards, candidates, errors }) {
       : ['Kein Angebot trägt nachweislich seinen Preis.', '']),
     '- Vor dem Kauf: Bebauungsplan mit Baufenster, Hang, Zufahrt, Leitungen und Grundbuch. Ein Flächennutzungsplan allein gibt kein Baurecht.',
     '- Ohne unabhängige Gegenprüfung nach AGENTS.md keine Empfehlung.',
+    ...(zones ? zoneSection(zones) : []),
     ...(errors.length
       ? ['', '## Nicht lesbar', '', ...errors.map((e) => `- ${e.url}: ${e.error}`)]
       : []),

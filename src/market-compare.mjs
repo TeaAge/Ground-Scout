@@ -8,6 +8,14 @@ import { courtHints } from './court-details.mjs';
 import { assess, MARKET, NO_KIND } from './market-scan.mjs';
 import { judgeParking, parkingTerms } from './parking-finder.mjs';
 import { exactSize, namedParcels } from './plot-finder.mjs';
+import {
+  ZONE_CATEGORY,
+  ZONE_LIMITS,
+  ZONE_STATES,
+  checkZoneGarden,
+  gardenNotes,
+  limited,
+} from './zone-gardens.mjs';
 import { plotWarnings } from './plot-warnings.mjs';
 
 const REFUSED = /\b(?:401|403|429)\b|captcha/i;
@@ -138,23 +146,34 @@ export async function localValues(offers, { fetcher, pauseMs, errors, today, log
   });
 }
 
-// Gardens in Baden-Württemberg: parcel and land-use plan as in the garden search.
+const gardenLot = (o) =>
+  o.latitude &&
+  !o.checked_at &&
+  forSale(o) &&
+  o.price_eur > 0 &&
+  o.area_m2 >= 100 &&
+  (exactSize(o.area_m2) || namedParcels(`${o.title} ${o.text}`).size);
+
+// Gardens in Baden-Württemberg: parcel and land-use plan as in the garden search. Elsewhere: the
+// garden zone of the official values.
 export async function gardenChecks(offers, { budget_eur, fetcher, pauseMs, errors, today, log }) {
   const open = offers
     .filter(
       (o) =>
-        o.kind === 'garten' &&
-        o.state === 'bw' &&
-        o.latitude &&
-        !o.checked_at &&
-        forSale(o) &&
-        o.area_m2 >= 100 &&
-        (exactSize(o.area_m2) || namedParcels(`${o.title} ${o.text}`).size),
+        gardenLot(o) &&
+        ((o.state === 'bw' && o.kind === 'garten') ||
+          (ZONE_STATES.includes(o.state) && ['garten', 'gruen'].includes(o.kind))),
     )
     .sort((a, b) => a.eur_m2 - b.eur_m2);
   log(`Gartenprüfung für ${Math.min(open.length, MARKET.garden_checks)} Angebote`);
+  const ask = limited(fetcher);
+  const cache = new Map();
   await perState(open, MARKET.garden_checks, pauseMs, errors, 'Gartenprüfung', async (o) => {
-    const found = await checkGarden(o, fetcher, budget_eur);
+    if (o.state !== 'bw') {
+      applyZone(o, await checkZoneGarden(o, ask, { budget_eur, cache }), today);
+      return;
+    }
+    const found = await checkGarden(o, ask, budget_eur);
     const verdict = { PASS: 'MAX_BID', MAX_BID: 'MAX_BID', UNKNOWN: 'UNKNOWN', REJECT: 'REJECT' };
     Object.assign(
       o,
@@ -168,6 +187,25 @@ export async function gardenChecks(offers, { budget_eur, fetcher, pauseMs, error
       { checked_at: today },
     );
   });
+}
+
+// A zone says what comparable gardens are worth, not that this one passes.
+export function applyZone(o, found, today) {
+  Object.assign(o, {
+    status: 'nicht prüfbar',
+    max_price_eur: null,
+    checked_at: today,
+    reasons: [...found.reasons, ...gardenNotes(o)],
+  });
+  // Land for recreation homes is no yardstick for a garden.
+  if (!found.zone_kind || found.zone_kind === 'erholung') return o;
+  Object.assign(o, {
+    zone_kind: found.zone_kind,
+    value_eur_m2: found.value_m2,
+    value_source: 'Gartenzone',
+    ...(found.sure ? {} : { parcel_doubt: `Flurstück unbestätigt, ${ZONE_CATEGORY}.` }),
+  });
+  return o;
 }
 
 // Forests in the states with a readable land register: measured where the advert places them.
@@ -282,7 +320,7 @@ export function comparisonOf(o) {
   if (o.value_eur_m2)
     return against(
       o.value_eur_m2,
-      `dem Richtwert ${num(o.value_eur_m2)} €/m² (${o.value_source ? `${o.value_source}, nicht amtlich, Punkt der Anzeige` : o.parcel_doubt ? 'Flurstück unsicher' : 'Flurstück'})`,
+      `dem Richtwert ${num(o.value_eur_m2)} €/m² (${o.zone_kind ? ZONE_CATEGORY : o.value_source ? `${o.value_source}, nicht amtlich, Punkt der Anzeige` : o.parcel_doubt ? 'Flurstück unsicher' : 'Flurstück'})`,
     );
   const mixed = mixedUse(o);
   if (mixed) {
@@ -322,6 +360,11 @@ const KNOCKOUT =
   /nachverkauf|versteiger|auktion|mindestgebot|höchstgebot|\bgebot|miteigentum|\banteil|erbbau|erbpacht|pachtgrund|nicht bebaubar|keine? (?:zufahrt|zuwegung|zugang)|gefangenes|altlast|deponie|überschwemmungsgebiet|abriss|unland|ab-preis|preis je|pro m²|je m²/i;
 export const worthALook = (o) =>
   o.compare?.diff_pct <= -MARKET.clear_gap_pct &&
+  // Against a garden zone the price has to be lower still, and allotments are not sold freely.
+  (!o.zone_kind ||
+    (o.zone_kind !== 'kleingarten' &&
+      o.zone_kind !== 'sonstige' &&
+      o.compare.diff_pct <= (ZONE_LIMITS.share - 1) * 100)) &&
   o.price_kind === 'fest' &&
   !o.area_unsure &&
   o.status !== 'abgelehnt' &&
