@@ -177,7 +177,7 @@ Nutzungsbedingungen (gelesen am 25.12.2026, keine Rechtsberatung): `kleinanzeige
 Stand 25.12.2026:
 
 - Niedersachsen: Flurstücke, Luftbild und Richtwert (`opendata.lgln.niedersachsen.de`) gesperrt, kein erlaubter Ersatz gefunden. Angebote dort sind `nicht prüfbar`, nicht abgelehnt.
-- Hessen: Richtwert und Luftbild gesperrt. Flurstücke liefert der INSPIRE-Dienst auf `inspire-hessen.de` (Nummer, Fläche, Grenze), ohne Gemarkungsnamen und Nutzung: Zufahrt und Wald selbst prüfen. Hang und Hochwasser laufen weiter.
+- Hessen: Richtwert und Luftbild gesperrt. Flurstücke liefert der INSPIRE-Dienst auf `inspire-hessen.de` (Nummer, Fläche, Grenze); Gemarkungsnamen und Flur-Bezugspunkte kommen aus dessen Gemarkungsebene (`ergebnis/gemarkungen/he.json`, 180 Tage). Die Nutzung fehlt: Zufahrt und Wald selbst prüfen. Hang und Hochwasser laufen weiter.
 - Nordrhein-Westfalen: Flurstücks- und Luftbilddienst antworteten nicht (502, Verbindungsabbruch); beim nächsten Lauf erneut versuchen.
 - Rheinland-Pfalz: Der Flurstücksdienst wurde bei dieser Umstellung nicht geprüft; es gilt seine robots.txt beim Lauf.
 - `zvgscout.com` nennt Flur, Flurstück und Größe von Gerichtslosen, sperrt automatische Abrufe aber teils mit 403 (25.12.2026): nur selbst im Browser nachschlagen. Nötig, weil Flächen bei zvg-pilot falsch sein können (31.422 statt 2.039 m²); Gerichtswerte unter 0,15 €/m² gelten deshalb als unglaubhaft.

@@ -8,7 +8,8 @@ export const CADASTRE = {
     picture: ['https://isk.geobasis-bb.de/mapproxy/dop20c/service/wms', 'bebb_dop20c'],
   },
   // The Hessian ALKIS WFS closes itself to programs; the INSPIRE service of the same survey
-  // office is open, but names neither the village nor what the land is used for.
+  // office is open. Its parcels carry only codes (the names come from its zoning layer, see
+  // hesse-zoning.mjs) and nothing says what the land is used for.
   he: {
     parcels:
       'https://inspire-hessen.de/ows/services/org.2.07247d95-adc7-4c7d-9c7a-ed17af855317_wfs',
@@ -146,6 +147,8 @@ function readInspire(xml) {
       return {
         number: get('label'),
         district: `Gemarkung ${reference.slice(2, 6)}`,
+        // State, district and Flur, the key of the zoning layer.
+        flur_ref: reference.slice(0, 9),
         municipality: '',
         section: reference.slice(6, 9).replace(/^0*(?=\d)/, ''),
         area_m2: Math.round(Number(get('areaValue'))) || 0,

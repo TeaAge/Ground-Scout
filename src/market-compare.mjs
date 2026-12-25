@@ -7,7 +7,7 @@ import { evaluateForest, findForestLot, mapBytes, readStand } from './forest.mjs
 import { checkGarden } from './garden-finder.mjs';
 import { farmPlaceValue, PLACE_SOURCE } from './land-values.mjs';
 import LEVELS from './land-price-levels.json' with { type: 'json' };
-import { courtHints } from './court-details.mjs';
+import { courtHints, shareOnly } from './court-details.mjs';
 import { assess, MARKET, NO_KIND } from './market-scan.mjs';
 import { judgeParking, parkingTerms } from './parking-finder.mjs';
 import { exactSize, namedParcels } from './plot-finder.mjs';
@@ -439,6 +439,7 @@ export const worthALook = (o) =>
   !o.parcel_doubt &&
   !o.place_conflict &&
   !o.faults?.length &&
+  !shareOnly(o) &&
   o.point_facts?.flood !== 'rot' &&
   !steep(o.slope_coarse_pct) &&
   !KNOCKOUT.test(`${o.title} ${o.text} ${o.note ?? ''}`);

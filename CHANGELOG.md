@@ -4,6 +4,7 @@ Neueste Änderungen zuerst. Ältere Prüfberichte liegen in [docs/archiv](docs/a
 
 ## Investitionssuche für kleine Budgets
 
+- Hessische Lose mit Flur und Flurstück werden gezielt über Gemarkung und Flur im Kataster gesucht, Gemarkungen stehen mit Namen da; Gerichtslose rechnen mit mindestens 200 € statt 450 € Nebenkosten ohne Notar, und reine Miteigentumsanteile stehen nicht mehr in den Losen-Listen.
 - Vergleichswerte: amtliche Waldwerte für Rheinland-Pfalz und sechs hessische Kreise sowie Grünland Rheinland-Pfalz ergänzt; Lose über dem Vergleichswert zählt der Bericht als „kein Abstand“, getrennt von Losen ohne Vergleichswert.
 - Marktlauf: neue Liste „Gerichtslose im Budget, nach Abstand zum Vergleichswert“; „Land- und Forstwirtschaft“ ist eigene Art statt „sonstiges“, Lose ohne Koordinate werden über einen eindeutigen Ort im Kataster gesucht. Behoben: laufende Garagenmiete galt als erhofft; statt „Prüfumfang erreicht“ steht der echte Grund, und ein ausgefallener Nebendienst lässt nur seinen Teil offen (ohne Hang oder Hochwasser nie bestanden).
 - Marktlauf: Detailseiten von zvnow gelten 30 Tage weiter, 30 der 80 Seiten je Lauf bleiben für Lose ohne Flurstücksnummer. Markt und Stellplätze rechnen mit dem deutschen Kalendertag.

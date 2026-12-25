@@ -22,6 +22,7 @@ import {
   judgeCourtPackages,
   judgeCourtParking,
   PACKAGE,
+  shareOnly,
   UNREAD_COURT,
   unreadCourt,
 } from './court-details.mjs';
@@ -1760,6 +1761,7 @@ export function courtGaps(offers, budget_eur, today = germanDay()) {
     .filter(
       (o) =>
         o.kind !== 'garage' &&
+        !shareOnly(o) &&
         o.deadline >= today &&
         o.compare?.diff_pct < 0 &&
         !o.area_odd &&
@@ -1802,7 +1804,7 @@ export function courtGapSection({ offers, budget_eur }, { shown = 25, today } = 
           ...rows,
         ].join('\n')
       : 'Keine.',
-    `Übrige Gerichtslose im Budget, nicht abgelehnt und nicht in dieser Liste: ${total - rows.length}. Davon ohne Vergleichswert: ${unknown}; kein Abstand (nicht unter dem Vergleichswert): ${dearer}; unter dem Vergleichswert, aber nicht gezeigt (Termin, Wasser, Hang, Fläche, Garage oder Listenlänge): ${total - rows.length - unknown - dearer}. Alle mit Daten in daten.json.`,
+    `Übrige Gerichtslose im Budget, nicht abgelehnt und nicht in dieser Liste: ${total - rows.length}. Davon ohne Vergleichswert: ${unknown}; kein Abstand (nicht unter dem Vergleichswert): ${dearer}; unter dem Vergleichswert, aber nicht gezeigt (Termin, Wasser, Hang, Fläche, Anteil, Garage oder Listenlänge): ${total - rows.length - unknown - dearer}. Alle mit Daten in daten.json.`,
   ];
 }
 

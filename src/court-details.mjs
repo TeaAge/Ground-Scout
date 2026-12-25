@@ -137,6 +137,35 @@ function loads(text) {
 export const isUnitShare = (share) =>
   Number(/\/\s*([\d.]+)/.exec(share ?? '')?.[1]?.replaceAll('.', '')) > 24;
 
+// The lot is a fraction of the ground: its size and value do not fit each other. A garage or unit
+// with its share of the ground is the normal case, and so are all shares auctioned together.
+const SHARE_SAID = [
+  /Bruchteil:?\s*(?:\d+\s*x\s*)?\d+\/\d/giu,
+  /(?<![\d/.])\d{1,2}\/\d{1,2}(?:tel)?\s*-?\s*(?:ideelle[rn]?\s+)?(?:(?:Mit)?eigentums?-?)?anteil/giu,
+  /(?<![\p{L}])Anteil:?\s+(?:von\s+)?\d{1,4}\/\d/giu,
+  /ideelle[rn]?\s+(?:\d{1,2}\/\d{1,2}\s+)?(?:(?:Mit)?eigentums?)?(?:anteil|hälfte)|hälftige[nrsm]?\s+(?:\p{L}+\s+)?(?:(?:mit)?eigentum|anteil)|hälfteanteil|miteigentumsanteil\s+(?:von|an)\s/giu,
+  /(?<!(?:östliche|westliche|nördliche|südliche|vordere|hintere|obere|untere|andere)[nr]?\s)hälfte\s+(?:des|eines|an\s+(?:dem|einem))\s+(?:grundstück|flurstück|acker)\p{L}*(?!\s+(?:ist|sind|liegt|besteht|wird\s+als))/giu,
+];
+// "sowie 1/14 an einer Wegefläche": a share that only comes with the lot.
+const COMES_WITH =
+  /(?:sowie|nebst|zuzüglich|inklusive|einschließlich|mitverkauft wird|zum angebot gehört)\s+(?:(?:der|ein|einem|einen)\s+)?(?:ideellen?\s+)?(?:\d+\/\d+(?:tel)?\s*-?\s*)?(?:ideellen?\s+)?$/iu;
+const ALL_SHARES =
+  /(?<!nicht\s)(?<![\p{L}])(?:beide[rn]?|sämtliche[rn]?|alle[rn]?)\s+(?:\p{L}+\s+){0,2}(?:(?:mit)?eigentums?anteile|anteile|hälften)|Bruchteil:?\s*1\/1(?!\d)|(?:zu\s+)?je\s+(?:zur\s+hälfte|(?:zu\s+)?1\/2)|Anteil Schuldner zu 1(?!\d)[\s\S]*Anteil Schuldner zu 2(?!\d)/iu;
+const UNIT = /teileigentum|sondereigentum|weg-anteil/iu;
+
+const shareText = (o) => `${o.title} ${o.text} ${o.note ?? ''}`;
+export const allSharesSold = (o) => ALL_SHARES.test(shareText(o));
+export function shareOnly(o) {
+  const said = shareText(o);
+  if (o.kind === 'garage' || isParkingLot(o) || UNIT.test(said) || allSharesSold(o)) return false;
+  return (
+    Boolean(o.court?.warnings?.some((w) => /Miteigentumsanteil/.test(w))) ||
+    SHARE_SAID.some((p) =>
+      [...said.matchAll(p)].some((m) => !COMES_WITH.test(said.slice(0, m.index))),
+    )
+  );
+}
+
 export function courtFacts(detail) {
   const text = String(detail.text ?? '').replace(/\s+/g, ' ');
   const { ko, warnings } = loads(text);

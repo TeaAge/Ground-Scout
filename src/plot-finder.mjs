@@ -31,6 +31,7 @@ import {
 import { fetchPublic } from './network.mjs';
 import { withAge, youngerThan } from './offer-age.mjs';
 import { homeValue, pointAt } from './point-facts.mjs';
+import { nameDistricts, zoningStore } from './hesse-zoning.mjs';
 
 export const PLOT_FINDER = {
   // Auctions in the east bring 47 to 80 % of the official value; a private seller does no better.
@@ -592,7 +593,19 @@ export function streetOfLocation(location) {
     : null;
 }
 
-export async function findParcels(offer, fetcher) {
+// Hessian parcels carry a code only: the found ones get their district's name, where it can be read.
+export async function findParcels(offer, fetcher, districts = zoningStore()) {
+  const found = await parcelsOffered(offer, fetcher);
+  if (offer.state === 'he')
+    try {
+      await nameDistricts(found.flat(), fetcher, districts);
+    } catch (e) {
+      if (e.code === 'LIMIT') throw e;
+    }
+  return found;
+}
+
+async function parcelsOffered(offer, fetcher) {
   const zone = zoneOf(offer.state);
   const spot = toUTM(offer.point ?? { lat: offer.latitude, lon: offer.longitude }, zone);
   const said = [offer.title, offer.text, streetOfLocation(offer.location)].join(' ');
@@ -916,7 +929,7 @@ export function judgePlot({
         : []),
       matches.length > 1
         ? `${matches.length} Flurstücke dieser Größe in Bauland-Zonen (${worst.value.eur_m2} bis ${top} €/m²): Lage beim Verkäufer erfragen. Gerechnet mit dem niedrigsten Richtwert.`
-        : `Flurstück ${(worst.parcels ?? [worst.parcel]).map((p) => p.number).join(' und ')}, Gemarkung ${worst.parcel.district}, über die Fläche gefunden: beim Verkäufer bestätigen lassen.`,
+        : `Flurstück ${(worst.parcels ?? [worst.parcel]).map((p) => p.number).join(' und ')}, Gemarkung ${worst.parcel.district.replace(/^Gemarkung /, '')}, über die Fläche gefunden: beim Verkäufer bestätigen lassen.`,
       ...(openLand
         ? [
             'Laut Kataster heute Grünland oder Garten: Baurecht vor dem Kauf bei der Gemeinde klären.',

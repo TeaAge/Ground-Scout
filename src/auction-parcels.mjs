@@ -4,6 +4,7 @@ import TOWNS from './towns.json' with { type: 'json' };
 import { distanceKm, postalLocation } from './geography.mjs';
 import {
   brandenburgValue,
+  COURT_FEES_MIN_EUR,
   farmlandValue,
   leaseRent,
   monumentAt,
@@ -24,9 +25,10 @@ import {
   zoneOf,
 } from './cadastre.mjs';
 import { coarseNote } from './coarse-slope.mjs';
+import { districtByName, flurOf, zoningStore } from './hesse-zoning.mjs';
 import { lessFee, feeOf } from './commission.mjs';
 import { isLapsedLot } from './market-sources.mjs';
-import { isParkingLot } from './court-details.mjs';
+import { allSharesSold, isParkingLot, shareOnly } from './court-details.mjs';
 import { farmPlaceValue } from './land-values.mjs';
 import { fetchPublic } from './network.mjs';
 import {
@@ -160,7 +162,7 @@ export const isCandidate = (o, budget_eur = Infinity) =>
   lotStated(o).length > 0;
 
 const literal = (s) => String(s).replace(/[<>&*]/g, '');
-export function lookupURL(state, stated, spot) {
+export function lookupURL(state, stated, spot, half = 8000) {
   const [above, below] = stated.number.split('/');
   // Thuringia's register allows no filter: the surroundings of the address are read.
   if (state === 'th') return parcelsURL(state, spot, 2500);
@@ -181,7 +183,7 @@ export function lookupURL(state, stated, spot) {
       NAMESPACES: `xmlns(cp,${cp})`,
       SRSNAME: crs,
       COUNT: '2000',
-      FILTER: `<fes:Filter ${fes} xmlns:cp="${cp}" xmlns:gml="http://www.opengis.net/gml/3.2"><fes:And><fes:PropertyIsEqualTo><fes:ValueReference>cp:label</fes:ValueReference><fes:Literal>${literal(stated.number)}</fes:Literal></fes:PropertyIsEqualTo><fes:BBOX><fes:ValueReference>cp:geometry</fes:ValueReference><gml:Envelope srsName="${crs}"><gml:lowerCorner>${(x - 8000).toFixed(0)} ${(y - 8000).toFixed(0)}</gml:lowerCorner><gml:upperCorner>${(x + 8000).toFixed(0)} ${(y + 8000).toFixed(0)}</gml:upperCorner></gml:Envelope></fes:BBOX></fes:And></fes:Filter>`,
+      FILTER: `<fes:Filter ${fes} xmlns:cp="${cp}" xmlns:gml="http://www.opengis.net/gml/3.2"><fes:And><fes:PropertyIsEqualTo><fes:ValueReference>cp:label</fes:ValueReference><fes:Literal>${literal(stated.number)}</fes:Literal></fes:PropertyIsEqualTo><fes:BBOX><fes:ValueReference>cp:geometry</fes:ValueReference><gml:Envelope srsName="${crs}"><gml:lowerCorner>${(x - half).toFixed(0)} ${(y - half).toFixed(0)}</gml:lowerCorner><gml:upperCorner>${(x + half).toFixed(0)} ${(y + half).toFixed(0)}</gml:upperCorner></gml:Envelope></fes:BBOX></fes:And></fes:Filter>`,
     })}`;
   }
   const ave = 'http://repository.gdi-de.org/schemas/adv/produkt/alkis-vereinfacht/2.0';
@@ -203,7 +205,7 @@ const near = (a, b) => Math.abs(a - b) <= b * AUCTION_PARCELS.area_tolerance;
 const districtName = (s) => s.toLowerCase().replace(/[^\p{L}]/gu, '');
 
 // The one parcel that fits what was said; null with the reason where none or several do.
-export function pickParcel(list, stated, { state, spot }) {
+export function pickParcel(list, stated, { spot }) {
   let left = list.filter((p) => p.number === stated.number && p.rings.length);
   if (stated.section) left = left.filter((p) => String(p.section) === String(stated.section));
   left = left.filter((p) => {
@@ -221,7 +223,7 @@ export function pickParcel(list, stated, { state, spot }) {
   const where = `${stated.district}${stated.section ? `, Flur ${stated.section}` : ''}, Flurstück ${stated.number}`;
   return {
     parcel: null,
-    why: `${left.length ? `${left.length} Treffer` : 'Kein Treffer'} im Kataster für ${where}${state === 'he' ? ' (Dienst ohne Gemarkungsnamen)' : ''}.`,
+    why: `${left.length ? `${left.length} Treffer` : 'Kein Treffer'} im Kataster für ${where}.`,
   };
 }
 
@@ -349,7 +351,9 @@ function blockers(o) {
   return [
     ...(o.court?.ko ?? []),
     ...(o.faults ?? []),
-    ...(SHARE.test(said) || o.court?.warnings?.some((w) => /Miteigentum/.test(w))
+    ...(shareOnly(o) ||
+    (!allSharesSold(o) &&
+      (SHARE.test(said) || o.court?.warnings?.some((w) => /Miteigentum/.test(w))))
       ? ['Womöglich nur ein Anteil.']
       : []),
     ...(o.court?.built || BUILT_SAYS.test(said)
@@ -441,6 +445,7 @@ export function judgeLot(o, facts, { budget_eur = 30000 } = {}) {
       state: o.state,
       budget_eur,
       ...(premium != null && { premium_pct: premium }),
+      ...(court(o) && { fees_min_eur: COURT_FEES_MIN_EUR }),
     });
     max = lessFee(model.max_purchase_price_eur, fee) || null;
   }
@@ -511,7 +516,23 @@ export function placeSpot(o, offers = []) {
     : null;
 }
 
-async function facts(o, stated, fetcher, from = null) {
+// Hesse: the district and Flur the text names are looked up first, then the parcel inside them.
+async function hessianParcel(asked, spot, fetcher, store) {
+  const district = await districtByName(asked.district, spot, fetcher, store);
+  if (!district) return { why: `Gemarkung ${asked.district} im Kataster nicht gefunden.` };
+  const flur = asked.section ? await flurOf(district, asked.section, fetcher, store) : null;
+  if (asked.section && !flur)
+    return { why: `Flur ${asked.section} der Gemarkung ${district.name} nicht gefunden.` };
+  const at = (flur ?? district).point;
+  const { text } = await fetcher(lookupURL('he', asked, at, flur ? 3000 : 5000), REGISTER);
+  if (!/FeatureCollection/.test(text ?? '')) throw new Error('Kataster nicht lesbar');
+  const list = readParcels(text)
+    .filter((p) => p.flur_ref?.startsWith(flur?.ref ?? district.code))
+    .map((p) => ({ ...p, district: district.name }));
+  return pickParcel(list, { ...asked, district: district.name }, { spot: at });
+}
+
+async function facts(o, stated, fetcher, from = null, districts = null) {
   const state = o.state;
   const at = from ?? o;
   const spot = toUTM({ lat: at.latitude, lon: at.longitude }, zoneOf(state));
@@ -524,11 +545,12 @@ async function facts(o, stated, fetcher, from = null) {
     const s =
       stated.length === 1 && !one.area_m2 ? { ...one, area_m2: o.area_m2, soft: true } : one;
     const lookUp = async (asked) => {
+      if (state === 'he') return hessianParcel(asked, spot, fetcher, districts);
       const { text } = await fetcher(lookupURL(state, asked, spot), REGISTER);
       if (!/FeatureCollection/.test(text ?? '')) throw new Error('Kataster nicht lesbar');
       const code = codes.get(s.district);
       const list = readParcels(text).filter((p) => !code || p.district === code);
-      return pickParcel(list, asked, { state, spot });
+      return pickParcel(list, asked, { spot });
     };
     let { parcel, why } = await lookUp(s);
     // "Schönwalde-Siedlung" is a part of the Gemarkung Schönwalde; the area still has to fit.
@@ -545,7 +567,7 @@ async function facts(o, stated, fetcher, from = null) {
       return {
         why: `Flurstück ${s.number} nur über den Ort gesucht: weder Fläche noch Gemarkung bestätigt.`,
       };
-    codes.set(s.district, parcel.district);
+    if (state !== 'he') codes.set(s.district, parcel.district);
     parcels.push(parcel);
   }
   const mid = centre(parcels);
@@ -565,7 +587,8 @@ async function facts(o, stated, fetcher, from = null) {
   );
   let road_access = null;
   if (around) {
-    const key = (p) => `${p.district}|${p.section}|${p.number}`;
+    const key = (p) =>
+      p.flur_ref ? `${p.flur_ref}|${p.number}` : `${p.district}|${p.section}|${p.number}`;
     const own = new Set(parcels.map(key));
     const all = [...parcels, ...around.filter((p) => !own.has(key(p)))];
     road_access = describeLot(parcels, all).road_access;
@@ -647,6 +670,7 @@ export async function auctionParcelChecks(
     log = () => {},
     limit = AUCTION_PARCELS.lots,
     places = offers,
+    districts = zoningStore(),
   } = {},
 ) {
   const from = new Map();
@@ -685,7 +709,7 @@ export async function auctionParcelChecks(
       const found =
         stated.length > AUCTION_PARCELS.parcels_per_lot
           ? { why: `${stated.length} Flurstücke: Los zu groß für die Prüfung.` }
-          : await facts(o, stated, read, from.get(o));
+          : await facts(o, stated, read, from.get(o), districts);
       const check = found.why
         ? { status: 'nicht prüfbar', reasons: [found.why], parcels: [], max_bid_eur: null }
         : judgeLot(o, found, { budget_eur });
@@ -808,7 +832,7 @@ export function checkedLots(offers) {
       ? o.parcel_check.max_bid_eur - nextBid(o)
       : -Infinity;
   return offers
-    .filter((o) => o.parcel_check?.parcels.length)
+    .filter((o) => o.parcel_check?.parcels.length && !shareOnly(o))
     .sort(
       (a, b) =>
         (gap(b) === gap(a) ? 0 : gap(b) - gap(a)) ||
@@ -829,7 +853,11 @@ export function checkedSection(offers, shown = Infinity) {
   const rows = lots.slice(0, shown).map((o) => {
     const c = o.parcel_check;
     const asked = `${euro(o.price_eur)} ${ASKED[o.price_kind] ?? ''}${o.bid_eur ? `, Gebot ${euro(o.bid_eur)}` : ''}`;
-    return `| ${o.status} | [${safe(o.location ?? o.title)}](${o.url}) | ${num(c.area_m2)} m² | ${USE[c.use]} | ${c.value_eur_m2 ? `${num(c.value_eur_m2)} €/m²` : '–'} | ${c.max_bid_eur && o.status !== 'abgelehnt' ? euro(c.max_bid_eur) : '–'} | ${asked} | ${o.deadline ?? '–'} | ${safe(
+    // Hesse: the district of the register, where the parcel service alone gives a code.
+    const district = o.state === 'he' ? c.parcels[0].district : null;
+    const named =
+      district && !/^Gemarkung \d/.test(district) ? ` (Gemarkung ${safe(district)})` : '';
+    return `| ${o.status} | [${safe(o.location ?? o.title)}](${o.url})${named} | ${num(c.area_m2)} m² | ${USE[c.use]} | ${c.value_eur_m2 ? `${num(c.value_eur_m2)} €/m²` : '–'} | ${c.max_bid_eur && o.status !== 'abgelehnt' ? euro(c.max_bid_eur) : '–'} | ${asked} | ${o.deadline ?? '–'} | ${safe(
       [...(o.point_notes ?? []), coarseNote(o.slope_coarse_pct), ...c.reasons]
         .filter(Boolean)
         .join(' '),

@@ -353,6 +353,10 @@ export const PERMIT_FREE_M2 = {
   mv: 20000,
 };
 
+// At a court auction there is no notary: award fee and land register only. zvg-pilot names
+// costs without transfer tax of 165 € at 6.287 €, 199 € at 8.950 € and 130 € at 4.200 €.
+export const COURT_FEES_MIN_EUR = 200;
+
 // Buyer's premium of all five houses, VAT included (conditions of sale, December 2026).
 export const premiumPct = (price) =>
   price < 20000 ? 17.85 : price < 50000 ? 11.9 : price < 100000 ? 9.52 : 7.14;
@@ -481,6 +485,8 @@ export const LAND_SCHEMA = {
     budget_eur: range(1000, 500000, 30000),
     // Only for sales without the buyer's premium of the auction houses.
     premium_pct: range(0, 30),
+    // Least notary and land register cost; court lots pass COURT_FEES_MIN_EUR.
+    fees_min_eur: range(0, 5000, 450),
   },
 };
 const cents = (x) => Math.round(x * 100) / 100;
@@ -488,7 +494,7 @@ const cents = (x) => Math.round(x * 100) / 100;
 function landCase(o, { discount, months, resale }) {
   const premium = (o.price_eur * (o.premium_pct ?? premiumPct(o.price_eur))) / 100;
   const transfer = o.price_eur > 2500 ? o.price_eur * (TAX[o.state] ?? 0.065) : 0;
-  const notary = Math.max(450, o.price_eur * 0.025);
+  const notary = Math.max(o.fees_min_eur, o.price_eur * 0.025);
   const capital = o.price_eur + premium + transfer + notary;
   const labour = o.hours * o.hourly_rate_eur;
   const tax = o.income_tax_percent / 100;

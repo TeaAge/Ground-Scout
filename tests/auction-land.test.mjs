@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   brandenburgValue,
+  COURT_FEES_MIN_EUR,
   evaluateLand,
   farmlandValue,
   neededValue,
@@ -197,4 +198,12 @@ test('A running lease gives an approximate ceiling and the measured hammer price
   assert.equal(leaseRent('Erbbauzins mtl. ca. € 65'), null);
   assert.equal(leaseRent('Die Jahresnettopacht beträgt insgesamt ca. € 380 und'), 380);
   assert.equal(leaseDeal({ text: 'Acker, Jahrespacht: € 900', limit_eur: 2000 }), null);
+});
+
+test('a court lot pays no notary: at least 200 € instead of 450 €', () => {
+  const small = { price_eur: 4000, area_m2: 2000, value_eur_m2: 4, state: 'sn' };
+  const house = evaluateLand({ ...small, premium_pct: 0 });
+  const court = evaluateLand({ ...small, premium_pct: 0, fees_min_eur: COURT_FEES_MIN_EUR });
+  assert.equal(house.base.capital_eur - court.base.capital_eur, 250);
+  assert.ok(court.max_purchase_price_eur > house.max_purchase_price_eur);
 });

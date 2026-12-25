@@ -1,6 +1,6 @@
 // Repeated dates where the value limits are gone: land, garages and yards without a dwelling,
 // whatever the court's valuation. Everything here follows from stored facts, without requests.
-import { evaluateLand, neededValue } from './auction-land.mjs';
+import { COURT_FEES_MIN_EUR, evaluateLand, neededValue } from './auction-land.mjs';
 import { saysBuildable } from './auction-parcels.mjs';
 import { TAX } from './core.mjs';
 import { evaluatePlot, PLOT_MODEL_SCHEMA } from './court-plots.mjs';
@@ -45,6 +45,7 @@ export function budgetBid(o, budget_eur, use) {
     state,
     budget_eur,
     premium_pct: 0,
+    fees_min_eur: COURT_FEES_MIN_EUR,
   }).max_purchase_price_eur;
 }
 
@@ -60,6 +61,7 @@ export function neededAt(o, bid, budget_eur, use) {
         state,
         budget_eur,
         premium_pct: 0,
+        fees_min_eur: COURT_FEES_MIN_EUR,
       },
       // Gardens and small plots need far more than farmland.
       { up_to_cent: 100_000 },
