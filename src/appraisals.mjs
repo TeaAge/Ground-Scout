@@ -70,6 +70,28 @@ export function parseAppraisalPage(html) {
   return null;
 }
 
+// Entries of the land register by kind only: their full words name people.
+const BURDENS = [
+  [/wohn(?:ungs)?recht|nießbrauch|leibgeding|altenteil/i, 'Wohnrecht oder Nießbrauch'],
+  [/erbbau/i, 'Erbbaurecht'],
+  [/wege?recht|geh-|fahrt?recht|überfahrt/i, 'Wegerecht'],
+  [/leitung|kanal|mast|gashochdruck|trafo|ferngas/i, 'Leitungsrecht'],
+  [/nutzungsbeschränkung|bebauungsverbot|unterlassung|baubeschränkung/i, 'Nutzungsbeschränkung'],
+  [/vorkaufsrecht/i, 'Vorkaufsrecht'],
+  [/reallast|rente/i, 'Reallast'],
+  [/sanierung|umlegung|flurbereinigung|entwicklungsvermerk/i, 'Sanierung oder Bodenordnung'],
+  [/auflassungsvormerkung|eigentumsvormerkung|rückauflassung/i, 'Vormerkung'],
+  [/dienstbarkeit/i, 'Dienstbarkeit'],
+];
+export const burdenKinds = (entries) => [
+  ...new Set(
+    (entries ?? [])
+      .map((e) => (typeof e === 'string' ? e : JSON.stringify(e ?? '')))
+      .map((e) => BURDENS.find(([re]) => re.test(e))?.[1])
+      .filter(Boolean),
+  ),
+];
+
 // Lots need `postcode` and `case_number`; returns a map from lot id to { url, ...appraisal }.
 export async function appraisalsFor(lots, { fetcher = fetchPublic, ...read } = {}) {
   const found = new Map();

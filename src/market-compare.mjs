@@ -381,6 +381,19 @@ const NOT_FARM =
   /reb(?:land|fläche|grundstück)|wein(?:berg|garten)(?:fläche|grundstück)|\((?:wein(?:berg|garten)|unland|weg)\)|(?<!\p{L})unland(?!\p{L})|wasserfläche|verkehrsfläche|wegefläche/iu;
 
 // How far the price lies from the best yardstick that exists for this offer.
+// The land value the court or its appraiser names for the lot itself.
+export function appraiserValue(o) {
+  const text =
+    /Bodenrichtwert\s*(?:von|:|ca\.)*\s*(\d{1,3}(?:,\d{1,2})?)\s*(?:€|Euro|EUR)\s*(?:\/|je|pro)\s*(?:m²|m2|qm)/i.exec(
+      `${o.title ?? ''} ${o.text ?? ''}`,
+    )?.[1];
+  const eur_m2 = o.facts?.land_value_eur_m2 ?? (text && Number(text.replace(',', '.')));
+  // A two-figure value beside a field or a wood is that of the next houses.
+  const farm = ['acker', 'gruen', 'wald', 'landforst'].includes(o.kind);
+  if (!(eur_m2 > 0) || (farm && eur_m2 > 20)) return null;
+  return { eur_m2, of: o.facts?.land_value_eur_m2 ? 'laut Gutachtenauszug' : 'laut Gerichtstext' };
+}
+
 export function comparisonOf(o) {
   if (!forSale(o) || !(o.price_eur > 0)) return null;
   // The commission is part of what the land costs.
@@ -416,6 +429,12 @@ export function comparisonOf(o) {
     return against(
       o.value_eur_m2,
       `dem Richtwert ${num(o.value_eur_m2)} €/m² (${o.zone_kind ? ZONE_CATEGORY : o.value_source === PLACE_SOURCE ? 'niedrigster Wert, über den Ort zugeordnet' : o.value_source ? `${o.value_source}, nicht amtlich, Punkt der Anzeige` : o.parcel_doubt ? 'Flurstück unsicher' : 'Flurstück'})`,
+    );
+  const said = appraiserValue(o);
+  if (said)
+    return against(
+      said.eur_m2,
+      `dem Bodenrichtwert ${num(said.eur_m2)} €/m² ${said.of} (ungeprüft, Zone und Nutzung bestätigen)`,
     );
   const mixed = mixedUse(o);
   if (mixed) {
@@ -499,6 +518,7 @@ export function hintsOf(o) {
   const said = `${o.title} ${o.text ?? ''}`;
   return [
     ...courtHints(o),
+    o.facts?.burdens?.length && `Grundbuch laut Gutachtenauszug: ${o.facts.burdens.join(', ')}`,
     reviewLine(o),
     o.repeat,
     ...(o.point_notes ?? []),

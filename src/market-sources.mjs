@@ -5,6 +5,7 @@ import { bimaPage } from './adapters.mjs';
 import { ENDED_URL, afterSale, collect, diiaEnded } from './diia-sales.mjs';
 import REGIONS from './classified-regions.json' with { type: 'json' };
 import { AMOUNT, clean, deNumber, wholeNumber, withoutNoLeasehold } from './core.mjs';
+import { burdenKinds, parseAppraisalPage } from './appraisals.mjs';
 import { appraisalOf, isUnitShare } from './court-details.mjs';
 import { courtLots, parseCourtLot } from './court-flats.mjs';
 import { splitLot, statedTotal } from './court-split.mjs';
@@ -574,6 +575,14 @@ function noticeOf(said) {
 
 // Detail page of a forced sale: size, parcel, and the appraiser's words up to the land register.
 export function zvnowDetail(html) {
+  const page = parseAppraisalPage(html);
+  const facts = page && {
+    ...(page.land_value_eur_m2 && { land_value_eur_m2: page.land_value_eur_m2 }),
+    burdens: burdenKinds(page.encumbrances),
+  };
+  return { ...registerDetail(html), ...(facts && { facts }) };
+}
+function registerDetail(html) {
   const document = dom(html);
   document.querySelectorAll('script,style').forEach((x) => x.remove());
   // Neighbouring elements have no space between them in the plain text.

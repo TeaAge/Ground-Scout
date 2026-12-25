@@ -5,7 +5,7 @@ import {
   garageRentLevel,
   groupAuctionGarages,
 } from '../src/auction-garages.mjs';
-import { appraisalsFor, caseKey, parseAppraisalPage } from '../src/appraisals.mjs';
+import { appraisalsFor, burdenKinds, caseKey, parseAppraisalPage } from '../src/appraisals.mjs';
 import {
   cheapPlots,
   evaluatePlot,
@@ -852,6 +852,15 @@ test('appraisals: extracts are read and matched by case and postcode', async () 
   assert.equal(page.land_value_eur_m2, 50);
   assert.deepEqual(page.deductions, [{ eur: 1500, note: 'Rodung' }]);
   assert.equal(parseAppraisalPage('<html></html>'), null);
+  // Entries of the register name people: only their kind is kept.
+  assert.deepEqual(
+    burdenKinds([
+      'Zwangsversteigerungsvermerk',
+      'Beschränkte persönliche Dienstbarkeit (Nutzungsbeschränkung) für Erika Muster',
+      { text: 'Wegerecht' },
+    ]),
+    ['Nutzungsbeschränkung', 'Wegerecht'],
+  );
   const url = 'https://www.zvnow.de/zwangsversteigerungen/bauplatz-67822-kalkofen.a1';
   const seen = [];
   const fetcher = async (u) => {

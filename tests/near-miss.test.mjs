@@ -10,6 +10,7 @@ import {
 import { buildingsOn } from '../src/garden-zones.mjs';
 import { keepByHand } from '../src/investment-hunt.mjs';
 import {
+  appraiserValue,
   comparisonOf,
   districtOf,
   districtsOf,
@@ -189,4 +190,24 @@ test('a postcode of another state gives no district', async () => {
   const fetcher = async () => ({ text: JSON.stringify([{ district: { key: '05515' } }]) });
   await districtsOf(offers, { fetcher, pauseMs: 0, errors: [], log() {} });
   assert.equal(offers[0].district, undefined);
+});
+
+test('the land value named by the court or its appraiser is a yardstick of its own', () => {
+  const lot = {
+    state: 'th',
+    kind: 'landforst',
+    price_kind: 'verkehrswert',
+    title: 'land- und forstwirtschaftlich genutztes Grundstück',
+    text: 'Landwirtschaftsfläche, Bodenrichtwert 1,05 Euro/qm',
+    price_eur: 1000,
+    area_m2: 2000,
+    eur_m2: 0.5,
+  };
+  assert.deepEqual(appraiserValue(lot), { eur_m2: 1.05, of: 'laut Gerichtstext' });
+  assert.match(comparisonOf(lot).text, /52 % unter dem Bodenrichtwert 1,05 .*kein Kaufpreis/);
+  const facts = { land_value_eur_m2: 2.1, burdens: ['Wegerecht'] };
+  assert.equal(comparisonOf({ ...lot, facts }).value, 2.1);
+  assert.ok(hintsOf({ ...lot, facts }).some((h) => /Gutachtenauszug: Wegerecht/.test(h)));
+  // The value of the houses next door is none for a field.
+  assert.equal(appraiserValue({ ...lot, facts: { land_value_eur_m2: 85 } }), null);
 });

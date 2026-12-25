@@ -905,6 +905,7 @@ export async function copyDetails(
     }
     o.zvnow_read = found;
     if (found.notice) o.notice ??= found.notice;
+    if (found.facts) o.facts = found.facts;
     copy.text ||= found.text;
     if (!sameLotSize(o, found)) continue;
     o.area_m2 ||= found.area_m2;
@@ -962,6 +963,7 @@ export async function addAreas(offers, read, budget_eur, { pages = {}, today } =
     if (page?.text) o.text = page.text;
     if (page?.basis) o.area_basis = page.basis;
     if (page?.notice) o.notice = page.notice;
+    if (page?.facts) o.facts = page.facts;
     o.deadline ??= page?.notice?.deadline ?? null;
   }
   return open.length;
@@ -1122,6 +1124,11 @@ export async function scanMarket({
       max: MARKET.zvnow_details - zvnowRead,
     });
   for (const o of all) settleCopies(o);
+  // The court says only "farm or forest land"; the words of the detail page name the use.
+  for (const o of all.filter((x) => x.kind === 'landforst')) {
+    const kind = kindOf(o);
+    if (['acker', 'gruen', 'wald'].includes(kind)) o.kind = kind;
+  }
   for (const o of all) applyCourt(o);
   // The middle price per square metre of every kind, including offers above the budget.
   const medians = {};
