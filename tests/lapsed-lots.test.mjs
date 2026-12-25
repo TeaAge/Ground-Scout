@@ -158,4 +158,8 @@ test('expectation land is valued as open land, small gardens still get a needed 
   });
   for (const r of rows) assert.ok(r.needed_eur_m2 > 0, r.url);
   assert.ok(rows.find((r) => r.url.endsWith('/g')).needed_eur_m2 > 20);
+  // Even at the court's own value only a part of it may be bid.
+  for (const r of rows)
+    assert.ok(r.at_valuation_eur === null || r.at_valuation_eur < r.valuation_eur, r.url);
+  assert.ok(rows.some((r) => r.at_valuation_eur > 1000));
 });

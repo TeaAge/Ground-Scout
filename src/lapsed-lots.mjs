@@ -6,6 +6,7 @@ import { TAX } from './core.mjs';
 import { evaluatePlot, PLOT_MODEL_SCHEMA } from './court-plots.mjs';
 import { PLOT_FINDER } from './plot-finder.mjs';
 import { farmPlaceValue, buildingPlaceValue } from './land-values.mjs';
+import { reviewLine } from './lot-reviews.mjs';
 import { landLevel } from './market-compare.mjs';
 import { isLapsedLot } from './market-sources.mjs';
 
@@ -89,6 +90,34 @@ export function neededAt(o, bid, budget_eur, use) {
   return high / 100;
 }
 
+// The highest bid that meets the rule if the land sells for what the court says it is worth.
+export function bidAtValuation(o, budget_eur, use) {
+  if (!(o.area_m2 >= 100) || !(o.price_eur >= 1000)) return null;
+  const state = stateOf(o);
+  const max = isBuilding(o, use)
+    ? evaluatePlot({
+        price_eur: 1000,
+        resale_eur: Math.min(
+          PLOT_MODEL_SCHEMA.properties.resale_eur.maximum,
+          Math.max(1000, Math.round(o.price_eur * PLOT_FINDER.resale_share)),
+        ),
+        state,
+        purchase_fee_pct: 2,
+        income_tax_percent: 35,
+        budget_eur,
+      }).max_purchase_price_eur
+    : evaluateLand({
+        price_eur: 500,
+        area_m2: o.area_m2,
+        value_eur_m2: Math.min(1000, Math.max(0.05, o.price_eur / o.area_m2)),
+        state,
+        budget_eur,
+        premium_pct: 0,
+        fees_min_eur: COURT_FEES_MIN_EUR,
+      }).max_purchase_price_eur;
+  return max ? Math.floor(max / 100) * 100 : null;
+}
+
 // A rough value of the district or village, for orientation only.
 export function roughValue(o, use) {
   const said = (value, name) => value && `${name} ${num(value)} €/m²`;
@@ -163,6 +192,7 @@ export function lapsedRows({
         max || garage ? null : neededAt(o, Math.min(bid ?? 0, o.price_eur), budget_eur, use);
       const rough = max || garage || !o.area_m2 ? null : roughValue(o, use);
       const value = o.parcel_check?.value_eur_m2;
+      const at_valuation = garage ? null : bidAtValuation(o, budget_eur, use);
       const verdict = max
         ? `bis ${euro(max)}${o.status === 'knapp' ? ' (knapp)' : ''}`
         : garage
@@ -189,10 +219,11 @@ export function lapsedRows({
         valuation_eur: o.price_eur,
         budget_share_pct: bid ? Math.round((bid / o.price_eur) * 100) : null,
         max_bid_eur: max,
+        at_valuation_eur: at_valuation,
         needed_eur_m2: needed,
         verdict,
         deadline: o.deadline ?? null,
-        hints: [...(o.point_notes ?? []), ...lapsedHints(o)],
+        hints: [...(o.review ? [reviewLine(o)] : []), ...(o.point_notes ?? []), ...lapsedHints(o)],
       };
     })
     .sort(
@@ -207,13 +238,13 @@ export function lapsedSection(found) {
   if (!rows.length) return [];
   return [
     `## ${LAPSED_HEAD}`,
-    `${LAPSED_WARNING} Budgetgebot: höchstes Gebot, das samt Nebenkosten ins Budget passt. Nötiger Bodenwert: gerechnet beim kleineren Wert aus Budgetgebot und Verkehrswert, Orientierungswerte sind kein Beleg.`,
+    `${LAPSED_WARNING} Budgetgebot: höchstes Gebot, das samt Nebenkosten ins Budget passt. Nötiger Bodenwert: gerechnet beim kleineren Wert aus Budgetgebot und Verkehrswert, Orientierungswerte sind kein Beleg. „Falls der Gerichtswert stimmt“: höchstes Gebot, das die Regel erfüllt, wenn sich das Land zum Verkehrswert verkaufen lässt; Gutachten liegen oft darüber.`,
     [
-      '| Ort | Art | m² | Verkehrswert | je m² | Budgetgebot in % | Höchstgebot oder nötiger Wert | Termin | Link | Hinweise |',
-      '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
+      '| Ort | Art | m² | Verkehrswert | je m² | Budgetgebot in % | Falls der Gerichtswert stimmt | Höchstgebot oder nötiger Wert | Termin | Link | Hinweise |',
+      '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
       ...rows.map(
         (r) =>
-          `| ${safe(r.location)} | ${safe(r.kind).slice(0, 60)} | ${r.area_m2 ? num(r.area_m2) : '–'} | ${euro(r.valuation_eur)} | ${r.area_m2 ? `${num(Math.round((r.valuation_eur / r.area_m2) * 100) / 100)} €` : '–'} | ${r.budget_share_pct ?? '–'} % | ${safe(r.verdict)} | ${r.deadline ?? '–'} | [ansehen](${r.url}) | ${safe(r.hints.join(' '))} |`,
+          `| ${safe(r.location)} | ${safe(r.kind).slice(0, 60)} | ${r.area_m2 ? num(r.area_m2) : '–'} | ${euro(r.valuation_eur)} | ${r.area_m2 ? `${num(Math.round((r.valuation_eur / r.area_m2) * 100) / 100)} €` : '–'} | ${r.budget_share_pct ?? '–'} % | ${r.at_valuation_eur ? `bis ${euro(r.at_valuation_eur)}` : '–'} | ${safe(r.verdict)} | ${r.deadline ?? '–'} | [ansehen](${r.url}) | ${safe(r.hints.join(' '))} |`,
       ),
     ].join('\n'),
   ];

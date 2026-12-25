@@ -17,6 +17,7 @@ Neueste Änderungen zuerst. Ältere Prüfberichte liegen in [docs/archiv](docs/a
 - Sachsen: Die Flur steht im Gemarkungsnamen („Knappenrode Flur 2“); Lose mit genannter Flur wurden deshalb nie gefunden. Behoben.
 - Gemeinden: Zwickau, Calbe, Ilmenau und Westliche Börde neu, mehrere Listenseiten je Stadt; Nebenkosten und Richtwerte zählen nicht mehr als Preis.
 - Sachsen: Flurstücke mit Buchstaben („173 d“) werden im Kataster richtig gesucht.
+- Lose ohne Wertgrenzen: neue Spalte mit dem höchsten tragbaren Gebot, falls der Gerichtswert stimmt, und Hinweis auf frühere Prüfungen.
 - Ackerwerte je Landkreis für Sachsen, Mecklenburg-Vorpommern und Schleswig-Holstein, Grünland für die beiden letzten (Statistische Landesämter, 2025).
 - Gemeindegrundstücke ohne Preis bekommen ein Höchstgebot, wenn sie ihr Flurstück nennen.
 - Portalkopien von Gerichtslosen mit abgeschnittenen Cents werden erkannt; `--stored` führt Kopien ebenfalls zusammen. „Preis ist reine Fiktion“ gilt nicht mehr als Preis.
