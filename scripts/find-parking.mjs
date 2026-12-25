@@ -1,6 +1,6 @@
 // npm run parking [-- --budget 25000 --pages 3 --dir ergebnis/stellplaetze]
 // Garages and parking spaces for sale whose advert names the rent, with the price that pays.
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -22,12 +22,20 @@ const { values } = parseArgs({
   },
 });
 const { findParking, parkingMarkdown } = await import('../src/parking-finder.mjs');
+const data = join(values.dir, 'daten.json');
+const earlier = existsSync(data)
+  ? {
+      ...JSON.parse(readFileSync(data, 'utf8')),
+      at: statSync(data).mtime.toISOString().slice(0, 10),
+    }
+  : null;
 const found = await findParking({
   budget_eur: Number(values.budget),
   pages: Number(values.pages),
+  earlier,
 });
 const report = parkingMarkdown(found);
 mkdirSync(values.dir, { recursive: true });
 writeFileSync(join(values.dir, 'bericht.md'), report);
-writeFileSync(join(values.dir, 'daten.json'), JSON.stringify(found, null, 2));
+writeFileSync(data, JSON.stringify(found, null, 2));
 console.log(report);

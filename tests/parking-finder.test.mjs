@@ -98,3 +98,27 @@ test('the search uses lists that robots.txt allows and reports what it could not
   assert.match(report, /HTTP 500/);
   assert.match(report, /ohne Wertzuwachs/);
 });
+
+test('adverts read within 14 days are taken over instead of asked again', async () => {
+  const card = (id) => ({ id, title: 'Stellplatz', price_eur: 12000, url: `https://x.test/${id}` });
+  const advert = (url) => offer({ url });
+  const run = async (earlier, today) => {
+    const asked = [];
+    const reader = async (urls) => {
+      if (urls[0]?.includes('kleinanzeigen'))
+        return { pages: [{ value: [card('1'), card('2')] }], errors: [] };
+      asked.push(...urls);
+      return { pages: urls.map((url) => ({ url, value: advert(url) })), errors: [] };
+    };
+    return { found: await findParking({ reader, earlier, today }), asked };
+  };
+  const first = await run(null, '2026-12-01');
+  assert.equal(first.asked.length, 2);
+  const next = await run(first.found, '2026-12-10');
+  assert.deepEqual([next.asked.length, next.found.reused, next.found.offers.length], [0, 2, 2]);
+  const late = await run(next.found, '2026-12-20');
+  assert.equal(late.asked.length, 2);
+  // Files of older versions have only the judged rows.
+  const old = await run({ offers: first.found.offers, at: '2026-12-01' }, '2026-12-10');
+  assert.equal(old.asked.length, 0);
+});

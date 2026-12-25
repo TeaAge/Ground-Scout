@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  faultsOf,
+  finishOffers,
+  expectedHammer,
+  courtAbove,
   assess,
   isHouse,
   kindOf,
@@ -434,9 +438,111 @@ test('classified land: hectares in the square-metre field, leases and paging lim
     fetcher,
     pauseMs: 0,
   });
-  assert.equal(asked.length, KLEINANZEIGEN.terms.length * KLEINANZEIGEN.pages);
-  assert.ok(asked.length <= 20);
-  assert.ok(asked.every(([url]) => !/preis:|seite:(?:[6-9]|\d\d)/.test(url)));
+  // One page per state and word.
+  assert.equal(asked.length, KLEINANZEIGEN.terms.length * 16);
+  assert.ok(asked.length <= KLEINANZEIGEN.max_requests);
+  assert.equal(new Set(asked.map(([url]) => url)).size, asked.length);
+  assert.ok(asked.every(([url]) => !/preis:|seite:/.test(url)));
+  assert.match(asked[0][0], /\/s-grundstuecke-garten\/baden-wuerttemberg\/wald\/k0c207l7970$/);
+});
+
+test('a refusal ends the classified search at once', async () => {
+  for (const status of [401, 403, 429]) {
+    let asked = 0;
+    const fetcher = async () => {
+      asked++;
+      throw new Error(`HTTP ${status}`);
+    };
+    const read = reader('kleinanzeigen', { fetcher, pauseMs: 0 });
+    await SOURCES.kleinanzeigen(read, { fetcher, pauseMs: 0 });
+    assert.equal(asked, 1);
+    assert.equal(read.errors.length, 1);
+  }
+});
+
+test('immowelt: plot and farm lists, several cards of one object count once', async () => {
+  const card = (id, size) =>
+    `<div data-testid="serp-core-classified-card-testid"><a href="${AT}expose/${id}"
+    title="Wiese - Musterdorf - 2.800 € - ${size} m² Grundstück"></a>
+    <div data-testid="cardmfe-description-box-address">Musterdorf (09599)</div></div>`;
+  const asked = [];
+  const fetcher = async (url, options) => {
+    asked.push(url);
+    assert.equal(options.robots_policy, 'respect');
+    return { text: card('a', '350') + card('b', '350,1') + card('c', '350,6') + card('d', '900') };
+  };
+  const rows = await SOURCES.immowelt(reader('immowelt', { fetcher, pauseMs: 0 }));
+  assert.equal(asked.length, 32);
+  assert.equal(asked.filter((u) => u.includes('/landwirtschaft/')).length, 16);
+  assert.ok(asked.every((u) => !u.includes('/expose/')));
+  assert.deepEqual(
+    rows.map((o) => o.area_m2),
+    [350, 900],
+  );
+});
+
+test('a title that offers to rent is no sale', () => {
+  const kind = (title) => offer({ title, price_eur: 500, area_m2: 400 }).price_kind;
+  for (const title of ['Garten zu vermieten', 'Vermiete Stellplatz', 'Wiese zur Miete'])
+    assert.equal(kind(title), 'pacht_jahr', title);
+  for (const title of ['Vermietete Garage', 'Garage, vermietet', 'Garage zu verkaufen, 50 € Miete'])
+    assert.notEqual(kind(title), 'pacht_jahr', title);
+});
+
+test('court values above the budget are listed apart, without a highest price', () => {
+  const lot = (price_eur, note) => ({
+    ...make('zvg-pilot', `https://a.test/${price_eur}`, { price_eur, area_m2: 500, note }),
+    price_kind: 'verkehrswert',
+  });
+  const list = courtAbove([lot(20000), lot(30000), lot(40000, ''), lot(60000)], 25000);
+  assert.deepEqual(
+    list.map((o) => o.price_eur),
+    [30000, 40000],
+  );
+  const lapsed = lot(45000, 'Wiederholter Termin: Wertgrenzen laut Quelle weggefallen.');
+  const report = marketMarkdown({
+    budget_eur: 25000,
+    stats: {},
+    medians: {},
+    offers: [],
+    court_above: [...list, lapsed],
+    errors: [],
+  });
+  assert.match(report, /Zuschlag darunter möglich/);
+  assert.match(report, /15\.000 € \| 21\.000 €/);
+  assert.match(report, /entfallen \| entfallen/);
+});
+
+test('auction lots show what sold lots paid above the limit', () => {
+  const lot = (price_eur, extra) => ({
+    ...make('diia', 'https://www.diia.de/x', { price_eur }),
+    price_kind: 'start',
+    ...extra,
+  });
+  assert.deepEqual(expectedHammer(lot(1000)), {
+    eur: 1800,
+    low_eur: 1000,
+    high_eur: 2700,
+    cases: 12,
+  });
+  assert.equal(expectedHammer(lot(20000)).eur, 24800);
+  assert.equal(expectedHammer(lot(1000, { bid_eur: 3000 })).eur, 3000);
+  assert.equal(expectedHammer(lot(1000, { price_kind: 'fest' })), null);
+});
+
+test('land without a way in is rejected, rights and shares are named', () => {
+  const [a, b, c, d] = finishOffers(
+    [
+      'Das Grundstück hat keine eigene Straßenanbindung.',
+      'Die Zuwegung erfolgt über die Landesstraße. Kein Zugang zum Keller.',
+      'Grunddienstbarkeit und 1/14 Miteigentumsanteil am Weg.',
+      'Eine Wegeerschließung ist nicht vorhanden.',
+    ].map((text) => ({ ...make('diia', 'https://www.diia.de/y', { text }), status: 'x' })),
+  );
+  assert.deepEqual([a.status, b.status, c.status, d.status], ['abgelehnt', 'x', 'x', 'abgelehnt']);
+  const said = 'ANFRAGEN KÖNNEN NUR MIT ANGABE EINER TELEFONNUMMER BEARBEITET WERDEN.';
+  assert.equal(offer({ title: 'Wiese', text: said, price_eur: 900 }).price_kind, 'verkehrswert');
+  assert.equal(faultsOf(c).filter((f) => /Grunddienst|Miteigentum/.test(f)).length, 2);
 });
 
 test('surroundings, street names and the official phrase do not name the kind', () => {

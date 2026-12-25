@@ -60,7 +60,7 @@ npm run goods -- --budget 25000
 
 Ergebnis in `ergebnis/sachwerte/`. „Lohnt eventuell bis X €“ ist ein Höchstpreis, keine Zusage.
 
-Garagen und Stellplätze mit Miete, Hausgeld und Höchstpreis (Kleinanzeigen, 2 bis 3 Minuten, höchstens einmal am Tag):
+Garagen und Stellplätze mit Miete, Hausgeld und Höchstpreis (Kleinanzeigen, 2 bis 3 Minuten, höchstens einmal am Tag; Anzeigen aus dem letzten Lauf gelten 14 Tage weiter):
 
 ```bash
 npm run parking -- --budget 30000
@@ -140,7 +140,7 @@ Dazu kommen Sparkasse, BLB Brandenburg, das Zentrale Flächenmanagement Sachsen,
 
 Von Kleinanzeigen kommen Wald, Acker, Wiese, Garten und Lagerplatz dazu (höchstens 20 Abrufe, bis `seite:5`, ohne Preisfilter; Flächen und Pacht dort selbst nachlesen). Wald in Sachsen, Thüringen, Brandenburg und Mecklenburg-Vorpommern wird gemessen, wenn der Text Flurstück oder Koordinate nennt, sonst „Lage fehlt“. Verweigert ein Host (401, 403, 429, Captcha), ruft `src/network.mjs` ihn für den Rest des Laufs nicht mehr ab; betroffene Angebote bleiben ungeprüft.
 
-Ergebnis in `ergebnis/markt/`; oben steht „Zuerst ansehen“ (höchstens 15 feste Preise mit sicherer Fläche, mindestens 20 % unter dem Vergleichswert). Darunter die Ergebnisse der Investitionssuche der letzten 7 Tage und „Fast bestanden“. Vergleichswerte ohne Flurstück (Ackerwert am Ort; Kreis- und Bezirkswerte für BY, BW, HE, NI, sonst Landesmittel, aus `src/land-price-levels.json`) sind nur grobe Einordnungen, kein „besteht“ und kein Höchstpreis. Garagen bekommen eine Rendite nur mit Miete im Text. Flächen aus Freitext gelten als unsicher. Prüfergebnisse der letzten `daten.json` gelten 30 Tage weiter. Start-, Mindest- und Gerichtswerte sind keine Kaufpreise. Von immowelt wird je Land nur die erste Seite gelesen (weiter blättert die Seite nur per Skript), ihre Exposés sind gesperrt (403). Ein niedriger Preis je m² ist nur ein Anlass zum Nachsehen.
+Ergebnis in `ergebnis/markt/`; oben steht „Zuerst ansehen“ (höchstens 15 feste Preise mit sicherer Fläche, mindestens 20 % unter dem Vergleichswert). Darunter die Ergebnisse der Investitionssuche der letzten 7 Tage und „Fast bestanden“. Vergleichswerte ohne Flurstück (Ackerwert am Ort; Kreis- und Bezirkswerte für BY, BW, HE, NI, sonst Landesmittel, aus `src/land-price-levels.json`) sind nur grobe Einordnungen, kein „besteht“ und kein Höchstpreis. Garagen bekommen eine Rendite nur mit Miete im Text. Flächen aus Freitext gelten als unsicher. Prüfergebnisse der letzten `daten.json` gelten 30 Tage weiter. Start-, Mindest- und Gerichtswerte sind keine Kaufpreise. Von immowelt wird je Land nur die erste Seite der Grundstücke und der Land- und Forstwirtschaft gelesen (weiter blättert die Seite nur per Skript), ihre Exposés sind gesperrt (403). Kleinanzeigen: je Land und Suchwort eine Seite, höchstens 80 Abrufe. Zwangsversteigerungen mit 25.000 bis 50.000 € Verkehrswert stehen getrennt, ohne Höchstpreis. „Erwarteter Zuschlag“ bei Auktionslosen ist ein Faktor aus verkauften Losen (`AUCTION_RESULTS`), eher zu hoch. Ein niedriger Preis je m² ist nur ein Anlass zum Nachsehen.
 
 Jede Suche schreibt in ihren eigenen Ordner. Unabhängige Suchen können gleichzeitig laufen.
 

@@ -4,6 +4,8 @@ Neueste Änderungen zuerst. Ältere Prüfberichte liegen in [docs/archiv](docs/a
 
 ## Investitionssuche für kleine Budgets
 
+- `npm run market`: immowelt zusätzlich Land- und Forstwirtschaft (Mehrfachkarten zusammengelegt); Kleinanzeigen je Land und Suchwort (höchstens 80 Abrufe); Zwangsversteigerungen mit 25.000 bis 50.000 € Verkehrswert getrennt mit 5/10- und 7/10-Grenze; erwarteter Zuschlag bei Auktionslosen; Flächen ohne Zugang abgelehnt, Grunddienstbarkeit und Miteigentum gemeldet; Mietangebote zählen wie Pacht.
+- `npm run parking` übernimmt bis zu 14 Tage alte Anzeigen aus dem letzten Lauf; nach 401 wird wie nach 403 und 429 nicht weiter abgerufen.
 - Gärten: Wiesen und Streuobst werden nur mit Wiesen verglichen; in Baden-Württemberg prüfen Kataster, Flächennutzungsplan und Landschaftsschutz jedes Angebot; eine Hütte zählt nur, wenn sie im Kataster steht.
 - `npm run market`: Kreis- und Bezirkswerte für Bayern und Baden-Württemberg (2024), Hessen und Niedersachsen (2025), Zuordnung über die Postleitzahl; „Zuerst ansehen“ verlangt 20 % Abstand und nennt Pacht, Teilfläche und Zufahrt; Ergebnisse der Investitionssuche (höchstens 7 Tage alt) stehen mit im Bericht.
 - Neue Liste „Fast bestanden“ in den Berichten von `invest` und `market`; Urteile und Regel sind unverändert.

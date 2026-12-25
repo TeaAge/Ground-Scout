@@ -2,6 +2,7 @@
 // Page texts are data only. A refusal (401, 403, 429, captcha) ends the reading of that source.
 import { parseHTML } from 'linkedom';
 import { bimaPage } from './adapters.mjs';
+import REGIONS from './classified-regions.json' with { type: 'json' };
 import { clean, deNumber } from './core.mjs';
 import { courtLots, parseCourtLot } from './court-flats.mjs';
 import { neighbourPostcode, postalLocation, stateAt, stateNear } from './geography.mjs';
@@ -74,12 +75,18 @@ const postcodeOf = (text) => /\b(?!00000)\d{5}\b/.exec(text ?? '')?.[0] ?? null;
 
 // Many portal adverts are really lots of a forced sale or an auction: the number is no price.
 const COURT =
-  /zuschlag ist gegebenenfalls|anfragen ohne telefonnummer|zwangsversteiger|amtsgericht|verkehrswert|genutztes grundstück:/i;
+  /zuschlag ist gegebenenfalls|anfragen (?:ohne|können nur mit angabe einer) telefonnummer|zwangsversteiger|amtsgericht|verkehrswert|genutztes grundstück:/i;
 const AUCTION = /versteigerung|auktion|startpreis/i;
 const BIDS =
   /mindestgebot|mindestpreis|bieterverfahren|gebotsverfahren|gegen gebot|höchstgebot|höchste gebot|nachverkauf/i;
+// A title that offers to rent is no sale; "vermietet" names the running rent of a sale.
+const RENTAL = /vermiet(?!et|bar)|zu\s?mieten|zur\s+miete|(?<![\p{L}-])miete(?![\p{L}-])/iu;
+const SALE = /verkauf|zu\s?kaufen|kaufpreis|(?<!un)vermietet|kapitalanlage|rendite|mieteinnahmen/i;
+export const forRent = (title) => RENTAL.test(title ?? '') && !SALE.test(title);
+
 function priceKind(fields, said) {
   if (fields.price_kind && fields.price_kind !== 'fest') return fields.price_kind;
+  if (forRent(fields.title)) return 'pacht_jahr';
   if (fields.price_eur != null && fields.price_eur < 10) return 'unklar';
   if (/erbbau|erbpacht/i.test(said)) return 'erbbau';
   if (COURT.test(said)) return 'verkehrswert';
@@ -296,6 +303,27 @@ export function immoweltCards(html, url) {
   });
 }
 
+// The same object with several cards: same place and price, sizes within one percent.
+export function oneEach(offers) {
+  const kept = [];
+  const place = (o) => o.postcode ?? o.location;
+  for (const o of offers) {
+    const twin = kept.find(
+      (k) =>
+        k.url === o.url ||
+        (place(o) &&
+          place(k) === place(o) &&
+          o.price_eur &&
+          k.price_eur === o.price_eur &&
+          o.area_m2 &&
+          Math.abs(k.area_m2 - o.area_m2) <= o.area_m2 * 0.01),
+    );
+    if (!twin) kept.push(o);
+    else if (twin.url !== o.url) (twin.also ??= []).push(o.url);
+  }
+  return kept;
+}
+
 export function sueddeutscheCards(html, url) {
   return withAge(portalCards(html)).map((c) =>
     offer({
@@ -431,6 +459,12 @@ export function pilotOffers(items, today = new Date().toISOString().slice(0, 10)
         // Read for the size only; court texts are not kept in full.
         more: `${item.detaillierteBeschreibung ?? ''} ${item.hinweis ?? ''}`,
         deadline: lot.auction_date,
+        note: [
+          lot.limits_lapsed && 'Wiederholter Termin: Wertgrenzen laut Quelle weggefallen.',
+          lot.earlier_bid_below_half && 'Früherer Termin: Zuschlag nach § 85a ZVG versagt.',
+        ]
+          .filter(Boolean)
+          .join(' '),
         latitude: lot.latitude,
         longitude: lot.longitude,
       }),
@@ -548,12 +582,13 @@ export function lmbvDetail(html, url) {
   });
 }
 
-// Classified adverts for land. robots.txt allows no page beyond the fifth and no price filter.
+// Classified adverts for land: the first page of each state and word. robots.txt allows no
+// price filter.
 export const KLEINANZEIGEN = {
   terms: ['wald', 'acker', 'wiese', 'garten', 'lagerplatz'],
-  pages: 4,
-  url: (term, page = 1) =>
-    `https://www.kleinanzeigen.de/s-grundstuecke-garten/${page > 1 ? `seite:${page}/` : ''}${term}/k0c207`,
+  max_requests: 80,
+  // "/s-grundstuecke-garten/sachsen/c207l3799" plus the word.
+  url: (term, path) => `https://www.kleinanzeigen.de${path.replace('/c207', `/${term}/k0c207`)}`,
 };
 // A lease or the transfer fee of an allotment is no purchase of land.
 const LEASE =
@@ -621,6 +656,22 @@ export function reader(source, { fetcher = fetchPublic, pauseMs = 600 } = {}) {
   return { get, paged, errors };
 }
 
+// Farm and forest land is a list of its own.
+export const IMMOWELT_CATEGORIES = ['grundstueck', 'landwirtschaft'];
+export async function immoweltLists(read, categories) {
+  const offers = [];
+  for (const category of categories)
+    for (const [i, [, slug]] of LANDS.entries())
+      offers.push(
+        ...((await read.get(
+          `https://www.immowelt.de/suche/kaufen/${category}/${slug}/ad04de${i + 1}`,
+          immoweltCards,
+          STRICT,
+        )) ?? []),
+      );
+  return oneEach(offers);
+}
+
 export const ZVNOW = { pages: 25, requests: 260 };
 const LGSA = 'https://www.lgsa.de/de/grundstuecke/';
 const HLG = 'https://www.wunschgrundstueck.de/webservices/cors_api/hlg.php';
@@ -632,7 +683,9 @@ export const SOURCES = {
     for (const lot of lots) {
       const detail = await read.get(lot.url, diiaDetail);
       if (!detail) continue;
-      lot.text = detail.text.slice(0, 3000);
+      // The page starts with the bidding tool; access and rights are named in the description.
+      const at = detail.text.search(/Zum Aufruf|Zusammenfassung/);
+      lot.text = detail.text.slice(Math.max(0, at), Math.max(0, at) + 3000);
       if (detail.dealers_only) lot.note = 'Gebote laut Seite nur für inländische Händler.';
     }
     return lots;
@@ -687,18 +740,7 @@ export const SOURCES = {
     return offers;
   },
   // Only the first page of each state: the site pages by script and ignores a page number.
-  async immowelt(read) {
-    const offers = [];
-    for (const [i, [, slug]] of LANDS.entries())
-      offers.push(
-        ...((await read.get(
-          `https://www.immowelt.de/suche/kaufen/grundstueck/${slug}/ad04de${i + 1}`,
-          immoweltCards,
-          { robots_policy: 'respect' },
-        )) ?? []),
-      );
-    return offers;
-  },
+  immowelt: (read) => immoweltLists(read, IMMOWELT_CATEGORIES),
   async sueddeutsche(read, { budget_eur }) {
     const offers = [];
     for (const [, slug] of LANDS)
@@ -776,18 +818,15 @@ export const SOURCES = {
     return offers;
   },
   gemeinde: (read, context) => townOffers(read, context),
-  // Last: an offer that another source also has keeps that entry. At most 20 requests.
+  // Last: an offer that another source also has keeps that entry. At most 80 requests.
   async kleinanzeigen(read, { fetcher, pauseMs }) {
     const own = reader('kleinanzeigen', { fetcher, pauseMs: pauseMs && 2000 });
     const found = new Map();
-    for (const term of KLEINANZEIGEN.terms) {
-      const rows = await own.paged(
-        (n) => KLEINANZEIGEN.url(term, n),
-        (html) => classifiedPlots(html, term),
-        KLEINANZEIGEN.pages,
-        25,
-      );
-      for (const row of rows) if (!found.has(row.url)) found.set(row.url, row);
+    const lists = KLEINANZEIGEN.terms.flatMap((term) => REGIONS.map((r) => [term, r.path]));
+    for (const [term, path] of lists.slice(0, KLEINANZEIGEN.max_requests)) {
+      const parse = (html) => classifiedPlots(html, term);
+      const rows = await own.get(KLEINANZEIGEN.url(term, path), parse, STRICT);
+      for (const row of rows ?? []) if (!found.has(row.url)) found.set(row.url, row);
     }
     read.errors.push(...own.errors);
     return [...found.values()];

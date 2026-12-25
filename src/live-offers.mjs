@@ -152,7 +152,7 @@ export async function readPages(
         const error = String(e.message || e).slice(0, 200);
         errors.push({ url, error });
         // A site that refuses once is left alone for the rest of the run.
-        if (/\b(?:403|429)\b/.test(error)) {
+        if (/\b(?:401|403|429)\b/.test(error)) {
           const host = new URL(url).host;
           for (let i = queue.length - 1; i >= 0; i--)
             if (new URL(queue[i]).host === host)

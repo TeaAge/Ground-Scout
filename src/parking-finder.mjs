@@ -15,6 +15,8 @@ const TERMS = [
   'duplex-stellplatz-kaufen',
 ];
 export const PARKING_DETAIL_LIMIT = 150;
+// An advert read this recently is not asked for again.
+export const PARKING_REUSE_DAYS = 14;
 // What an owner pays when the advert is silent: fee of the community and property tax.
 const FEE_EUR_MONTH = 20;
 const TAX_EUR_YEAR = 30;
@@ -153,22 +155,52 @@ export function judgeParking(offer, { budget_eur = 25000 } = {}) {
   return { ...row, ...at_price, max_price_eur: max || null, verdict };
 }
 
-export async function findParking({ budget_eur = 25000, pages = 3, reader = readPages } = {}) {
+// Adverts of the last run that are still young enough, by address. Older files have only the
+// judged rows; these are dated with the file.
+function known(earlier, today) {
+  const fresh = (day) =>
+    day && (Date.parse(today) - Date.parse(day)) / 86_400_000 <= PARKING_REUSE_DAYS;
+  const rows = earlier?.adverts
+    ? earlier.adverts
+    : (earlier?.offers ?? []).map((row) => ({ url: row.url, read_at: earlier.at, row }));
+  return new Map(rows.filter((x) => fresh(x.read_at)).map((x) => [x.url, x]));
+}
+
+export async function findParking({
+  budget_eur = 25000,
+  pages = 3,
+  reader = readPages,
+  earlier = null,
+  today = new Date().toISOString().slice(0, 10),
+} = {}) {
   const lists = await reader(parkingPages(pages), classifiedCards);
   const cards = [
     ...new Map(lists.pages.flatMap((p) => p.value).map((card) => [card.id, card])).values(),
   ].filter(
     (c) => c.price_eur >= 2500 && c.price_eur <= budget_eur && !NOT_A_PLOT.test(`${c.title}`),
   );
+  const seen = known(earlier, today);
+  // A changed price on the list means the advert has to be read again.
+  const old = cards.flatMap((c) => {
+    const x = seen.get(c.url);
+    return x && (x.advert ?? x.row).price_eur === c.price_eur ? [x] : [];
+  });
+  const have = new Set(old.map((x) => x.url));
+  const fresh = cards.filter((c) => !have.has(c.url));
   const details = await reader(
-    cards.slice(0, PARKING_DETAIL_LIMIT).map((c) => c.url),
+    fresh.slice(0, PARKING_DETAIL_LIMIT).map((c) => c.url),
     classifiedOffer,
   );
+  const adverts = [
+    ...old,
+    ...details.pages
+      .filter((p) => p.value)
+      .map((p) => ({ url: p.url ?? p.value.url, read_at: today, advert: p.value })),
+  ];
   const order = ['besteht', 'nur bis Höchstpreis', 'nicht prüfbar', 'abgelehnt'];
-  const offers = details.pages
-    .map((p) => p.value)
-    .filter((o) => o?.price_eur)
-    .map((o) => judgeParking(o, { budget_eur }))
+  const offers = adverts
+    .filter((x) => x.row || x.advert.price_eur)
+    .map((x) => x.row ?? judgeParking(x.advert, { budget_eur }))
     .filter((o) => order.includes(o.verdict))
     .sort(
       (a, b) =>
@@ -178,6 +210,9 @@ export async function findParking({ budget_eur = 25000, pages = 3, reader = read
   return {
     cards: cards.length,
     read: details.pages.length,
+    reused: old.length,
+    unread: Math.max(0, fresh.length - PARKING_DETAIL_LIMIT),
+    adverts,
     offers,
     errors: [...lists.errors, ...details.errors],
   };
@@ -186,12 +221,12 @@ export async function findParking({ budget_eur = 25000, pages = 3, reader = read
 const eur = (n) => (n == null ? '–' : `${Math.round(n).toLocaleString('de-DE')} €`);
 const pct = (n) => (n == null ? '–' : `${n.toFixed(1).replace('.', ',')} %`);
 
-export function parkingMarkdown({ cards, read, offers, errors }) {
+export function parkingMarkdown({ cards, read, reused = 0, unread = 0, offers, errors }) {
   const priced = offers.filter((o) => o.rent_eur_month);
   return [
     '# Stellplätze und Garagen zum Vermieten',
     '',
-    `${cards} Angebote gefunden, ${read} Anzeigen gelesen, ${priced.length} nennen eine Miete.`,
+    `${cards} Angebote gefunden, ${read} Anzeigen gelesen, ${reused} aus dem letzten Lauf übernommen, ${unread} nicht gelesen, ${priced.length} nennen eine Miete.`,
     '',
     `Regel: im Plan mindestens ${DECISION_RULE.base_irr_min_pct} % im Jahr nach Steuern, im schlechten Fall mindestens ${DECISION_RULE.stress_irr_min_pct} %. Gerechnet wird mit Verkauf nach zehn Jahren zum Kaufpreis, ohne Wertzuwachs.`,
     '',

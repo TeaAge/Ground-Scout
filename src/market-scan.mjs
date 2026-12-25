@@ -34,6 +34,9 @@ export const MARKET = {
   zvnow_details: 80,
   per_kind: 10,
   dates: 25,
+  // Court values above the budget that a bid within it can still win.
+  court_above_eur: [25_000, 50_000],
+  court_shown: 60,
   // Parcel search and official values exist in these states (see plot-finder).
   value_states: ['he', 'sn', 'br', 'th', 'mv', 'ni', 'rp', 'nw'],
 };
@@ -199,6 +202,22 @@ const NO_BUILDING =
 const BUILDING_LAND =
   /bauland|bauplatz|baugrundstück|baureif|baugebiet|baulücke|wohnbau|(?<!nicht )bebaubar|baugenehmigung|bauvorbescheid/i;
 
+// Hammer price against the limit, measured on sold unbuilt lots only, so rather too high.
+export const AUCTION_RESULTS = {
+  source: 'DGA-Ergebnisliste, Dezember 2026',
+  all: { median: 1.24, low: 1.0, high: 1.8, cases: 23 },
+  small: { limit_eur: 10_000, median: 1.8, low: 1.0, high: 2.67, cases: 12 },
+};
+export function expectedHammer(o) {
+  const auction = ['diia', 'bima', 'lgsa'].includes(o.source) || /dga-ag\.de/.test(o.url);
+  if (!auction || !['start', 'mindest'].includes(o.price_kind) || !(o.price_eur > 0)) return null;
+  const { small, all } = AUCTION_RESULTS;
+  const by = o.price_eur <= small.limit_eur ? small : all;
+  // Never below the bid that already stands.
+  const at = (factor) => Math.max(Math.round((o.price_eur * factor) / 100) * 100, o.bid_eur ?? 0);
+  return { eur: at(by.median), low_eur: at(by.low), high_eur: at(by.high), cases: by.cases };
+}
+
 export const perM2 = (o) =>
   o.price_eur > 0 && o.area_m2 > 0 ? Math.round((o.price_eur / o.area_m2) * 100) / 100 : null;
 
@@ -247,7 +266,13 @@ const MORE_FAULTS = [
   [/im außenbereich/i, 'Außenbereich.'],
   [/landschaftsschutzgebiet/i, 'Landschaftsschutzgebiet.'],
   [/aneignungsrecht|herrenlos/i, 'Nur ein Aneignungsrecht, kein Eigentum.'],
+  [/grunddienstbarkeit/i, 'Grunddienstbarkeit genannt: Inhalt prüfen.'],
+  [/miteigentumsanteil/i, 'Miteigentumsanteil genannt: Was gehört allein?'],
 ];
+// Land without its own way in is of use to its neighbours only.
+const NO_ACCESS =
+  /(?:\bkein(?:en|e)?|\bohne)\s+(?:(?:eigene|direkte|gesicherte|öffentliche|rechtlich)[nr]?\s+)*(?:zufahrt|zuwegung|straßenanbindung|anbindung an (?:das )?öffentliche|zugang(?!\s+(?:zu[mr]?|ins?)\s+(?:haus|gebäude|keller|garage|see|ufer|wasser|strom|netz|internet)))|gefangene[sn]?\s+(?:grundstück|lage)|(?:wegeerschließung|zuwegung|zufahrt)\s+(?:ist\s+|besteht\s+)?nicht\s+(?:vorhanden|gegeben|gesichert)/i;
+export const noAccess = (o) => NO_ACCESS.test(`${o.title} ${o.text}`);
 export const faultsOf = (o) => {
   const said = `${o.title} ${o.text}`;
   const more = MORE_FAULTS.filter(([pattern]) => pattern.test(said)).map(([, note]) => note);
@@ -255,7 +280,7 @@ export const faultsOf = (o) => {
 };
 
 export function whyUnchecked(o) {
-  if (o.price_kind === 'pacht_jahr') return 'Pacht, kein Kauf.';
+  if (o.price_kind === 'pacht_jahr') return 'Pacht oder Miete, kein Kauf.';
   if (o.price_kind === 'anfrage') return 'Kein Preis genannt: Preis erfragen.';
   if (!o.price_eur) return 'Kein Preis genannt.';
   if (o.price_kind === 'erbbau') return 'Erbbaurecht: Preis ist kein Kaufpreis für das Land.';
@@ -463,11 +488,67 @@ export async function scanMarket({
     await districtsOf(offers, { fetcher, pauseMs: 400, errors, log });
     await forestChecks(offers, { budget_eur, fetcher, pauseMs, errors, today, log });
   }
+  finishOffers(offers);
+  return {
+    budget_eur,
+    scanned_at: today,
+    stats,
+    medians,
+    offers,
+    court_above: courtAbove(all, budget_eur),
+    errors,
+  };
+}
+
+// What follows from the text and the yardsticks alone, without any request.
+export function finishOffers(offers) {
   for (const o of offers) {
+    if (noAccess(o))
+      Object.assign(o, {
+        status: 'abgelehnt',
+        max_price_eur: null,
+        reasons: ['Kein gesicherter Zugang laut Text.'],
+      });
+    const hammer = expectedHammer(o);
+    if (hammer) o.expected_hammer = hammer;
     const compare = comparisonOf(o);
     if (compare) o.compare = compare;
   }
-  return { budget_eur, scanned_at: today, stats, medians, offers, errors };
+  return offers;
+}
+
+export function courtAbove(all, budget_eur) {
+  const [from, to] = MARKET.court_above_eur;
+  const list = all.filter(
+    (o) =>
+      ['zvg-pilot', 'zvnow'].includes(o.source) &&
+      o.price_kind === 'verkehrswert' &&
+      o.price_eur > budget_eur &&
+      o.price_eur >= from &&
+      o.price_eur <= to,
+  );
+  return mergeOffers(list)
+    .map((o) => ({ ...o, eur_m2: perM2(o), faults: faultsOf(o) }))
+    .sort((a, b) => (a.deadline ?? '9999').localeCompare(b.deadline ?? '9999'));
+}
+
+function courtSection(list) {
+  if (!list.length) return [];
+  const rows = list.slice(0, MARKET.court_shown).map((o) => {
+    const lapsed = /Wertgrenzen laut Quelle weggefallen/.test(o.note ?? '');
+    const limit = (share) => (lapsed ? 'entfallen' : euro(o.price_eur * share));
+    const hints = [o.note, ...(o.faults ?? [])].filter(Boolean).join(' ');
+    return `| ${o.deadline ?? '–'} | [${safe(o.title).slice(0, 80)}](${o.url}) | ${safe(o.location)} | ${euro(o.price_eur)} | ${o.area_m2 ? num(o.area_m2) : '–'} | ${limit(0.5)} | ${limit(0.7)} | ${safe(hints)} |`;
+  });
+  return [
+    `## Zwangsversteigerungen mit Verkehrswert ${euro(MARKET.court_above_eur[0])} bis ${euro(MARKET.court_above_eur[1])}: Zuschlag darunter möglich`,
+    `${list.length} Termine${list.length > rows.length ? `, gezeigt ${rows.length} (alle in daten.json)` : ''}. Kein Höchstpreis: Der Wert des Loses ist ungeprüft. Im ersten Termin gibt es unter 5/10 keinen Zuschlag (§ 85a ZVG), unter 7/10 kann ein Gläubiger ihn verhindern (§ 74a ZVG). Gezählt wird das Bargebot samt bestehen bleibender Rechte. Ob es ein wiederholter Termin ohne diese Grenzen ist, steht hier nur, wenn die Quelle es nennt.`,
+    [
+      '| Termin | Angebot | Ort | Verkehrswert | m² | 5/10 | 7/10 | Hinweis |',
+      '| --- | --- | --- | --- | --- | --- | --- | --- |',
+      ...rows,
+    ].join('\n'),
+  ];
 }
 
 const KEPT = [
@@ -530,7 +611,7 @@ const PRICE = {
   verkehrswert: 'Verkehrswert',
   unklar: '(Preis unklar)',
   erbbau: '(Erbbaurecht)',
-  pacht_jahr: 'Pacht/Jahr',
+  pacht_jahr: 'Pacht/Miete',
   anfrage: '',
 };
 const HEAD = `| Stand | Angebot | Ort | Preis | m² | €/m² | Höchstens | Hinweis |\n| --- | --- | --- | --- | --- | --- | --- | --- |`;
@@ -546,6 +627,9 @@ function row(o, median) {
     o.area_unsure ? 'Fläche aus dem Text, unsicher' : null,
     o.compare?.text,
     o.bid_eur ? `Höchstgebot bisher ${euro(o.bid_eur)}` : null,
+    o.expected_hammer
+      ? `erwarteter Zuschlag ${euro(o.expected_hammer.eur)} (${euro(o.expected_hammer.low_eur)} bis ${euro(o.expected_hammer.high_eur)}, ${o.expected_hammer.cases} Fälle, ${AUCTION_RESULTS.source}; nur verkaufte Lose gezählt, eher zu hoch)`
+      : null,
     o.note,
     o.parcel_doubt,
     ...(o.faults ?? []),
@@ -557,7 +641,10 @@ function row(o, median) {
 }
 const table = (list, medians) => [HEAD, ...list.map((o) => row(o, medians[o.kind]))].join('\n');
 
-export function marketMarkdown({ budget_eur, stats, medians, offers, errors }, runs = []) {
+export function marketMarkdown(
+  { budget_eur, stats, medians, offers, court_above = [], errors },
+  runs = [],
+) {
   const today = new Date().toISOString().slice(0, 10);
   const invest = investSection(runs, { today });
   const near = [
@@ -622,11 +709,12 @@ export function marketMarkdown({ budget_eur, stats, medians, offers, errors }, r
           table(soonest, medians),
         ]
       : []),
+    ...courtSection(court_above),
     ...(asking.length ? ['## Preis erfragen', table(asking, medians)] : []),
     ...(unclear.length
       ? ['## Preis unklar (nicht als auffällig gewertet)', table(unclear, medians)]
       : []),
-    ...(lease.length ? ['## Pacht', table(lease, medians)] : []),
+    ...(lease.length ? ['## Pacht und Miete', table(lease, medians)] : []),
     ...(errors.length
       ? [
           '## Fehler (eine nicht gelesene Seite ist kein leerer Markt)',
