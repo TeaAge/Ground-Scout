@@ -4,7 +4,7 @@ import { parseHTML } from 'linkedom';
 import { bimaPage } from './adapters.mjs';
 import { clean, deNumber } from './core.mjs';
 import { courtLots, parseCourtLot } from './court-flats.mjs';
-import { postalLocation } from './geography.mjs';
+import { neighbourPostcode, postalLocation, stateAt } from './geography.mjs';
 import { portalCards } from './live-offers.mjs';
 import { fetchPublic } from './network.mjs';
 import { withAge } from './offer-age.mjs';
@@ -38,6 +38,33 @@ const area = (text) => {
   const m = /(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d+))?\s*(?:m²|m2\b|qm\b)/i.exec(text ?? '');
   return m ? Number(`${m[1].replaceAll('.', '')}.${m[2] ?? 0}`) || null : null;
 };
+// A size in running text: m², ha or Ar. Several different sizes, a range or a minimum give none.
+const SIZE_IN_TEXT =
+  /(?<![\d.,])(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d+))?\s*(m²|m2(?![\d\p{L}])|qm(?!\p{L})|Quadratmeter|ha(?!\p{L})|Hektar|Ar(?!\p{L}))/gu;
+const NOT_THE_LAND =
+  /(?:wohn|nutz|verkaufs|hallen|dach|geschoss|gewerbe)fläche\W{0,15}(?:\p{L}+\W{1,3}){0,2}$/iu;
+export function freeArea(text) {
+  const said = String(text ?? '');
+  const sizes = [];
+  for (const m of said.matchAll(SIZE_IN_TEXT)) {
+    const before = said.slice(Math.max(0, m.index - 40), m.index);
+    const after = said.slice(m.index + m[0].length, m.index + m[0].length + 20);
+    if (/(?:€|eur|euro)\s*(?:\/|je|pro)\s*$/i.test(before) || NOT_THE_LAND.test(before)) continue;
+    if (/^\s*(?:wohnfläche|nutzfläche)/i.test(after)) continue;
+    if (
+      /(?:\d\s*(?:m²|qm|ha)?\s*(?:-|–|bis)|\bab|\bzwischen|\bmind(?:estens|\.))\s*(?:ca\.\s*)?$/i.test(
+        before,
+      )
+    )
+      return null;
+    const unit = m[3].toLowerCase();
+    const factor = unit === 'ha' || unit === 'hektar' ? 10_000 : unit === 'ar' ? 100 : 1;
+    const size = Number(`${m[1].replaceAll('.', '')}.${m[2] ?? 0}`) * factor;
+    if (size >= 5) sizes.push(size);
+  }
+  if (!sizes.length || Math.max(...sizes) > Math.min(...sizes) * 1.01) return null;
+  return Math.round(Math.max(...sizes));
+}
 const euro = (text) => {
   const m = /(\d{1,3}(?:\.\d{3})+|\d+)(?:,\d\d)?\s*(?:€|EUR)/i.exec(text ?? '');
   return m ? Number(m[1].replaceAll('.', '')) : null;
@@ -49,7 +76,8 @@ const postcodeOf = (text) => /\b(?!00000)\d{5}\b/.exec(text ?? '')?.[0] ?? null;
 const COURT =
   /zuschlag ist gegebenenfalls|anfragen ohne telefonnummer|zwangsversteiger|amtsgericht|verkehrswert|genutztes grundstück:/i;
 const AUCTION = /versteigerung|auktion|startpreis/i;
-const BIDS = /mindestgebot|bieterverfahren|gebotsverfahren|gegen gebot|höchstgebot/i;
+const BIDS =
+  /mindestgebot|mindestpreis|bieterverfahren|gebotsverfahren|gegen gebot|höchstgebot|höchste gebot|nachverkauf/i;
 function priceKind(fields, said) {
   if (fields.price_kind && fields.price_kind !== 'fest') return fields.price_kind;
   if (fields.price_eur != null && fields.price_eur < 10) return 'unklar';
@@ -79,9 +107,17 @@ function noteOf(fields, said) {
 export function offer(fields) {
   const location = clean(fields.location).replace(/^00000\s*/, '');
   const postcode = postcodeOf(fields.postcode ?? location);
-  const geo = postcode ? postalLocation(postcode) : null;
+  const geo = postcode ? (postalLocation(postcode) ?? neighbourPostcode(postcode)) : null;
+  const latitude = fields.latitude ?? geo?.latitude ?? null;
+  const longitude = fields.longitude ?? geo?.longitude ?? null;
+  const free =
+    fields.area_m2 >= 5
+      ? null
+      : freeArea(`${clean(fields.title)}. ${clean(fields.text)}. ${clean(fields.more)}`);
+  const area_m2 = fields.area_m2 >= 5 ? fields.area_m2 : free;
   const said = `${clean(fields.title)} ${clean(fields.text)}`;
   const note = noteOf(fields, said);
+  const kind = priceKind({ ...fields, area_m2 }, said);
   return {
     source: fields.source,
     url: fields.url,
@@ -89,14 +125,16 @@ export function offer(fields) {
     text: clean(fields.text).slice(0, 3000),
     location: location || null,
     postcode,
-    state: fields.state ?? geo?.state ?? null,
+    state: fields.state ?? geo?.state ?? (latitude ? stateAt(latitude, longitude) : null),
     price_eur: fields.price_eur ?? null,
-    price_kind: priceKind(fields, said),
-    area_m2: fields.area_m2 >= 5 ? fields.area_m2 : null,
+    price_kind: kind,
+    area_m2,
+    ...(free ? { area_unsure: true } : {}),
+    ...(fields.category ? { category: fields.category } : {}),
     deadline: fields.deadline ?? null,
     age: fields.age ?? null,
-    latitude: fields.latitude ?? geo?.latitude ?? null,
-    longitude: fields.longitude ?? geo?.longitude ?? null,
+    latitude,
+    longitude,
     ...(fields.bid_eur ? { bid_eur: fields.bid_eur } : {}),
     ...(note ? { note } : {}),
   };
@@ -251,6 +289,7 @@ export function sueddeutscheCards(html, url) {
       source: 'sueddeutsche',
       url: c.url.replace('https://www.immobilo.de', new URL(url).origin),
       age: c.age_days,
+      ...(url.includes('garage-stellplatz') ? { category: 'garage' } : {}),
     }),
   );
 }
@@ -298,7 +337,6 @@ export function marktCards(html, url, today = new Date()) {
         location: field('location'),
         price_eur: euro(field('price-amount')),
         price_kind: /pacht/i.test(title) ? 'pacht_jahr' : null,
-        area_m2: area(`${title} ${text}`),
         age: days,
       }),
       // Flats, houses and caravans share the list; only land categories are kept later.
@@ -376,6 +414,8 @@ export function pilotOffers(items, today = new Date().toISOString().slice(0, 10)
         price_eur: lot.valuation_eur,
         price_kind: 'verkehrswert',
         area_m2: lot.land_m2,
+        // Read for the size only; court texts are not kept in full.
+        more: `${item.detaillierteBeschreibung ?? ''} ${item.hinweis ?? ''}`,
         deadline: lot.auction_date,
         latitude: lot.latitude,
         longitude: lot.longitude,
@@ -527,6 +567,7 @@ export function reader(source, { fetcher = fetchPublic, pauseMs = 600 } = {}) {
   return { get, paged, errors };
 }
 
+export const ZVNOW = { pages: 25, requests: 260 };
 const LGSA = 'https://www.lgsa.de/de/grundstuecke/';
 const HLG = 'https://www.wunschgrundstueck.de/webservices/cors_api/hlg.php';
 
@@ -576,13 +617,17 @@ export const SOURCES = {
   },
   async zvnow(read) {
     const offers = [];
+    // Deeper lists, but never more requests than this in one run.
+    let left = ZVNOW.requests;
+    const parse = (html, url) => zvnowCards(html, url);
     for (const [i, [state, slug]] of LANDS.entries()) {
       const code = `lan_${String(i + 1).padStart(2, '0')}000000`;
       const rows = await read.paged(
         (n) => `https://www.zvnow.de/zwangsversteigerungen/in/${code}/${slug}?page=${n}`,
-        zvnowCards,
-        8,
+        parse,
+        Math.min(ZVNOW.pages, left),
       );
+      left -= Math.ceil(rows.length / 10) || 1;
       offers.push(...rows.map((x) => ({ ...x, state })));
     }
     return offers;
@@ -603,14 +648,15 @@ export const SOURCES = {
   async sueddeutsche(read, { budget_eur }) {
     const offers = [];
     for (const [, slug] of LANDS)
-      offers.push(
-        ...(await read.paged(
-          (n) =>
-            `https://immobilienmarkt.sueddeutsche.de/suche/kaufen-grundstueck-in-${slug}?pt=${budget_eur}&page=${n}`,
-          sueddeutscheCards,
-          10,
-        )),
-      );
+      for (const list of ['grundstueck', 'garage-stellplatz'])
+        offers.push(
+          ...(await read.paged(
+            (n) =>
+              `https://immobilienmarkt.sueddeutsche.de/suche/kaufen-${list}-in-${slug}?pt=${budget_eur}&page=${n}`,
+            sueddeutscheCards,
+            10,
+          )),
+        );
     return offers;
   },
   async 'ohne-makler'(read, { budget_eur }) {

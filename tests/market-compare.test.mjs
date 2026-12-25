@@ -1,0 +1,163 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  comparisonOf,
+  firstLook,
+  judgeGarage,
+  localValues,
+  worthALook,
+} from '../src/market-compare.mjs';
+import { isHouse, kindOf, scanMarket, takeOver } from '../src/market-scan.mjs';
+import { freeArea, offer } from '../src/market-sources.mjs';
+
+test('sizes in running text: ha and Ar; several sizes, ranges and rates give none', () => {
+  assert.equal(freeArea('Kiefernwald (ca. 1,8 ha) zu verkaufen'), 18000);
+  assert.equal(freeArea('Wiese mit 12 Ar, also 1.200 m²'), 1200);
+  assert.equal(freeArea('Grundstücke zwischen 420 m² und 1.198 m²'), null);
+  assert.equal(freeArea('420 - 1.198 m² je Platz'), null);
+  assert.equal(freeArea('Acker 2 ha und Wiese 500 m²'), null);
+  assert.equal(freeArea('Wohnfläche 80 m²'), null);
+  assert.equal(freeArea('Preis 5 €/m², 3 Jahre alt'), null);
+  const o = offer({ source: 'x', url: 'https://a.test/1', title: 'Wald 2 ha', price_eur: 9000 });
+  assert.equal(o.area_m2, 20000);
+  assert.equal(o.area_unsure, true);
+  assert.equal(o.price_kind, 'fest');
+});
+
+test('a postcode or a point gives the state', () => {
+  const at = (fields) => offer({ source: 'x', url: 'https://a.test/1', title: 'Wiese', ...fields });
+  assert.equal(at({ location: '26935 Stadland' }).state, 'ni');
+  assert.equal(at({ location: 'Sangerhausen', latitude: 51.47, longitude: 11.3 }).state, 'st');
+});
+
+test('a house that is only allowed or not there does not rule out a plot', () => {
+  assert.ok(!isHouse({ title: 'Baugrundstück mit Baugenehmigung für ein Einfamilienhaus' }));
+  assert.ok(!isHouse({ title: 'Grundstück, nicht bebaut' }));
+  assert.ok(isHouse({ title: 'Grundstück mit Einfamilienhaus' }));
+  assert.equal(kindOf({ title: 'Grundstück', category: 'garage' }), 'garage');
+});
+
+const garage = (text, extra = {}) => ({
+  url: 'https://a.test/g',
+  title: 'Garage',
+  text,
+  kind: 'garage',
+  price_eur: 8000,
+  price_kind: 'fest',
+  state: 'nw',
+  ...extra,
+});
+
+test('a garage gets a yield only from a rent the advert names', () => {
+  assert.match(judgeGarage(garage('Schöne Garage.'), 25000).reasons[0], /Miete fehlt/);
+  assert.equal(judgeGarage(garage('Miete 80 € erzielbar.'), 25000).rent_eur_month, undefined);
+  const let_ = judgeGarage(garage('Vermietet, Miete 90 € im Monat.'), 25000);
+  assert.equal(let_.rent_eur_month, 90);
+  assert.match(let_.reasons[0], /Miete laut Text 90/);
+});
+
+const wood = (extra = {}) => ({
+  url: 'https://a.test/w',
+  title: 'Wald',
+  text: '',
+  kind: 'wald',
+  state: 'br',
+  price_eur: 3550,
+  price_kind: 'fest',
+  area_m2: 10000,
+  eur_m2: 0.36,
+  status: 'nicht prüfbar',
+  faults: [],
+  ...extra,
+});
+
+test('state means classify roughly; doubtful offers stay off the short list', () => {
+  const o = wood();
+  o.compare = comparisonOf(o);
+  assert.equal(o.compare.diff_pct, -49);
+  assert.match(o.compare.text, /49 % unter dem Landesmittel 0,71 €\/m² .*grobe Einordnung/);
+  assert.ok(worthALook(o));
+  for (const bad of [
+    { price_kind: 'mindest' },
+    { area_unsure: true },
+    { faults: ['x'] },
+    { status: 'abgelehnt' },
+    { text: 'Nachverkauf der Auktion' },
+    { text: 'Miteigentumsanteil' },
+  ])
+    assert.ok(!worthALook({ ...o, ...bad }), JSON.stringify(bad));
+  assert.equal(comparisonOf(wood({ state: 'ni' })), null);
+  assert.equal(comparisonOf(wood({ kind: 'acker', text: 'Das Waldgrundstück' })), null);
+  const late = offer({
+    source: 'x',
+    url: 'https://a.test/n',
+    title: 'Wald',
+    text: 'NACHVERKAUF',
+    price_eur: 9000,
+  });
+  assert.equal(late.price_kind, 'mindest');
+  assert.equal(comparisonOf(wood({ price_kind: 'erbbau' })), null);
+  assert.match(firstLook([o]), /^1\. \[Wald\]/);
+  assert.equal(firstLook([]), 'Keines.');
+});
+
+test('official farmland values are capped per state and a refusal ends the state', async () => {
+  const errors = [];
+  let calls = 0;
+  const offers = ['a', 'b'].map((u) =>
+    wood({ url: u, kind: 'acker', state: 'mv', latitude: 53.6, longitude: 12, eur_m2: 1 }),
+  );
+  const fetcher = async () => {
+    calls++;
+    throw new Error('HTTP 429');
+  };
+  await localValues(offers, { fetcher, pauseMs: 0, errors, today: '2030-01-01', log() {} });
+  assert.equal(calls, 1);
+  assert.equal(errors.length, 1);
+});
+
+test('earlier results are taken over for the same price and size for 30 days only', () => {
+  const now = () => [{ url: 'u', area_m2: 977, price_eur: 5000, status: 'nicht prüfbar' }];
+  const old = {
+    url: 'u',
+    area_m2: 977,
+    price_eur: 5000,
+    status: 'abgelehnt',
+    reasons: ['Kein Flurstück dieser Größe.'],
+  };
+  const at = (today, extra = {}) => {
+    const offers = now();
+    takeOver(offers, [{ ...old, ...extra }], { earlier_at: '2030-01-01', today });
+    return offers[0].status;
+  };
+  assert.equal(at('2030-01-20'), 'abgelehnt');
+  assert.equal(at('2030-03-01'), 'nicht prüfbar');
+  assert.equal(at('2030-01-20', { price_eur: 6000 }), 'nicht prüfbar');
+  assert.equal(
+    at('2030-01-20', { reasons: ['Nicht geprüft: Prüfumfang je Lauf erreicht.'] }),
+    'nicht prüfbar',
+  );
+});
+
+test('the check quota goes to new offers and is capped per state', async () => {
+  const plot = (n, state) =>
+    offer({
+      source: 'x',
+      url: `https://a.test/${state}${n}`,
+      title: `Bauplatz ${n}`,
+      location: 'Ort',
+      state,
+      price_eur: 5000 + n,
+      area_m2: 701 + (n % 40),
+      latitude: 51,
+      longitude: 10,
+    });
+  const rows = Array.from({ length: 30 }, (_, i) => plot(i, 'he'));
+  const asked = [];
+  const checker = async (list) => {
+    asked.push(...list);
+    return { candidates: [], errors: [] };
+  };
+  await scanMarket({ sources: { x: async () => rows }, checker, pauseMs: 0 });
+  assert.equal(asked.length, 20);
+});

@@ -130,7 +130,7 @@ npm run market -- --budget 25000
 
 Dazu kommen Sparkasse, BLB Brandenburg, das Zentrale Flächenmanagement Sachsen, LMBV und Gemeindeseiten (`src/town-offers.json`, gelesen von `src/town-pages.mjs`). Diese neuen Quellen werden nur abgerufen, wenn eine lesbare robots.txt es erlaubt; LBS ist deshalb nicht dabei (der Suchdienst hat keine). Gemeindeseiten: Fließtext prüfen, Dateien werden nicht gelesen. „Flurstück unsicher“ und „Preis unklar“ vor jeder Empfehlung von Hand klären. Neue Gemeinde: erst die Seite öffnen, dann in die Datei eintragen.
 
-Ergebnis in `ergebnis/markt/`. Start-, Mindest- und Gerichtswerte sind keine Kaufpreise. Von immowelt wird je Land nur die erste Seite gelesen (weiter blättert die Seite nur per Skript), ihre Exposés sind gesperrt (403). Ein niedriger Preis je m² ist nur ein Anlass zum Nachsehen.
+Ergebnis in `ergebnis/markt/`; oben steht „Zuerst ansehen“ (höchstens 15 feste Preise mit sicherer Fläche, nach Abstand zum Vergleichswert). Vergleichswerte ohne Flurstück (Ackerwert am Ort, Landesmittel aus `src/land-price-levels.json`) sind nur grobe Einordnungen, kein „besteht“ und kein Höchstpreis. Garagen bekommen eine Rendite nur mit Miete im Text. Flächen aus Freitext gelten als unsicher. Prüfergebnisse der letzten `daten.json` gelten 30 Tage weiter. Start-, Mindest- und Gerichtswerte sind keine Kaufpreise. Von immowelt wird je Land nur die erste Seite gelesen (weiter blättert die Seite nur per Skript), ihre Exposés sind gesperrt (403). Ein niedriger Preis je m² ist nur ein Anlass zum Nachsehen.
 
 Jede Suche schreibt in ihren eigenen Ordner. Unabhängige Suchen können gleichzeitig laufen.
 

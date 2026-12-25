@@ -129,6 +129,36 @@ export function judgeGarden({ offer, how, matches, budget_eur = 30000 }) {
   };
 }
 
+// Parcel and land-use plan of one garden offer (Baden-Württemberg), and the verdict.
+export async function checkGarden(offer, fetcher, budget_eur = 30000) {
+  const land = await landOf(offer, fetcher);
+  const matches = [];
+  for (const parcels of land.matches.slice(0, 30)) {
+    const zones = [];
+    for (const parcel of parcels)
+      zones.push((await planned(parcel, fetcher)).filter((z) => z.share_pct >= 50));
+    // Every parcel of the offer has to lie in such an area.
+    const kinds = zones.map((z) => z.find((x) => USEFUL.includes(x.kind))?.kind);
+    const { lat, lon } = fromUTM(parcels[0].ring[0], 32);
+    matches.push({
+      parcels: parcels.map(({ number, district, area_m2: a }) => ({
+        number,
+        district,
+        area_m2: a,
+      })),
+      at: { lat, lon },
+      kind: kinds.every(Boolean) ? kinds[0] : null,
+      zones: zones.flat(),
+    });
+  }
+  return {
+    offer,
+    how: land.how,
+    matches,
+    ...judgeGarden({ offer, how: land.how, matches, budget_eur }),
+  };
+}
+
 export async function findGardens({
   budget_eur = 30000,
   pages = 4,
@@ -174,32 +204,7 @@ export async function findGardens({
     };
     if (offer.kind !== 'sale' || offer.per_unit_price || offer.blockers.length) continue;
     try {
-      const land = await landOf(offer, fetcher);
-      const matches = [];
-      for (const parcels of land.matches.slice(0, 30)) {
-        const zones = [];
-        for (const parcel of parcels)
-          zones.push((await planned(parcel, fetcher)).filter((z) => z.share_pct >= 50));
-        // Every parcel of the offer has to lie in such an area.
-        const kinds = zones.map((z) => z.find((x) => USEFUL.includes(x.kind))?.kind);
-        const { lat, lon } = fromUTM(parcels[0].ring[0], 32);
-        matches.push({
-          parcels: parcels.map(({ number, district, area_m2: a }) => ({
-            number,
-            district,
-            area_m2: a,
-          })),
-          at: { lat, lon },
-          kind: kinds.every(Boolean) ? kinds[0] : null,
-          zones: zones.flat(),
-        });
-      }
-      candidates.push({
-        offer,
-        how: land.how,
-        matches,
-        ...judgeGarden({ offer, how: land.how, matches, budget_eur }),
-      });
+      candidates.push(await checkGarden(offer, fetcher, budget_eur));
     } catch (e) {
       errors.push({ url, error: String(e.message || e).slice(0, 200) });
     }

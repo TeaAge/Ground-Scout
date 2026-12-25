@@ -24,6 +24,24 @@ export function postalLocation(location) {
   }
   return null;
 }
+// The state of the nearest postcode centre; near a border it can be the neighbour's.
+export function stateAt(latitude, longitude) {
+  const k = Math.cos((latitude * Math.PI) / 180);
+  let best = null;
+  let near = 0.3 ** 2;
+  for (const [state, lat, lon] of Object.values(postal)) {
+    const d = (lat - latitude) ** 2 + ((lon - longitude) * k) ** 2;
+    if (d < near) [best, near] = [state, d];
+  }
+  return best;
+}
+// A postcode the list lacks: the closest number of the same three-digit area.
+export function neighbourPostcode(code) {
+  const near = Object.keys(postal)
+    .filter((c) => c.slice(0, 3) === String(code).slice(0, 3))
+    .sort((a, b) => Math.abs(a - code) - Math.abs(b - code))[0];
+  return near ? postalLocation(near) : null;
+}
 export function postalCenter(code) {
   return postalLocation(code);
 }

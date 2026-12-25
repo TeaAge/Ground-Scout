@@ -3,6 +3,13 @@
 import { notForBuilding, plotFaults } from './court-plots.mjs';
 import { SOURCES, reader, zvnowDetail } from './market-sources.mjs';
 import { fetchPublic } from './network.mjs';
+import {
+  comparisonOf,
+  firstLook,
+  gardenChecks,
+  judgeGarage,
+  localValues,
+} from './market-compare.mjs';
 import { checkPlots, exactSize, namedParcels } from './plot-finder.mjs';
 import { quantile } from './live-offers.mjs';
 
@@ -10,7 +17,12 @@ export const MARKET = {
   // Buyer's premium of the DGA auction houses (DIIA among them) below 20,000 euro.
   auction_fee_pct: 17.85,
   // Plots with a parcel search; each asks several state services.
-  check_limit: 30,
+  check_limit: 60,
+  // Upper bound for every official service (they are run by the states) and run.
+  checks_per_state: 20,
+  values_per_state: 40,
+  garden_checks: 20,
+  reuse_days: 30,
   zvnow_details: 80,
   per_kind: 10,
   dates: 25,
@@ -20,10 +32,14 @@ export const MARKET = {
 
 const PLOT_WORD = /grundst|bauplatz|bauland|baugrund|acker|wiese|wald|garten|fläche|land\b/i;
 const BUILT =
-  /\bmit\s+(?:[\p{L}-]+\s+){0,3}(?:(?:wohn|einfamilien|zweifamilien|mehrfamilien|reihen)?haus)(?![\p{L}])|(?<!un)\bbebaut(?!\s+werden)|abrisshaus|gehöft|resthof|bauernhaus/iu;
+  /\bmit\s+(?:[\p{L}-]+\s+){0,3}(?:(?:wohn|einfamilien|zweifamilien|mehrfamilien|reihen)?haus)(?![\p{L}])|(?<!un)(?<!nicht )\bbebaut(?!\s+werden)|abrisshaus|gehöft|resthof|bauernhaus/iu;
 const HOUSE =
   /(?:haus|häuser|ruine)(?![\p{L}])|wohnung|\bzimmer|apartment|villa|bungalow|gebäude|hofstelle|datsche|ferienheim|mobilheim|wohnwagen|bauwagen|container/iu;
-export function isHouse({ title }) {
+// "mit Baugenehmigung für ein Einfamilienhaus": the house is only allowed, not there.
+const ONLY_PLANNED =
+  /\bmit\s+(?:[\p{L}-]+\s+){0,2}(?:bau(?:genehmigung|vorbescheid|recht|antrag)|planung|genehmigung)\b[^,;]{0,40}?haus/giu;
+export function isHouse({ title: full }) {
+  const title = String(full ?? '').replace(ONLY_PLANNED, ' ');
   if (BUILT.test(title)) return true;
   if (/wohnung(?![\p{L}])/iu.test(title) && !/grundst|bauplatz|bauland/i.test(title)) return true;
   return !PLOT_WORD.test(title) && HOUSE.test(title);
@@ -44,7 +60,8 @@ const KINDS = [
   ['bauplatz', /bauplatz|baugrundst|bauland|baulücke|baureif|wohnbau|baugebiet/i],
 ];
 // The title decides; the text only if the title says nothing.
-export function kindOf({ title, text }) {
+export function kindOf({ title, text, category }) {
+  if (category === 'garage') return 'garage';
   for (const [kind, pattern] of KINDS) if (pattern.test(title ?? '')) return kind;
   // A garage or a trade area mentioned in the text does not make the land one.
   for (const [kind, pattern] of KINDS)
@@ -164,7 +181,10 @@ export function mergeOffers(offers) {
         (first.price_eur === o.price_eur && first.area_m2 === o.area_m2));
     if (repeat) {
       if (o.url !== first.url) (first.also ??= []).push(o.url);
-      first.area_m2 ??= o.area_m2;
+      if (!first.area_m2 && o.area_m2) {
+        first.area_m2 = o.area_m2;
+        if (o.area_unsure) first.area_unsure = true;
+      }
       continue;
     }
     keys.forEach((k) => seen.set(k, o));
@@ -277,6 +297,12 @@ export async function scanMarket({
   sources = SOURCES,
   check = MARKET.check_limit,
   checker = checkPlots,
+  // Offers of the last run; results not older than 30 days are taken over.
+  // State services for gardens and farmland values; off when other sources are passed in.
+  lookups = sources === SOURCES,
+  earlier = [],
+  earlier_at = null,
+  today = new Date().toISOString().slice(0, 10),
   log = () => {},
 } = {}) {
   const errors = [];
@@ -298,7 +324,14 @@ export async function scanMarket({
   const all = [];
   const stats = {};
   for (const { name, rows, read } of results) {
-    const land = rows.filter((o) => o.land !== false && !isHouse(o) && !WANTED.test(o.title));
+    const land = rows.filter(
+      (o) =>
+        o.land !== false &&
+        !WANTED.test(o.title) &&
+        (o.category === 'garage' && /garage|stellpl|carport|parker/i.test(o.title)
+          ? true
+          : !isHouse(o)),
+    );
     stats[name] = { read: rows.length, land: land.length };
     if (name === 'zvnow') {
       // Sizes are only on the detail pages; lots already listed by zvg-pilot are not asked.
@@ -343,9 +376,13 @@ export async function scanMarket({
       faults: faultsOf(o),
     });
   }
+  const reused = takeOver(offers, earlier, { earlier_at, today });
+  if (reused) log(`${reused} frühere Prüfergebnisse übernommen`);
+  const perState = {};
   const todo = offers
-    .filter((o) => !whyUnchecked(o))
+    .filter((o) => !o.checked_at && !whyUnchecked(o))
     .sort((a, b) => a.eur_m2 - b.eur_m2)
+    .filter((o) => (perState[o.state] = (perState[o.state] ?? 0) + 1) <= MARKET.checks_per_state)
     .slice(0, check);
   log(`Richtwertprüfung für ${todo.length} Angebote`);
   const checked = await checker(
@@ -363,13 +400,66 @@ export async function scanMarket({
     const o = byURL.get(c.offer.url);
     const m = c.matches.length === 1 ? c.matches[0] : null;
     Object.assign(o, assess(o, c), {
+      checked_at: today,
       ...(c.matches.length
         ? { value_eur_m2: Math.min(...c.matches.map((x) => x.value.eur_m2)) }
         : {}),
       ...(m?.slope_pct != null ? { slope_pct: m.slope_pct } : {}),
     });
   }
-  return { budget_eur, stats, medians, offers, errors };
+  for (const o of todo.map((t) => byURL.get(t.url)))
+    if (!o.checked_at && !checked.errors.some((e) => e.url === o.url))
+      o.reasons = ['Von der Bauplatzprüfung nicht erfasst (Titel, Größe oder Verkaufsart).'];
+  for (const o of offers.filter((x) => x.kind === 'garage')) judgeGarage(o, budget_eur);
+  if (lookups) {
+    await gardenChecks(offers, { budget_eur, fetcher, pauseMs, errors, today, log });
+    await localValues(offers, { fetcher, pauseMs, errors, today, log });
+  }
+  for (const o of offers) {
+    const compare = comparisonOf(o);
+    if (compare) o.compare = compare;
+  }
+  return { budget_eur, scanned_at: today, stats, medians, offers, errors };
+}
+
+const KEPT = [
+  'status',
+  'max_price_eur',
+  'reasons',
+  'value_eur_m2',
+  'slope_pct',
+  'parcel_doubt',
+  'local_value',
+  'value_asked_at',
+  'checked_at',
+];
+// The same address at the same price and size: its earlier result still holds for a month.
+export function takeOver(offers, earlier, { earlier_at, today }) {
+  const known = new Map(earlier.map((o) => [o.url, o]));
+  let count = 0;
+  for (const o of offers) {
+    const old = known.get(o.url);
+    if (!old || old.area_m2 !== o.area_m2 || old.price_eur !== o.price_eur) continue;
+    // Files of older versions have no date per offer: a result shows by its own reason.
+    const checked =
+      old.checked_at ??
+      (old.value_eur_m2 != null ||
+      (old.reasons?.[0] &&
+        !/^Nicht geprüft|fehlt|^Kein Preis|^Pacht|^Erbbau|^Preis wohl|^Ab-Preis|^Laut|^Fläche außer|^Von der/.test(
+          old.reasons[0],
+        ))
+        ? earlier_at
+        : null);
+    const asked = old.value_asked_at;
+    const fresh = (day) =>
+      day && (Date.parse(today) - Date.parse(day)) / 86_400_000 <= MARKET.reuse_days;
+    if (fresh(asked)) Object.assign(o, { value_asked_at: asked, local_value: old.local_value });
+    if (!fresh(checked)) continue;
+    for (const key of KEPT) if (old[key] !== undefined) o[key] = old[key];
+    o.checked_at = checked;
+    count++;
+  }
+  return count;
 }
 
 export function markNew(offers, earlier) {
@@ -403,11 +493,15 @@ function row(o, median) {
     o.value_eur_m2 ? `Richtwert ${o.value_eur_m2} €/m²` : null,
     o.slope_pct != null ? `Hang ${o.slope_pct} %` : null,
     o.deadline ? `Termin ${o.deadline}` : null,
+    o.area_unsure ? 'Fläche aus dem Text, unsicher' : null,
+    o.compare?.text,
     o.bid_eur ? `Höchstgebot bisher ${euro(o.bid_eur)}` : null,
     o.note,
     o.parcel_doubt,
     ...(o.faults ?? []),
-    o.status === 'nicht prüfbar' && !o.faults?.includes(o.reasons[0]) ? o.reasons[0] : null,
+    (o.status === 'nicht prüfbar' || o.kind === 'garage') && !o.faults?.includes(o.reasons[0])
+      ? o.reasons[0]
+      : null,
   ].filter(Boolean);
   return `| ${o.is_new ? 'NEU, ' : ''}${o.status} | [${safe(o.title).slice(0, 90)}](${o.url}) | ${safe(o.location)} | ${o.price_eur ? `${euro(o.price_eur)} ${PRICE[o.price_kind]}` : 'Preis erfragen'} | ${o.area_m2 ? num(o.area_m2) : '–'} | ${o.eur_m2 != null ? num(o.eur_m2) : '–'} | ${o.max_price_eur ? euro(o.max_price_eur) : '–'} | ${safe(hints.join('; '))} |`;
 }
@@ -440,6 +534,9 @@ export function marketMarkdown({ budget_eur, stats, medians, offers, errors }) {
   return [
     `# Grundstücksmarkt bis ${euro(budget_eur)}`,
     `${offers.length} Angebote nach Entdoppelung. Ein niedriger Preis je m² ist nur ein Anlass zum Nachsehen: Zufahrt, Baurecht, Zustand und Verkaufsstand sind ungeprüft.`,
+    '## Zuerst ansehen',
+    'Nur feste Preise mit sicherer Fläche und ohne bekanntes K.-o., nach Abstand zum Vergleichswert. Keine Empfehlung: Zufahrt, Zustand, Baurecht und Verkaufsstand sind ungeprüft.',
+    firstLook(offers),
     '| Quelle | gelesen | Grundstücke | im Budget | davon eigene | Fehler |\n| --- | --- | --- | --- | --- | --- |\n' +
       Object.entries(stats)
         .map(

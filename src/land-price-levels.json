@@ -1,0 +1,122 @@
+[
+  {
+    "state": "br",
+    "kind": "acker",
+    "eur_m2": 1.17,
+    "year": 2025,
+    "basis": "Ackerflächen",
+    "source": "https://gutachterausschuss.brandenburg.de/sixcms/media.php/9/GMB_Land.pdf"
+  },
+  {
+    "state": "br",
+    "kind": "gruen",
+    "eur_m2": 0.87,
+    "year": 2025,
+    "basis": "Grünland",
+    "source": "https://gutachterausschuss.brandenburg.de/sixcms/media.php/9/GMB_Land.pdf"
+  },
+  {
+    "state": "br",
+    "kind": "wald",
+    "eur_m2": 0.71,
+    "year": 2025,
+    "basis": "Forstflächen",
+    "source": "https://gutachterausschuss.brandenburg.de/sixcms/media.php/9/GMB_Land.pdf"
+  },
+  {
+    "state": "mv",
+    "kind": "acker",
+    "eur_m2": 2.53,
+    "year": 2024,
+    "basis": "Ackerland",
+    "source": "https://www.laiv-mv.de/static/LAIV/Geoinformation/Dateien/Wertermittlung/LGMB_2025_Web.pdf"
+  },
+  {
+    "state": "mv",
+    "kind": "gruen",
+    "eur_m2": 0.92,
+    "year": 2024,
+    "basis": "Grünland",
+    "source": "https://www.laiv-mv.de/static/LAIV/Geoinformation/Dateien/Wertermittlung/LGMB_2025_Web.pdf"
+  },
+  {
+    "state": "mv",
+    "kind": "wald",
+    "eur_m2": 0.84,
+    "year": 2024,
+    "basis": "Forstflächen",
+    "source": "https://www.laiv-mv.de/static/LAIV/Geoinformation/Dateien/Wertermittlung/LGMB_2025_Web.pdf"
+  },
+  {
+    "state": "he",
+    "kind": "wald",
+    "eur_m2": 1.27,
+    "year": 2023,
+    "basis": "Waldpreis",
+    "source": "https://www.buck-vermessung.de/wp-content/uploads/2026/01/immobilienmarktbericht-hessen-2025.pdf"
+  },
+  {
+    "state": "he",
+    "kind": "acker",
+    "eur_m2": 1.87,
+    "year": 2025,
+    "basis": "landwirtschaftlich genutzte Fläche",
+    "source": "https://statistik.hessen.de/sites/statistik.hessen.de/files/2026-08/mi7_j25.pdf"
+  },
+  {
+    "state": "bw",
+    "kind": "acker",
+    "eur_m2": 3.8,
+    "year": 2024,
+    "basis": "Ackerland",
+    "source": "https://www.statistik-bw.de/fileadmin/user_upload/Service/Veroeff/Statistische_Berichte/346624001.pdf"
+  },
+  {
+    "state": "bw",
+    "kind": "gruen",
+    "eur_m2": 2.71,
+    "year": 2024,
+    "basis": "Grünland",
+    "source": "https://www.statistik-bw.de/fileadmin/user_upload/Service/Veroeff/Statistische_Berichte/346624001.pdf"
+  },
+  {
+    "state": "by",
+    "kind": "acker",
+    "eur_m2": 7.77,
+    "year": 2024,
+    "basis": "landwirtschaftlich genutzte Fläche",
+    "source": "https://statistik.bayern.de/mam/produkte/veroffentlichungen/statistische_berichte/m1700c_202400.pdf"
+  },
+  {
+    "state": "sh",
+    "kind": "acker",
+    "eur_m2": 7.0,
+    "year": 2024,
+    "basis": "Ackerland",
+    "source": "https://www.statistik-nord.de/fileadmin/Dokumente/M_I_7_j24_SH.pdf"
+  },
+  {
+    "state": "sh",
+    "kind": "gruen",
+    "eur_m2": 2.51,
+    "year": 2024,
+    "basis": "Dauergrünland",
+    "source": "https://www.statistik-nord.de/fileadmin/Dokumente/M_I_7_j24_SH.pdf"
+  },
+  {
+    "state": "sn",
+    "kind": "acker",
+    "eur_m2": 1.58,
+    "year": 2024,
+    "basis": "landwirtschaftlich genutzte Fläche",
+    "source": "https://www.statistischebibliothek.de/mir/servlets/MCRFileNodeServlet/SNHeft_derivate_00010453/statistik-sachsen_mI7_kaufwerte-landwirtschaft-grundbesitz.pdf"
+  },
+  {
+    "state": "th",
+    "kind": "acker",
+    "eur_m2": 1.36,
+    "year": 2023,
+    "basis": "landwirtschaftlich genutzte Fläche",
+    "source": "https://statistik.thueringen.de/presse/2024/pr_268_24.pdf"
+  }
+]

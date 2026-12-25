@@ -1,6 +1,6 @@
-// npm run market [-- --budget 25000 --check 30 --dir ergebnis/markt]
+// npm run market [-- --budget 25000 --check 60 --dir ergebnis/markt]
 // Many plot sources in one run, merged and checked as far as the data allows.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -17,18 +17,21 @@ if ((process.env.HTTPS_PROXY || process.env.https_proxy) && !process.env.NODE_US
 const { values } = parseArgs({
   options: {
     budget: { type: 'string', default: '25000' },
-    check: { type: 'string', default: '30' },
+    check: { type: 'string', default: '60' },
     dir: { type: 'string', default: join('ergebnis', 'markt') },
   },
 });
 const { scanMarket, markNew, marketMarkdown } = await import('../src/market-scan.mjs');
+const data = join(values.dir, 'daten.json');
+const last = existsSync(data) ? JSON.parse(readFileSync(data, 'utf8')) : null;
+const earlier = last?.offers ?? [];
 const found = await scanMarket({
   budget_eur: Number(values.budget),
   check: Number(values.check),
+  earlier,
+  earlier_at: last ? (last.scanned_at ?? statSync(data).mtime.toISOString().slice(0, 10)) : null,
   log: (line) => console.error(line),
 });
-const data = join(values.dir, 'daten.json');
-const earlier = existsSync(data) ? JSON.parse(readFileSync(data, 'utf8')).offers : [];
 found.offers = markNew(found.offers, earlier);
 const report = marketMarkdown(found);
 mkdirSync(values.dir, { recursive: true });

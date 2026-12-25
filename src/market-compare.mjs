@@ -1,0 +1,186 @@
+// Rough yardsticks for offers without a parcel: official values and state means. None of them is
+// a verdict or a highest price; only a rent named in a garage advert leads to one.
+import { brandenburgValue, farmlandValue, saxonyValue } from './auction-land.mjs';
+import { checkGarden } from './garden-finder.mjs';
+import LEVELS from './land-price-levels.json' with { type: 'json' };
+import { assess, MARKET } from './market-scan.mjs';
+import { judgeParking, parkingTerms } from './parking-finder.mjs';
+import { exactSize, namedParcels } from './plot-finder.mjs';
+
+const REFUSED = /\b(?:401|403|429)\b|captcha/i;
+const num = (n) => n.toLocaleString('de-DE');
+const euro = (n) => `${Math.round(n).toLocaleString('de-DE', { useGrouping: 'always' })} €`;
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const forSale = (o) => !['pacht_jahr', 'erbbau', 'unklar', 'anfrage'].includes(o.price_kind);
+
+export const landLevel = (state, kind) =>
+  LEVELS.find((x) => x.state === state && x.kind === kind) ?? null;
+
+// Asks a state service once per offer; a refusal ends that state.
+async function perState(list, limit, pauseMs, errors, source, ask) {
+  const asked = {};
+  const refused = new Set();
+  for (const o of list) {
+    const n = asked[o.state] ?? 0;
+    if (refused.has(o.state) || n >= limit) continue;
+    asked[o.state] = n + 1;
+    if (n && pauseMs) await wait(pauseMs);
+    try {
+      await ask(o);
+    } catch (e) {
+      const error = String(e.message || e).slice(0, 200);
+      if (REFUSED.test(error)) refused.add(o.state);
+      errors.push({ source, url: o.url, error });
+    }
+  }
+}
+
+const SERVICES = {
+  br: {
+    acker: (p, f) => brandenburgValue(p, f, 'farm'),
+    gruen: (p, f) => brandenburgValue(p, f, 'farm'),
+  },
+  sn: { acker: (p, f) => saxonyValue(p, f, 'farm') },
+  mv: { acker: (p, f) => farmlandValue(p, f), gruen: (p, f) => farmlandValue(p, f, 'gruenland') },
+};
+// Official farmland values at the centre of the place: the parcel itself is not known.
+export async function localValues(offers, { fetcher, pauseMs, errors, today, log }) {
+  const open = offers.filter(
+    (o) => SERVICES[o.state]?.[o.kind] && o.latitude && o.eur_m2 && forSale(o) && !o.value_asked_at,
+  );
+  log(`Ackerwerte für ${open.length} Angebote`);
+  await perState(open, MARKET.values_per_state, pauseMs, errors, 'Ackerwerte', async (o) => {
+    const found = await SERVICES[o.state][o.kind]({ lat: o.latitude, lon: o.longitude }, fetcher);
+    o.value_asked_at = today;
+    if (found) o.local_value = { eur_m2: found.eur_m2, date: found.date ?? null };
+  });
+}
+
+// Gardens in Baden-Württemberg: parcel and land-use plan as in the garden search.
+export async function gardenChecks(offers, { budget_eur, fetcher, pauseMs, errors, today, log }) {
+  const open = offers
+    .filter(
+      (o) =>
+        o.kind === 'garten' &&
+        o.state === 'bw' &&
+        o.latitude &&
+        !o.checked_at &&
+        forSale(o) &&
+        o.area_m2 >= 100 &&
+        (exactSize(o.area_m2) || namedParcels(`${o.title} ${o.text}`).size),
+    )
+    .sort((a, b) => a.eur_m2 - b.eur_m2);
+  log(`Gartenprüfung für ${Math.min(open.length, MARKET.garden_checks)} Angebote`);
+  await perState(open, MARKET.garden_checks, pauseMs, errors, 'Gartenprüfung', async (o) => {
+    const found = await checkGarden(o, fetcher, budget_eur);
+    const verdict = { PASS: 'MAX_BID', MAX_BID: 'MAX_BID', UNKNOWN: 'UNKNOWN', REJECT: 'REJECT' };
+    Object.assign(
+      o,
+      assess(o, {
+        verdict: verdict[found.verdict],
+        reasons: found.reasons,
+        max_price_eur: found.max_price_eur,
+        matches: found.matches,
+      }),
+      { checked_at: today },
+    );
+  });
+}
+
+// "Miete möglich 50 €" is a hope, not a rent.
+const HOPED =
+  /(?:erzielbar|möglich|potenzial|potential|könnte|kann|denkbar|üblich|erwartet|soll)[^.;!?]{0,30}miet|miet[\p{L}]*[^.;!?]{0,30}(?:erzielbar|möglich|denkbar|üblich|zu erwarten)/iu;
+
+export function judgeGarage(o, budget_eur) {
+  const said = `${o.title}. ${o.text}`;
+  const terms = parkingTerms(o);
+  const rent = HOPED.test(said) ? null : terms.rent_eur_month;
+  Object.assign(o, { max_price_eur: null });
+  if (terms.leased_land)
+    return Object.assign(o, {
+      status: 'abgelehnt',
+      reasons: ['Boden gepachtet oder Erbbaurecht.'],
+    });
+  if (!rent)
+    return Object.assign(o, {
+      status: 'nicht prüfbar',
+      reasons: ['Miete fehlt: keine Rendite berechnet.'],
+    });
+  o.rent_eur_month = rent;
+  if (!forSale(o) || !o.price_eur)
+    return Object.assign(o, { reasons: [`Miete ${rent} €/Monat, aber kein Kaufpreis.`] });
+  const got = judgeParking({ ...o, details: '' }, { budget_eur });
+  const reasons = [
+    `Miete laut Text ${rent} €/Monat: im Plan ${num(got.base_irr_pct ?? 0)} %, schlechter Fall ${num(got.stress_irr_pct ?? 0)} % im Jahr.`,
+    ...got.notes,
+  ];
+  const verdict = got.verdict === 'abgelehnt' ? 'REJECT' : 'MAX_BID';
+  return Object.assign(o, assess(o, { verdict, reasons, max_price_eur: got.max_price_eur }));
+}
+
+// How far the price lies from the best yardstick that exists for this offer.
+export function comparisonOf(o) {
+  if (!forSale(o) || !(o.price_eur > 0)) return null;
+  const against = (value, basis, of = o.eur_m2) => {
+    const diff = Math.round((of / value - 1) * 100);
+    const side = diff < 0 ? 'unter' : 'über';
+    return { diff_pct: diff, value, basis, text: `${Math.abs(diff)} % ${side} ${basis}` };
+  };
+  if (o.kind === 'garage')
+    return o.rent_eur_month && o.max_price_eur
+      ? against(o.max_price_eur, 'dem Höchstpreis aus der genannten Miete', o.price_eur)
+      : null;
+  if (!o.eur_m2) return null;
+  // Title and text name different land: no yardstick fits for sure.
+  if (['acker', 'gruen'].includes(o.kind) && /wald(?:grundstück|fläche|stück)/i.test(o.text ?? ''))
+    return null;
+  if (o.value_eur_m2)
+    return against(
+      o.value_eur_m2,
+      `dem Richtwert ${num(o.value_eur_m2)} €/m² (${o.parcel_doubt ? 'Flurstück unsicher' : 'Flurstück'})`,
+    );
+  if (o.local_value)
+    return against(
+      o.local_value.eur_m2,
+      `dem Ackerwert ${num(o.local_value.eur_m2)} €/m² im Ortsgebiet (grobe Einordnung)`,
+    );
+  const level = landLevel(o.state, o.kind);
+  return level
+    ? against(
+        level.eur_m2,
+        `dem Landesmittel ${num(level.eur_m2)} €/m² (${level.basis} ${level.year}, grobe Einordnung)`,
+      )
+    : null;
+}
+
+// Words that end the interest before a visit.
+const KNOCKOUT =
+  /nachverkauf|versteiger|auktion|mindestgebot|höchstgebot|\bgebot|miteigentum|\banteil|erbbau|erbpacht|pachtgrund|nicht bebaubar|keine? (?:zufahrt|zuwegung|zugang)|gefangenes|altlast|deponie|überschwemmungsgebiet|abriss|unland|ab-preis|preis je|pro m²|je m²/i;
+export const worthALook = (o) =>
+  o.compare?.diff_pct < 0 &&
+  o.price_kind === 'fest' &&
+  !o.area_unsure &&
+  o.status !== 'abgelehnt' &&
+  !o.parcel_doubt &&
+  !o.faults?.length &&
+  !KNOCKOUT.test(`${o.title} ${o.text} ${o.note ?? ''}`);
+
+export function firstLook(offers, limit = 15) {
+  const list = offers
+    .filter(worthALook)
+    .sort((a, b) => a.compare.diff_pct - b.compare.diff_pct)
+    .slice(0, limit);
+  return list.length
+    ? list
+        .map(
+          (o, i) =>
+            `${i + 1}. [${String(o.title)
+              .replace(/[|[\]\n]/g, ' ')
+              .slice(
+                0,
+                80,
+              )}](${o.url}) (${o.location ?? '?'}): ${euro(o.price_eur)}${o.area_m2 ? ` für ${num(o.area_m2)} m²` : ''}, ${o.compare.text}.`,
+        )
+        .join('\n')
+    : 'Keines.';
+}
