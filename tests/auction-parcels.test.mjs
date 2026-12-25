@@ -8,6 +8,7 @@ import {
   limited,
   lookupURL,
   mixedValue,
+  piecesOf,
   saysBuildable,
   valuation,
   pickParcel,
@@ -254,4 +255,26 @@ test('field and wood in one lot count at their own values', () => {
   // A few trees at the edge change nothing, building land is no field.
   assert.equal(mixedValue(field, { use: 'acker', wood: 0.05, other: wood }), field);
   assert.equal(mixedValue(field, { use: 'bau', wood: 0.4, other: wood }), field);
+});
+
+test('a scattered lot is looked at piece by piece, the largest first', () => {
+  const box = (x, y, w, l) => ({
+    area_m2: w * l,
+    rings: [
+      [
+        [x, y],
+        [x + w, y],
+        [x + w, y + l],
+        [x, y + l],
+        [x, y],
+      ],
+    ],
+  });
+  const pieces = piecesOf([box(0, 0, 20, 30), box(3000, 0, 50, 100), box(30, 0, 20, 20)]);
+  assert.equal(pieces.length, 2);
+  // The middle of the whole lot would lie 1.5 km from either piece.
+  assert.deepEqual(pieces[0].at, [3025, 50]);
+  assert.equal(pieces[1].parcels.length, 2);
+  assert.equal(pieces[1].half, 250);
+  assert.equal(piecesOf([box(0, 0, 5, 700)])[0].half, 380);
 });

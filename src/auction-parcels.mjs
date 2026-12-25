@@ -50,6 +50,8 @@ export const AUCTION_PARCELS = {
   lots: 60,
   requests_per_host: 100,
   parcels_per_lot: 16,
+  // Pieces of a scattered lot that are looked at one by one.
+  pieces_per_lot: 4,
   strip_m: 10,
   // Small woods of one to three hectares changed hands for about this much in the east.
   wood_eur_m2: 0.6,
@@ -410,7 +412,9 @@ export function judgeLot(o, facts, { budget_eur = 30000 } = {}) {
   const unsure = stated && !near(area, stated);
   if (unsure)
     warnings.push(`Fläche unsicher: Kataster ${num(area)} m², Angebot ${num(stated)} m².`);
-  if (road_access === false) warnings.push('Laut Kataster grenzt kein Weg an.');
+  // For a scattered lot the note already says how many pieces have no way.
+  if (road_access === false && !/\d ohne Weg/.test(note ?? ''))
+    warnings.push('Laut Kataster grenzt kein Weg an.');
   if (road_access == null) warnings.push('Zufahrt ungeprüft.');
   const strips = stripShare(parcels);
   if (strips >= 25)
@@ -618,6 +622,28 @@ export async function thuringianParcel(asked, spot, fetcher, code) {
   return last;
 }
 
+// The pieces of a lot whose parcels lie apart, the largest first. The middle of all of them may be
+// on other people's land, so each piece is asked about at its own place.
+export function piecesOf(parcels, apart_m = 250) {
+  const pieces = [];
+  for (const p of [...parcels].sort((a, b) => b.area_m2 - a.area_m2)) {
+    const [x, y] = centre([p]);
+    const near = pieces.find((q) => Math.hypot(q.at[0] - x, q.at[1] - y) <= apart_m);
+    if (near) near.parcels.push(p);
+    else pieces.push({ at: [x, y], parcels: [p] });
+  }
+  return pieces.map((q) => {
+    const at = centre(q.parcels);
+    const reach = Math.max(
+      ...q.parcels.flatMap((p) =>
+        p.rings.flat().map(([x, y]) => Math.max(Math.abs(x - at[0]), Math.abs(y - at[1]))),
+      ),
+    );
+    // Wide enough that the road at the far end of a long strip is seen too.
+    return { at, parcels: q.parcels, half: Math.min(600, Math.max(250, Math.ceil(reach) + 30)) };
+  });
+}
+
 async function facts(o, stated, fetcher, from = null, districts = null) {
   const state = o.state;
   const at = from ?? o;
@@ -657,7 +683,9 @@ async function facts(o, stated, fetcher, from = null, districts = null) {
     if (state !== 'he') codes.set(s.district, parcel.district);
     parcels.push(parcel);
   }
-  const mid = centre(parcels);
+  const pieces = piecesOf(parcels);
+  const asked = pieces.slice(0, AUCTION_PARCELS.pieces_per_lot);
+  const mid = pieces[0].at;
   const point = fromUTM(mid, zoneOf(state));
   const problems = [];
   const ask = async (name, job) => {
@@ -669,17 +697,24 @@ async function facts(o, stated, fetcher, from = null, districts = null) {
       return null;
     }
   };
-  const around = await ask('Umgebung', async () =>
-    readParcels((await fetcher(parcelsURL(state, mid, 250), REGISTER)).text),
-  );
-  let road_access = null;
-  if (around) {
-    const key = (p) =>
-      p.flur_ref ? `${p.flur_ref}|${p.number}` : `${p.district}|${p.section}|${p.number}`;
-    const own = new Set(parcels.map(key));
-    const all = [...parcels, ...around.filter((p) => !own.has(key(p)))];
-    road_access = describeLot(parcels, all).road_access;
+  const key = (p) =>
+    p.flur_ref ? `${p.flur_ref}|${p.number}` : `${p.district}|${p.section}|${p.number}`;
+  const own = new Set(parcels.map(key));
+  const roads = [];
+  for (const piece of asked) {
+    const around = await ask('Umgebung', async () =>
+      readParcels((await fetcher(parcelsURL(state, piece.at, piece.half), REGISTER)).text),
+    );
+    const all = around && [...piece.parcels, ...around.filter((p) => !own.has(key(p)))];
+    roads.push(all ? describeLot(piece.parcels, all).road_access : null);
   }
+  // One piece without a way is enough for caution; one that could not be read leaves it open.
+  const road_access = roads.includes(false) ? false : roads.includes(null) ? null : true;
+  const cut = roads.filter((r) => r === false).length;
+  if (pieces.length > 1)
+    problems.push(
+      `Los liegt an ${pieces.length} Stellen${asked.length < pieces.length ? `, ${asked.length} davon geprüft` : ''}${cut ? `, ${cut} ohne Weg` : ''}.`,
+    );
   const zone = ['bau', 'garten'].includes(landUse(o, parcels))
     ? await ask('Richtwert', () => zoneValue(state, mid, fetcher))
     : null;
@@ -710,8 +745,18 @@ async function facts(o, stated, fetcher, from = null, districts = null) {
   // A service that failed is no missing value: the next run asks again.
   if (!value && problems.includes('Richtwert nicht lesbar.'))
     throw new Error('Richtwert nicht lesbar.');
-  const slope_pct = await ask('Hang', () => parcelSlope(state, parcels[0], fetcher));
-  const flood = await ask('Hochwasserkarte', () => floodAt(state, mid, fetcher));
+  const slope_pct = await ask('Hang', () => parcelSlope(state, pieces[0].parcels[0], fetcher));
+  const flood = await ask('Hochwasserkarte', async () => {
+    let all = null;
+    for (const piece of asked) {
+      const hits = await floodAt(state, piece.at, fetcher);
+      if (!hits) continue;
+      const unread = all?.unread ?? hits.unread;
+      all = [...new Set([...(all ?? []), ...hits])];
+      if (unread) all.unread = unread;
+    }
+    return all;
+  });
   const zoned = use === 'bau' ? await ask('FNP', () => zonedFor(state, mid, fetcher)) : null;
   const monument =
     state === 'br' && use === 'bau'
