@@ -207,3 +207,14 @@ test('ammunition said to be likely stops every bid, a denial does not', () => {
   );
   assert.equal(said('Das Vorkommen von Kampfmitteln ist unwahrscheinlich.').ammunition, false);
 });
+
+test('a listed building is named, a listed neighbour is not', () => {
+  const said = (text) =>
+    documentWarnings(documentFacts(`${'Der Boden ist eben. '.repeat(15)}${text}`));
+  const line = 'Gutachten: Gebäude unter Denkmalschutz, Abbruch kaum erlaubt.';
+  assert.ok(said('Das denkmalgeschützte Stallgebäude ist Teil der Gutsanlage.').includes(line));
+  assert.ok(
+    !said('Auf dem Nachbargrundstück steht ein denkmalgeschütztes Wohnhaus.').includes(line),
+  );
+  assert.ok(!said('Das Gebäude steht nicht unter Denkmalschutz.').includes(line));
+});

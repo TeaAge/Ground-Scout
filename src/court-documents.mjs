@@ -92,6 +92,9 @@ const CONTAMINATED =
 // Unexploded ammunition: "gesichert", "wahrscheinlich" or a listed suspicion, not a general caution.
 const AMMUNITION =
   /Kampfmittelverdachts?fläche|Kampfmittelverdacht (?:besteht|liegt vor)|(?:Vorhandensein|Vorkommen) von Kampfmitteln[^.]{0,60}?(?:gesichert|wahrscheinlich)|mit Kampfmitteln (?:belastet|zu rechnen)/iu;
+// A listed building can hardly be pulled down, its upkeep is the owner's duty.
+const LISTED =
+  /denkmalgeschützte[nrms]? (?:ehemalige[nrms]? )?\p{L}*(?:gebäude|haus|stall|scheune|speicher|hof)|(?:Gebäude|Objekt|Grundstück) (?:steht|stehen) unter Denkmalschutz|als (?:Bau|Einzel|Kultur)denkmal (?:eingetragen|gelistet|geführt)/iu;
 const NO_SEWER =
   /keine (?:zentrale )?(?:Abwasser(?:leitung|entsorgung|beseitigung|anschluss)|Kanalisation|Kanalanschluss)|Abwasser(?:entsorgung|beseitigung):? keine(?!\p{L})|nicht an (?:die|das) (?:öffentliche )?(?:Kanalisation|Kanalnetz|Abwassernetz) angeschlossen/iu;
 const NEIGHBOURS =
@@ -282,6 +285,10 @@ export function documentFacts(text) {
         !/(?<!\p{L})(?:kein\p{L}*|nicht als)\s+(?:\p{L}+\s+)?$/iu.test(s.slice(0, at.index))
       );
     }),
+    listed: any(
+      LISTED,
+      facts.filter((s) => !NOT.test(s) && !/Nachbar|Umgebung|angrenz/i.test(s)),
+    ),
     no_sewer: any(NO_SEWER),
     neighbours_only: any(
       NEIGHBOURS,
@@ -308,6 +315,7 @@ export function mergeFacts(a, b) {
     'land_reform',
     'contaminated',
     'ammunition',
+    'listed',
     'no_sewer',
     'neighbours_only',
   ])
@@ -328,6 +336,7 @@ export function documentWarnings(facts) {
     facts.flood === true && 'Hochwasser: Grundstück laut Gutachten gefährdet.',
     facts.contaminated && 'Altlastenverdacht.',
     facts.ammunition && 'Kampfmittelverdacht.',
+    facts.listed && 'Gebäude unter Denkmalschutz, Abbruch kaum erlaubt.',
     facts.access === false && 'keine Zufahrt.',
     facts.burden === true && 'Baulast eingetragen.',
     ...(facts.protected ?? []).map((name) => `${name === 'FFH' ? 'FFH-Gebiet' : name}.`),
@@ -351,7 +360,7 @@ export const documentDenies = (o) =>
 // The lines that belong beside a checked parcel.
 export const documentCautions = (o) =>
   documentWarnings(o?.court_document).filter((w) =>
-    /Außenbereich|Baurecht|Hochwasser|Altlasten|Kampfmittel|Zufahrt|Baulast/.test(w),
+    /Außenbereich|Baurecht|Hochwasser|Altlasten|Kampfmittel|Denkmal|Zufahrt|Baulast/.test(w),
   );
 
 const BIDDING = /Höchst|knapp|besteht/;
