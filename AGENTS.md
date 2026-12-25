@@ -229,6 +229,14 @@ Stand 25.12.2026:
 - `www.zschopau.de` wird nicht abgerufen (25.12.2026, aus `src/town-offers.json` entfernt); nicht wieder eintragen.
 - `land.immo` ist nicht an den Marktlauf angeschlossen: robots.txt erlaubt die Objektseiten, die AGB (§ 7 Abs. 3 e, Stand April 2026) untersagen „das systematische Auslesen von Plattformdaten (Scraping) durch automatisierte Mittel“. Keinen Leser bauen, nur einzeln im Browser nachsehen.
 
+Selbsttest der Kartendienste (rund 1 Minute, vor einem großen Lauf oder wenn viele Angebote `nicht prüfbar` sind):
+
+```bash
+npm run services
+```
+
+`FEHLER` heißt: Der Dienst liefert dort nichts, wo etwas stehen muss; was er prüft, gilt in diesem Land als ungeprüft. Hessen (Bauland, gesperrt) und Rheinland-Pfalz (Kataster, 403) sind bekannt.
+
 ## Tägliche Suche
 
 Gute Angebote sind nach Tagen weg, darum lohnt eine geplante Aufgabe am Morgen. Jeder Agent mit Shell und Zeitplan kann sie ausführen, ebenso ein gewöhnlicher Cronjob. Der Befehl braucht kein Gedächtnis: Das Alter einer Anzeige liest er an ihrer Nummer ab, auch wenn sie unter neuem Datum wieder eingestellt wurde. Bleibt `ergebnis/neu/` erhalten, meldet er nichts doppelt.
