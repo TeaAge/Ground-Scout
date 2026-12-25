@@ -261,7 +261,8 @@ export function townPage(html, context) {
       : null,
     note: 'Angaben stehen in einer Datei, nicht gelesen.',
   }));
-  return { inline, listed, follow: [...follow].slice(0, TOWN.details) };
+  const cut = Math.max(0, files.size - TOWN.files) + Math.max(0, follow.size - TOWN.details);
+  return { inline, listed, follow: [...follow].slice(0, TOWN.details), ...(cut && { cut }) };
 }
 
 // The page of one offer.

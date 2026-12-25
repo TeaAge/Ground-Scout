@@ -642,18 +642,25 @@ export function reader(source, { fetcher = fetchPublic, pauseMs = 600 } = {}) {
       return null;
     }
   };
+  // A reached limit means unread offers: it belongs in the report.
+  const limit = (error) => errors.push({ source, limit: true, error });
   // Follows numbered pages until one brings nothing new.
-  const paged = async (urlOf, parse, max, full = 10) => {
+  const paged = async (urlOf, parse, max, full = 10, onLimit = null) => {
     const seen = new Map();
+    let more = max <= 0;
     for (let n = 1; n <= max; n++) {
       const rows = await get(urlOf(n), parse);
       const fresh = rows?.filter((x) => !seen.has(x.url)) ?? [];
       fresh.forEach((x) => seen.set(x.url, x));
       if (!fresh.length || rows.length < full) break;
+      more = n === max;
     }
+    if (more && onLimit) onLimit();
+    else if (more) limit(`Grenze von ${max} Seiten erreicht: ${urlOf(max)}`);
     return [...seen.values()];
   };
-  return { get, paged, errors };
+  const requests = () => asked;
+  return { get, paged, limit, requests, errors };
 }
 
 // Farm and forest land is a list of its own.
@@ -672,7 +679,7 @@ export async function immoweltLists(read, categories) {
   return oneEach(offers);
 }
 
-export const ZVNOW = { pages: 25, requests: 260 };
+export const ZVNOW = { pages: 25, requests: 260, per_page: 40 };
 const LGSA = 'https://www.lgsa.de/de/grundstuecke/';
 const HLG = 'https://www.wunschgrundstueck.de/webservices/cors_api/hlg.php';
 
@@ -701,6 +708,7 @@ export const SOURCES = {
       if (!page) break;
       offers.push(...page.rows);
       if (offset + 100 >= page.total) break;
+      if (offset + 100 >= 2000) read.limit(`Grenze von 2000 Angeboten erreicht (${page.total}).`);
     }
     return offers;
   },
@@ -726,17 +734,25 @@ export const SOURCES = {
     const offers = [];
     // Deeper lists, but never more requests than this in one run.
     let left = ZVNOW.requests;
+    const cut = [];
     const parse = (html, url) => zvnowCards(html, url);
     for (const [i, [state, slug]] of LANDS.entries()) {
       const code = `lan_${String(i + 1).padStart(2, '0')}000000`;
+      const before = read.requests();
       const rows = await read.paged(
         (n) => `https://www.zvnow.de/zwangsversteigerungen/in/${code}/${slug}?page=${n}`,
         parse,
         Math.min(ZVNOW.pages, left),
+        ZVNOW.per_page,
+        () => cut.push(left > 0 ? `${slug} (teilweise)` : slug),
       );
-      left -= Math.ceil(rows.length / 10) || 1;
+      left -= read.requests() - before;
       offers.push(...rows.map((x) => ({ ...x, state })));
     }
+    if (cut.length)
+      read.limit(
+        `Grenze von ${ZVNOW.requests} Abrufen und ${ZVNOW.pages} Seiten je Land erreicht. Nicht vollständig gelesen: ${cut.join(', ')}.`,
+      );
     return offers;
   },
   // Only the first page of each state: the site pages by script and ignores a page number.
@@ -768,7 +784,8 @@ export const SOURCES = {
     ),
   async sparkasse(read, { budget_eur }) {
     const offers = [];
-    for (let page = 1, pages = 1; page <= Math.min(pages, 8); page++) {
+    let pages = 1;
+    for (let page = 1; page <= Math.min(pages, 8); page++) {
       const url = `https://immobilien.sparkasse.de/api/immobilien-api/estates?offerType=2&maxPrice=${budget_eur}&page=${page}&pageSize=100&size=100&limit=100`;
       const got = await read.get(
         url,
@@ -782,6 +799,7 @@ export const SOURCES = {
       pages = got.pages;
       offers.push(...got.rows);
     }
+    if (pages > 8) read.limit(`Grenze von 8 Seiten erreicht: ${pages} Seiten vorhanden.`);
     return offers;
   },
   async 'blb-brandenburg'(read, { budget_eur }) {
@@ -789,7 +807,9 @@ export const SOURCES = {
       'https://blb.brandenburg.de/blb/de/aufgaben/facilitymanagement/liegenschaftsmanagement/immobilienangebote/';
     const offers = (await read.get(url, blbCards, STRICT)) ?? [];
     // Size and duties are only on the page of each offer.
-    for (const o of offers.filter((x) => x.price_eur <= budget_eur).slice(0, 6)) {
+    const wanted = offers.filter((x) => x.price_eur <= budget_eur);
+    if (wanted.length > 6) read.limit(`Grenze von 6 Detailseiten erreicht (${wanted.length}).`);
+    for (const o of wanted.slice(0, 6)) {
       const said = await read.get(
         o.url,
         (html) => clean(dom(html).body.innerHTML.replace(/<[^>]+>/g, ' ')),
@@ -811,7 +831,9 @@ export const SOURCES = {
   async lmbv(read) {
     const url = 'https://www.lmbv.de/aufgaben/immobilien/immobilienangebote/';
     const offers = [];
-    for (const link of ((await read.get(url, lmbvList, STRICT)) ?? []).slice(0, 10)) {
+    const links = (await read.get(url, lmbvList, STRICT)) ?? [];
+    if (links.length > 10) read.limit(`Grenze von 10 Angebotsseiten erreicht (${links.length}).`);
+    for (const link of links.slice(0, 10)) {
       const found = await read.get(link, lmbvDetail, STRICT);
       if (found) offers.push(found);
     }
@@ -823,6 +845,10 @@ export const SOURCES = {
     const own = reader('kleinanzeigen', { fetcher, pauseMs: pauseMs && 2000 });
     const found = new Map();
     const lists = KLEINANZEIGEN.terms.flatMap((term) => REGIONS.map((r) => [term, r.path]));
+    if (lists.length > KLEINANZEIGEN.max_requests)
+      read.limit(
+        `Grenze von ${KLEINANZEIGEN.max_requests} Abrufen erreicht: ${lists.length - KLEINANZEIGEN.max_requests} Listen nicht gelesen.`,
+      );
     for (const [term, path] of lists.slice(0, KLEINANZEIGEN.max_requests)) {
       const parse = (html) => classifiedPlots(html, term);
       const rows = await own.get(KLEINANZEIGEN.url(term, path), parse, STRICT);
@@ -844,6 +870,10 @@ export async function townOffers(
     const context = { town, state, url, today };
     const page = await own.get(url, (html) => townPage(html, context), STRICT);
     if (page) {
+      if (page.cut)
+        own.limit(
+          `${town}: Grenze von Unterseiten oder Dateien erreicht, ${page.cut} ausgelassen.`,
+        );
       const found = [...page.inline];
       for (const [link, label] of page.follow) {
         const read = (html) => townDetail(html, { ...context, url: link, label });

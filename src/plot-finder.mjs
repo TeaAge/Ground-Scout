@@ -491,23 +491,48 @@ export function likelyParcels(parcels, said) {
   return left;
 }
 
-// The size alone can hit a stranger's land. Says why the parcel found is probably not the one offered.
-export function wrongParcel(offer, parcels) {
-  const said = `${offer.title} ${offer.text} ${offer.location ?? ''}`;
+const streetOf = (name) => name.split(';')[0].replace(/\s*\d.*$/, '');
+const words = (text) => text.toLowerCase().match(/\p{L}{4,}/gu) ?? [];
+const saidOf = (offer) => `${offer.title} ${offer.text} ${offer.location ?? ''}`;
+
+// The district of a size match that the advert does not mention: land in another place.
+export function otherPlace(offer, parcels) {
+  const said = saidOf(offer);
   const numbers = namedParcels(said);
   if (offer.point || parcels.some((p) => numbers.has(p.number))) return null;
-  const [{ name, district, number }] = parcels;
+  const [{ name, district }] = parcels;
+  const street = streetOf(name);
+  if (street.length > 3 && said.toLowerCase().includes(street.toLowerCase())) return null;
+  const places = words(said);
+  return district && !words(district).some((w) => places.includes(w)) ? district : null;
+}
+
+// The size alone can hit a stranger's land. Says why the parcel found is probably not the one offered.
+export function wrongParcel(offer, parcels) {
+  const said = saidOf(offer);
+  const numbers = namedParcels(said);
+  if (offer.point || parcels.some((p) => numbers.has(p.number))) return null;
+  const [{ name, number }] = parcels;
   if (numbers.size)
     return `Die Anzeige nennt Flurstück ${[...numbers].join(', ')}, gefunden wurde ${number}.`;
-  const street = name.split(';')[0].replace(/\s*\d.*$/, '');
+  const street = streetOf(name);
   if (street.length > 3 && said.toLowerCase().includes(street.toLowerCase())) return null;
-  const words = (text) => text.toLowerCase().match(/\p{L}{4,}/gu) ?? [];
-  const places = words(said);
-  if (district && !words(district).some((w) => places.includes(w)))
+  const district = otherPlace(offer, parcels);
+  if (district)
     return `Das gefundene Flurstück liegt in ${district}, die Anzeige nennt ${offer.location}.`;
   return /\d/.test(name)
     ? `Das gefundene Flurstück hat schon eine Hausnummer (${name}) und ist wohl bebaut.`
     : null;
+}
+
+// What the advert itself says against building; this counts whatever parcel was found.
+export function textFaults(offer) {
+  const said = `${offer.title} ${offer.text}`;
+  const faults = plotFaults(said);
+  if (notForBuilding(offer.title)) faults.push('Laut Titel kein Bauplatz.');
+  if (NOT_BUILDABLE.test(said)) faults.push('Laut Text kein Bauplatz.');
+  if (offer.unavailable) faults.push(`Anzeige: ${offer.unavailable}.`);
+  return faults;
 }
 
 const euro = (n) => `${Math.round(n).toLocaleString('de-DE', { useGrouping: 'always' })} €`;
@@ -529,10 +554,25 @@ export function judgePlot({ offer, matches, budget_eur, income_tax_percent = 35,
         `Alter Auktionskatalog vom ${stale}: vermutlich verkauft, Ergebnisliste des Auktionshauses ansehen.`,
       ]
     : [];
-  const faults = plotFaults(said);
-  if (notForBuilding(offer.title)) faults.push('Laut Titel kein Bauplatz.');
-  if (NOT_BUILDABLE.test(said)) faults.push('Laut Text kein Bauplatz.');
-  if (offer.unavailable) faults.push(`Anzeige: ${offer.unavailable}.`);
+  const inText = textFaults(offer);
+  const faults = [...inText];
+  // Hits in another place are dropped with all their facts.
+  const places = new Map(matches.map((m) => [m, otherPlace(offer, m.parcels ?? [m.parcel])]));
+  const away = [...new Set([...places.values()].filter(Boolean))];
+  const here = matches.filter((m) => !places.get(m));
+  const dropped = away.length
+    ? [
+        `Treffer verworfen: Das gefundene Flurstück liegt in ${away.join(', ')}, die Anzeige nennt ${offer.location}. Flurstück erfragen.`,
+      ]
+    : [];
+  if (away.length && !here.length)
+    return {
+      verdict: inText.length ? 'REJECT' : 'UNKNOWN',
+      matches: here,
+      ...(stale && { old_catalogue: stale }),
+      reasons: [...dropped, ...sold, ...inText],
+    };
+  matches = here;
   if (!matches.length)
     return {
       verdict: 'UNKNOWN',
@@ -544,6 +584,7 @@ export function judgePlot({ offer, matches, budget_eur, income_tax_percent = 35,
     };
   // With several parcels of that size, the least valuable one counts.
   const worst = [...matches].sort((a, b) => a.value.eur_m2 - b.value.eur_m2)[0];
+  const textCount = faults.length;
   if (matches.length === 1) {
     if (worst.slope_pct >= PLOT_FINDER.steep_pct)
       faults.push(
@@ -591,19 +632,27 @@ export function judgePlot({ offer, matches, budget_eur, income_tax_percent = 35,
       income_tax_percent,
       budget_eur,
     }).max_purchase_price_eur >= offer.price_eur;
+  // A parcel that is probably not the offered one decides nothing.
+  const doubted = wrong && !inText.length;
   const judged = {
-    verdict: good
-      ? wrong
-        ? 'UNKNOWN'
-        : matches.length === 1 && !openLand && !tight && !worst.walls?.length && !offer.brief
-          ? 'MAX_BID'
-          : 'MARGINAL'
-      : open
-        ? 'UNKNOWN'
-        : 'REJECT',
+    ...(away.length && { matches }),
+    ...(wrong && { wrong_parcel: true }),
+    ...(!inText.length && faults.length > textCount && { parcel_only: true }),
+    verdict: doubted
+      ? 'UNKNOWN'
+      : good
+        ? wrong
+          ? 'UNKNOWN'
+          : matches.length === 1 && !openLand && !tight && !worst.walls?.length && !offer.brief
+            ? 'MAX_BID'
+            : 'MARGINAL'
+        : open
+          ? 'UNKNOWN'
+          : 'REJECT',
     max_price_eur: max,
     model,
     reasons: [
+      ...dropped,
       ...sold,
       ...faults,
       ...(wrong ? [`${wrong} Der Richtwert gilt dann nicht: Flurstück erfragen.`] : []),
@@ -760,8 +809,9 @@ export async function checkPlots(
         const value = await buildingValue(offer.state, spot, fetcher);
         if (value) matches.push({ parcel, parcels, spot, value });
       }
-      if (matches.length === 1) {
-        const [m] = matches;
+      const here = matches.filter((m) => !otherPlace(offer, m.parcels));
+      if (here.length === 1) {
+        const [m] = here;
         m.slope_pct = await parcelSlope(offer.state, m.parcel, fetcher);
         m.flood = await floodAt(offer.state, m.spot, fetcher);
         m.zoned = await zonedFor(offer.state, m.spot, fetcher);

@@ -33,6 +33,7 @@ export async function courtLots({ fetcher = fetchPublic, pauseMs = 250, maxPages
   const errors = [];
   let cursor = null;
   let total = null;
+  let more = false;
   for (let page = 0; page < maxPages; page++) {
     const url = FEED + (cursor ? `&cursor=${encodeURIComponent(cursor)}` : '');
     try {
@@ -42,12 +43,19 @@ export async function courtLots({ fetcher = fetchPublic, pauseMs = 250, maxPages
       total = data.totalCount ?? total;
       if (!data.hasMore || !data.nextCursor || data.nextCursor === cursor) break;
       cursor = data.nextCursor;
+      more = page + 1 === maxPages;
     } catch (e) {
       errors.push({ url, error: String(e.message || e).slice(0, 200) });
       break;
     }
     if (pauseMs) await new Promise((r) => setTimeout(r, pauseMs));
   }
+  if (more)
+    errors.push({
+      url: FEED,
+      limit: true,
+      error: `Grenze von ${maxPages} Seiten erreicht: ${items.length} von ${total ?? '?'} gelesen.`,
+    });
   return { items: [...new Map(items.map((x) => [x.id, x])).values()], total, errors };
 }
 

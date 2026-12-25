@@ -4,6 +4,8 @@ Neueste Änderungen zuerst. Ältere Prüfberichte liegen in [docs/archiv](docs/a
 
 ## Investitionssuche für kleine Budgets
 
+- Ein unbestätigtes Flurstück lehnt kein Angebot mehr ab („nicht prüfbar“, Flurstück erfragen), Treffer in einem anderen Ort werden verworfen, alte Urteile neu gerechnet; neuer Berichtsabschnitt „Lohnt eine Rückfrage“.
+- `npm run market`: zvnow zählt echte Abrufe; erreichte Grenzen aller Quellen stehen im Bericht. Eine herstellbare Zufahrt oder öffentliche Straße am Grundstück gilt nicht mehr als fehlender Zugang.
 - `npm run market`: immowelt zusätzlich Land- und Forstwirtschaft (Mehrfachkarten zusammengelegt); Kleinanzeigen je Land und Suchwort (höchstens 80 Abrufe); Zwangsversteigerungen mit 25.000 bis 50.000 € Verkehrswert getrennt mit 5/10- und 7/10-Grenze; erwarteter Zuschlag bei Auktionslosen; Flächen ohne Zugang abgelehnt, Grunddienstbarkeit und Miteigentum gemeldet; Mietangebote zählen wie Pacht.
 - `npm run parking` übernimmt bis zu 14 Tage alte Anzeigen aus dem letzten Lauf; nach 401 wird wie nach 403 und 429 nicht weiter abgerufen.
 - Gärten: Wiesen und Streuobst werden nur mit Wiesen verglichen; in Baden-Württemberg prüfen Kataster, Flächennutzungsplan und Landschaftsschutz jedes Angebot; eine Hütte zählt nur, wenn sie im Kataster steht.

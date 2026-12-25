@@ -66,8 +66,10 @@ export async function districtsOf(offers, { fetcher, pauseMs, errors, log }) {
 async function perState(list, limit, pauseMs, errors, source, ask) {
   const asked = {};
   const refused = new Set();
+  let skipped = 0;
   for (const o of list) {
     const n = asked[o.state] ?? 0;
+    if (!refused.has(o.state) && n >= limit) skipped++;
     if (refused.has(o.state) || n >= limit) continue;
     asked[o.state] = n + 1;
     if (n && pauseMs) await wait(pauseMs);
@@ -79,6 +81,12 @@ async function perState(list, limit, pauseMs, errors, source, ask) {
       errors.push({ source, url: o.url, error });
     }
   }
+  if (skipped)
+    errors.push({
+      source,
+      limit: true,
+      error: `Grenze von ${limit} je Land erreicht: ${skipped} Angebote nicht geprüft.`,
+    });
 }
 
 const SERVICES = {
@@ -127,6 +135,7 @@ export async function gardenChecks(offers, { budget_eur, fetcher, pauseMs, error
         reasons: found.reasons,
         max_price_eur: found.max_price_eur,
         matches: found.matches,
+        parcel_only: found.reasons.some((r) => r.startsWith('Kein Gartenhausgebiet und kein')),
       }),
       { checked_at: today },
     );

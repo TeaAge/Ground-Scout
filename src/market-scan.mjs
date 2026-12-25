@@ -12,7 +12,7 @@ import {
   localValues,
   districtsOf,
 } from './market-compare.mjs';
-import { checkPlots, exactSize, namedParcels } from './plot-finder.mjs';
+import { checkPlots, exactSize, namedParcels, textFaults } from './plot-finder.mjs';
 import { quantile } from './live-offers.mjs';
 
 import { investSection, nearMissLines } from './near-miss.mjs';
@@ -32,6 +32,9 @@ export const MARKET = {
   forest_checks: 5,
   reuse_days: 30,
   zvnow_details: 80,
+  // "Lohnt eine Rückfrage": price at most this share of value times size.
+  ask_share: 0.6,
+  ask_shown: 15,
   per_kind: 10,
   dates: 25,
   // Court values above the budget that a bid within it can still win.
@@ -272,7 +275,17 @@ const MORE_FAULTS = [
 // Land without its own way in is of use to its neighbours only.
 const NO_ACCESS =
   /(?:\bkein(?:en|e)?|\bohne)\s+(?:(?:eigene|direkte|gesicherte|öffentliche|rechtlich)[nr]?\s+)*(?:zufahrt|zuwegung|straßenanbindung|anbindung an (?:das )?öffentliche|zugang(?!\s+(?:zu[mr]?|ins?)\s+(?:haus|gebäude|keller|garage|see|ufer|wasser|strom|netz|internet)))|gefangene[sn]?\s+(?:grundstück|lage)|(?:wegeerschließung|zuwegung|zufahrt)\s+(?:ist\s+|besteht\s+)?nicht\s+(?:vorhanden|gegeben|gesichert)/i;
-export const noAccess = (o) => NO_ACCESS.test(`${o.title} ${o.text}`);
+// Not so if a driveway may be built, or the land lies on a public road.
+const WAY_POSSIBLE = [
+  /Herstellung\s+(?:einer\s+|der\s+)?(?:eigenen\s+)?(?:Grundstücks)?(?:zufahrt|zuwegung)\s+(?:ist|wäre)\s+(?:grundsätzlich\s+)?möglich/i,
+  /(?:Zufahrt|Zuwegung)[^.]{0,60}\berfolgt\s+(?:direkt\s+)?über\s+(?:die|eine)\s+öffentliche/i,
+  /(?:grenzt|liegt)(?:(?!\bnicht\b|\bkein)[^.]){0,80}\ban\s+(?:der|die|einer|eine)\s+öffentlichen?\s+(?:\p{L}+)?straße/iu,
+];
+export const noAccess = (o) => {
+  const said = `${o.title} ${o.text}`;
+  if (!NO_ACCESS.test(said)) return false;
+  return /gefangene/i.test(said) || !WAY_POSSIBLE.some((p) => p.test(said));
+};
 export const faultsOf = (o) => {
   const said = `${o.title} ${o.text}`;
   const more = MORE_FAULTS.filter(([pattern]) => pattern.test(said)).map(([, note]) => note);
@@ -303,6 +316,90 @@ export function whyUnchecked(o) {
 export const auctionLike = (o) =>
   o.price_kind === 'start' || ['diia', 'dga'].some((s) => o.url.includes(`${s}.de`));
 
+const ASK = 'Flurstück erfragen.';
+// Reasons that hold for the parcel found, not for the advert.
+const PARCEL_GROUND =
+  /^(?:Steilhang:|Hochwasserfläche:|Im Flächennutzungsplan keine|Kein Gartenhausgebiet und kein Bauland)|Der Richtwert gilt dann nicht/;
+const NO_WAY = 'Kein gesicherter Zugang laut Text.';
+
+// Results of earlier runs are judged again by today's rules.
+export function reopen(o) {
+  if (o.reasons?.[0] === NO_WAY && !noAccess(o)) {
+    Object.assign(o, {
+      status: 'nicht prüfbar',
+      reasons: [whyUnchecked(o) ?? 'Nicht geprüft: Prüfumfang je Lauf erreicht.'],
+    });
+    delete o.checked_at;
+    return o;
+  }
+  if (!o.parcel_doubt) return o;
+  const unsold = o.reasons.some((r) => /^(?:Anzeige:|Alter Auktions)/.test(r));
+  const rejected = unsold || textFaults(o).length > 0;
+  const away = o.reasons.find((r) => r.startsWith('Das gefundene Flurstück liegt in '));
+  if (away) {
+    delete o.value_eur_m2;
+    delete o.slope_pct;
+    o.parcel_doubt = `${away.split(' Der Richtwert')[0]} Treffer verworfen. ${ASK}`;
+    Object.assign(o, {
+      status: rejected ? 'abgelehnt' : 'nicht prüfbar',
+      max_price_eur: null,
+      reasons: [o.parcel_doubt, ...(rejected ? textFaults(o) : [])],
+    });
+  } else if (
+    o.status === 'abgelehnt' &&
+    !rejected &&
+    o.reasons.some((r) => PARCEL_GROUND.test(r))
+  ) {
+    o.status = 'nicht prüfbar';
+    o.reasons = [`${ASK} Der Ablehnungsgrund stammt nur vom ungeprüften Treffer.`, ...o.reasons];
+  }
+  return o;
+}
+
+// Cheap against the official value, but the parcel is open: one question to the seller settles it.
+export const askBack = (offers) => {
+  const share = (o) => o.price_eur / (o.value_eur_m2 * o.area_m2);
+  return offers
+    .filter(
+      (o) =>
+        o.status === 'nicht prüfbar' &&
+        o.parcel_doubt &&
+        o.value_eur_m2 &&
+        o.area_m2 &&
+        o.price_eur &&
+        ['fest', 'start', 'mindest', 'verkehrswert'].includes(o.price_kind) &&
+        share(o) <= MARKET.ask_share &&
+        !textFaults(o).length &&
+        !noAccess(o),
+    )
+    .sort((a, b) => share(a) - share(b))
+    .slice(0, MARKET.ask_shown);
+};
+
+function askSection(offers) {
+  const rows = askBack(offers).map((o) => {
+    const grounds = [
+      o.parcel_doubt,
+      ...o.reasons.filter(
+        (r) => r !== o.parcel_doubt && (PARCEL_GROUND.test(r) || /Flurstücke dieser Größe/.test(r)),
+      ),
+      ...(o.faults ?? []),
+    ];
+    return `| [${safe(o.title).slice(0, 70)}](${o.url}) | ${safe(o.location)} | ${euro(o.price_eur)} ${PRICE[o.price_kind]} | ${num(o.area_m2)} | ${num(o.value_eur_m2)} €/m² | ${safe([...new Set(grounds)].join(' '))} |`;
+  });
+  return [
+    '## Lohnt eine Rückfrage',
+    `Preis höchstens ${MARKET.ask_share * 100} % von Richtwert × Fläche, aber das Flurstück ist unbestätigt. Kein Urteil: erst die Flurstücksnummer erfragen.`,
+    rows.length
+      ? [
+          '| Angebot | Ort | Preis | m² | Richtwert | Verdacht |',
+          '| --- | --- | --- | --- | --- | --- |',
+          ...rows,
+        ].join('\n')
+      : 'Keine.',
+  ];
+}
+
 // Turns the parcel check into a statement about this kind of price.
 export function assess(o, result) {
   const { verdict, reasons, max_price_eur: max } = result;
@@ -317,16 +414,19 @@ export function assess(o, result) {
     UNKNOWN: 'nicht prüfbar',
     REJECT: 'abgelehnt',
   }[verdict];
-  const offered = Math.max(o.price_eur ?? 0, o.bid_eur ?? 0);
-  if (notPrice && limit !== null && limit < offered) status = 'abgelehnt';
-  // A flaw named in the advert outweighs the value map.
-  const flaws = o.faults ?? [];
-  if (flaws.length && status !== 'abgelehnt') status = 'nicht prüfbar';
-  // A parcel found by its size alone can be a stranger's land.
   const named = namedParcels(`${o.title} ${o.text}`);
   const found = (result.matches ?? []).flatMap((m) =>
     (m.parcels ?? [m.parcel]).map((p) => p.number),
   );
+  // Nothing that only an unconfirmed parcel says may reject an offer.
+  const ask = !found.some((n) => named.has(n)) && (result.parcel_only || result.wrong_parcel);
+  if (ask) status = 'nicht prüfbar';
+  const offered = Math.max(o.price_eur ?? 0, o.bid_eur ?? 0);
+  if (!ask && notPrice && limit !== null && limit < offered) status = 'abgelehnt';
+  // A flaw named in the advert outweighs the value map.
+  const flaws = o.faults ?? [];
+  if (flaws.length && status !== 'abgelehnt') status = 'nicht prüfbar';
+  // A parcel found by its size alone can be a stranger's land.
   const doubt = [];
   if (found.length && !found.some((n) => named.has(n))) {
     if (named.size) {
@@ -340,6 +440,7 @@ export function assess(o, result) {
         status = 'nicht prüfbar';
     }
   }
+  if (ask) doubt.push(`${ASK} Der Ablehnungsgrund stammt nur vom ungeprüften Treffer.`);
   const closed = status === 'abgelehnt' || status === 'nicht prüfbar';
   return {
     status,
@@ -350,9 +451,14 @@ export function assess(o, result) {
 }
 
 async function addAreas(offers, read, budget_eur) {
-  const open = offers
-    .filter((o) => o.source === 'zvnow' && !o.area_m2 && o.price_eur <= budget_eur)
-    .slice(0, MARKET.zvnow_details);
+  const wanted = offers.filter(
+    (o) => o.source === 'zvnow' && !o.area_m2 && o.price_eur <= budget_eur,
+  );
+  const open = wanted.slice(0, MARKET.zvnow_details);
+  if (wanted.length > open.length)
+    read.limit(
+      `Grenze von ${MARKET.zvnow_details} Detailseiten erreicht: Fläche von ${wanted.length - open.length} Losen nicht gelesen.`,
+    );
   // The same page names the parcel and what the appraiser says about it.
   for (const o of open) {
     const detail = await read.get(o.url, zvnowDetail);
@@ -450,11 +556,17 @@ export async function scanMarket({
   const reused = takeOver(offers, earlier, { earlier_at, today });
   if (reused) log(`${reused} frühere Prüfergebnisse übernommen`);
   const perState = {};
-  const todo = offers
-    .filter((o) => !o.checked_at && !whyUnchecked(o))
+  const checkable = offers.filter((o) => !o.checked_at && !whyUnchecked(o));
+  const todo = checkable
     .sort((a, b) => a.eur_m2 - b.eur_m2)
     .filter((o) => (perState[o.state] = (perState[o.state] ?? 0) + 1) <= MARKET.checks_per_state)
     .slice(0, check);
+  if (checkable.length > todo.length)
+    errors.push({
+      source: 'Richtwertprüfung',
+      limit: true,
+      error: `Grenze von ${check} je Lauf und ${MARKET.checks_per_state} je Land erreicht: ${checkable.length - todo.length} Angebote nicht geprüft.`,
+    });
   log(`Richtwertprüfung für ${todo.length} Angebote`);
   const checked = await checker(
     todo.map((o) => ({
@@ -507,7 +619,7 @@ export function finishOffers(offers) {
       Object.assign(o, {
         status: 'abgelehnt',
         max_price_eur: null,
-        reasons: ['Kein gesicherter Zugang laut Text.'],
+        reasons: [NO_WAY],
       });
     const hammer = expectedHammer(o);
     if (hammer) o.expected_hammer = hammer;
@@ -587,6 +699,7 @@ export function takeOver(offers, earlier, { earlier_at, today }) {
     if (!fresh(checked)) continue;
     for (const key of KEPT) if (old[key] !== undefined) o[key] = old[key];
     o.checked_at = checked;
+    reopen(o);
     count++;
   }
   return count;
@@ -658,6 +771,8 @@ export function marketMarkdown(
         })),
     ),
   ];
+  const limits = errors.filter((e) => e.limit);
+  const failed = errors.filter((e) => !e.limit);
   const passed = offers.filter((o) => /Höchst|knapp/.test(o.status));
   const cheap = (list) =>
     list.sort((a, b) => (a.eur_m2 ?? Infinity) - (b.eur_m2 ?? Infinity)).slice(0, MARKET.per_kind);
@@ -693,6 +808,7 @@ export function marketMarkdown(
     '## Fast bestanden',
     'Scheitern knapp an der Regel; das Urteil bleibt.',
     near.join('\n') || 'Keines.',
+    ...askSection(offers),
     '| Quelle | gelesen | Grundstücke | im Budget | davon eigene | Fehler |\n| --- | --- | --- | --- | --- | --- |\n' +
       Object.entries(stats)
         .map(
@@ -715,10 +831,16 @@ export function marketMarkdown(
       ? ['## Preis unklar (nicht als auffällig gewertet)', table(unclear, medians)]
       : []),
     ...(lease.length ? ['## Pacht und Miete', table(lease, medians)] : []),
-    ...(errors.length
+    ...(limits.length
+      ? [
+          '## Erreichte Grenzen (dahinter wurde nicht gelesen oder geprüft)',
+          limits.map((e) => `- ${e.source}: ${e.error}`).join('\n'),
+        ]
+      : []),
+    ...(failed.length
       ? [
           '## Fehler (eine nicht gelesene Seite ist kein leerer Markt)',
-          errors
+          failed
             .slice(0, 30)
             .map((e) => `- ${e.source}: ${e.error}${e.url ? ` (${e.url})` : ''}`)
             .join('\n'),

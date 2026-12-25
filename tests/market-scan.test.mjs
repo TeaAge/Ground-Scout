@@ -14,6 +14,9 @@ import {
   priceCheck,
   scanMarket,
   whyUnchecked,
+  reopen,
+  askBack,
+  noAccess,
 } from '../src/market-scan.mjs';
 import {
   LANDS,
@@ -39,6 +42,7 @@ import {
   sueddeutscheCards,
   zvnowArea,
   zvnowCards,
+  ZVNOW,
 } from '../src/market-sources.mjs';
 
 const AT = 'https://example.test/';
@@ -569,4 +573,73 @@ test('a postcode far from the named state is not used', () => {
   assert.equal(o.postcode, null);
   assert.equal(o.state, 'by');
   assert.match(o.note, /PLZ passt nicht/);
+});
+
+test('a reason taken from an unconfirmed parcel only asks for its number', () => {
+  const lot = make('kleinanzeigen', 'u', {
+    title: 'Bauplatz in Plascheid',
+    text: '',
+    price_eur: 9000,
+    price_kind: 'fest',
+  });
+  const found = { verdict: 'REJECT', reasons: ['x'], matches: [{ parcel: { number: '7' } }] };
+  assert.equal(assess(lot, { ...found, parcel_only: true }).status, 'nicht prüfbar');
+  assert.equal(assess(lot, { ...found, wrong_parcel: true }).status, 'nicht prüfbar');
+  assert.equal(assess(lot, found).status, 'abgelehnt');
+
+  const old = (reasons) => ({
+    ...lot,
+    status: 'abgelehnt',
+    parcel_doubt: 'Flurstück unsicher: nur über die Größe zugeordnet.',
+    value_eur_m2: 70,
+    reasons,
+  });
+  assert.equal(reopen(old(['Steilhang: 20 % Gefälle.'])).status, 'nicht prüfbar');
+  assert.equal(reopen(old(['Anzeige: Verkauft.', 'Steilhang: 20 %.'])).status, 'abgelehnt');
+  const away = reopen(
+    old(['Das gefundene Flurstück liegt in Neuerburg, die Anzeige nennt Plascheid.']),
+  );
+  assert.deepEqual([away.status, away.value_eur_m2], ['nicht prüfbar', undefined]);
+});
+
+test('cheap offers with an open parcel are listed for a question to the seller', () => {
+  const lot = (price_eur) => ({
+    ...make('kleinanzeigen', `u${price_eur}`, { title: 'Bauplatz', price_eur, area_m2: 500 }),
+    price_kind: 'fest',
+    status: 'nicht prüfbar',
+    parcel_doubt: 'Flurstück unsicher.',
+    value_eur_m2: 40,
+    reasons: [],
+  });
+  assert.deepEqual(
+    askBack([lot(15000), lot(11000), lot(5000)]).map((o) => o.price_eur),
+    [5000, 11000],
+  );
+});
+
+test('a driveway that may be built or a public road at the land is access', () => {
+  const said = (text) => noAccess({ title: '', text });
+  const none = 'Das Grundstück hat keine eigene Zufahrt.';
+  assert.equal(
+    said(`${none} Die Herstellung einer eigenen Grundstückszufahrt ist möglich.`),
+    false,
+  );
+  assert.equal(said(`Die Zuwegung erfolgt über die öffentliche Landesstraße. ${none}`), false);
+  assert.equal(said(`${none} Es grenzt nicht an die öffentliche Straße.`), true);
+  assert.equal(said(`${none} Die Herstellung einer Zufahrt ist nicht möglich.`), true);
+});
+
+test('zvnow counts real requests and names the states it did not read', async () => {
+  const card = (id) =>
+    `<a href="/zwangsversteigerungen/x-12345-${id}"><p class="truncate">Acker</p><p class="truncate">Ort</p><p class="font-bold">1.000 €</p></a>`;
+  let asked = 0;
+  const fetcher = async (url) => {
+    asked++;
+    return { text: Array.from({ length: 40 }, (_, i) => card(`${asked}-${i}`)).join('') };
+  };
+  const read = reader('zvnow', { fetcher, pauseMs: 0 });
+  await SOURCES.zvnow(read);
+  assert.equal(asked, ZVNOW.requests);
+  assert.match(read.errors.at(-1).error, /Nicht vollständig gelesen: .*thueringen/);
+  assert.ok(read.errors.every((e) => e.limit));
 });
