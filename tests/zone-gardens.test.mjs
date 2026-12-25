@@ -278,3 +278,20 @@ test('the name of a town made of two villages names neither', () => {
   assert.equal(matchZones(offer, [], zones).basis, 'town');
   assert.equal(matchZones({ ...offer, text: 'Garten in Dornburg' }, [], zones).basis, 'village');
 });
+
+test('a derelict hut costs its removal before the price counts as cheap', () => {
+  const offer = { title: 'Garten', text: 'Schöner Garten', price_eur: 9500, area_m2: 1600 };
+  const zone = { kind: 'freizeit', eur_m2: 13 };
+  const plain = judgeZone({ offer, zone, sure: true });
+  const ruin = judgeZone({
+    offer: { ...offer, text: 'Ein Bungalow ist verfallen und müsste zurückgebaut werden.' },
+    zone,
+    sure: true,
+  });
+  assert.equal(plain.share_pct, 46);
+  assert.equal(plain.list, 'Zuerst ansehen');
+  assert.equal(ruin.share_pct, 67);
+  assert.equal(ruin.list, null);
+  assert.equal(ruin.max_price_eur, Math.max(0, plain.max_price_eur - 4500));
+  assert.match(ruin.reasons[0], /4\.500\s€ für Rückbau/);
+});

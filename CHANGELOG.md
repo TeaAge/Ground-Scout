@@ -4,6 +4,7 @@ Neueste Änderungen zuerst. Ältere Prüfberichte liegen in [docs/archiv](docs/a
 
 ## Investitionssuche für kleine Budgets
 
+- Gärten mit verfallenen Bauten: 4.500 € Rückbau zählen im Zonenvergleich zum Preis und senken den Höchstpreis.
 - Gartenzonen aus Thüringen, Brandenburg und Berlin als Gesamtliste im Repo: Anzeigen ohne Flurstück werden über Straße, Gewann oder Ortsteil zugeordnet; ohne passenden Namen nur die Spanne der Gemeinde. Flurstückssuche in Thüringen mit weniger Abrufen (festes Raster, Zwischenspeicher).
 - `npm run gardens` und `npm run market`: Gartenzonen in Thüringen, Brandenburg, Berlin und Sachsen. Ein Flächentreffer zählt nicht, wenn Straße oder Gewann widersprechen, das Flurstück eine Hausnummer trägt oder nur die Stadt bekannt ist; Erholungsbauland (SE) und Kleingärten geben keinen Höchstpreis. `gardens` liest die Angebote des Marktlaufs mit.
 - Fehler aus einer Prüfung behoben: Mängel im Text und ungelesene Gerichtsseiten verhindern das Höchstgebot für Gerichtsgaragen; Jahresmieten und Monatsbeträge werden richtig gelesen; „kein Erbbaurecht“, „zur Vermietung ideal“ und „keine Versteigerung“ ändern die Preisart nicht; „2.50 €/m²“ sind 2,50 €; früheres Gartenland hebt ein genanntes Baurecht nicht auf; Brandenburg zählt bei Altpachten zum Osten.

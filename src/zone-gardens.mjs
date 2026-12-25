@@ -26,7 +26,11 @@ export const ZONE_LIMITS = {
   tiles_named: 25,
   share: 0.6,
   long_online_days: 180,
+  // Removing a derelict hut and its waste, as a reviewer priced it for two small GDR bungalows.
+  clearing_eur: 4500,
 };
+const DERELICT =
+  /verfallen|ruine|baufällig|einsturzgefähr|zurückgebaut|rückbau|abriss|abgerissen werden|marode/i;
 export const ZONE_CATEGORY = 'nur Zone, Hütte und Hang ungeprüft';
 const KINDS = {
   freizeit: 'Freizeitgarten / Erholung',
@@ -313,7 +317,8 @@ export function gardenNotes(offer) {
 
 // What the zone says about the price. Never a full pass: hut and slope are not checked.
 export function judgeZone({ offer, zone, sure, budget_eur = 30000 }) {
-  const share = offer.price_eur / (zone.eur_m2 * offer.area_m2);
+  const clearing = DERELICT.test(`${offer.title} ${offer.text}`) ? ZONE_LIMITS.clearing_eur : 0;
+  const share = (offer.price_eur + clearing) / (zone.eur_m2 * offer.area_m2);
   const cheap = share < ZONE_LIMITS.share;
   const base = {
     zone_kind: zone.kind,
@@ -325,7 +330,7 @@ export function judgeZone({ offer, zone, sure, budget_eur = 30000 }) {
     max_price_poor_eur: null,
     list: null,
   };
-  const head = `Richtwertzone ${KINDS[zone.kind]}: ${zone.eur_m2} €/m², Preis ${base.share_pct} % davon (${ZONE_CATEGORY}).`;
+  const head = `Richtwertzone ${KINDS[zone.kind]}: ${zone.eur_m2} €/m², Preis ${clearing ? `samt ${euro(clearing)} für Rückbau ` : ''}${base.share_pct} % davon (${ZONE_CATEGORY}).`;
   if (zone.kind === 'erholung') return { ...base, reasons: [head, RECREATION_NOTE] };
   if (zone.kind === 'kleingarten')
     return {
@@ -336,9 +341,12 @@ export function judgeZone({ offer, zone, sure, budget_eur = 30000 }) {
       ],
     };
   if (zone.kind !== 'sonstige') {
-    base.max_price_eur = valueModel(offer, zone.eur_m2, budget_eur).max_purchase_price_eur ?? null;
-    base.max_price_poor_eur =
-      valueModel(offer, zone.eur_m2 * 0.75, budget_eur).max_purchase_price_eur ?? null;
+    const bid = (value) => {
+      const max = valueModel(offer, value, budget_eur).max_purchase_price_eur;
+      return max == null ? null : Math.max(0, max - clearing);
+    };
+    base.max_price_eur = bid(zone.eur_m2);
+    base.max_price_poor_eur = bid(zone.eur_m2 * 0.75);
   }
   return {
     ...base,
