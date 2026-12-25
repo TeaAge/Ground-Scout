@@ -2,6 +2,7 @@
 // a size and a village. The size to the square metre finds the parcel in the land register, and at
 // that spot the state's own services tell the land value, the slope and the flood zone.
 import { brandenburgValue, saxonyValue } from './auction-land.mjs';
+import { plotWarnings, valueJump } from './plot-warnings.mjs';
 import {
   CADASTRE,
   centre,
@@ -200,7 +201,14 @@ export async function buildingValue(state, spot, fetcher) {
   if (['rp', 'mv', 'nw'].includes(state)) return publishedValue(point, fetcher);
   return state === 'sn'
     ? saxonyValue(point, fetcher, 'building')
-    : brandenburgValue(point, fetcher, 'building');
+    : brandenburgWithPast(point, fetcher);
+}
+
+async function brandenburgWithPast(point, fetcher) {
+  const value = await brandenburgValue(point, fetcher, 'building');
+  if (!value) return value;
+  const before = await brandenburgValue(point, fetcher, 'building', 2021).catch(() => null);
+  return before ? { ...value, before } : value;
 }
 
 // Height above sea level in metres; Brandenburg offers no open point query.
@@ -613,6 +621,10 @@ export function judgePlot({ offer, matches, budget_eur, income_tax_percent = 35,
             `Schmal: im Mittel ${narrow} m breit, nach den Grenzabständen bleiben etwa ${Math.max(0, Math.round(narrow - 6))} m Hausbreite.`,
           ]
         : []),
+      ...[
+        valueJump(worst.value.eur_m2, worst.value.before),
+        ...plotWarnings({ text: `${offer.title} ${offer.text ?? ''}` }),
+      ].filter(Boolean),
       ...(worst.walls?.length
         ? [
             `Nachbarhaus auf der Grenze (${worst.walls.join(', ')}): Baulastauszug holen. Eine Abstandsbaulast kann das Bauen verhindern.`,

@@ -88,13 +88,28 @@ PAID_GARDEN_PRICES.push(
 const GRASSLAND = PAID_GARDEN_PRICES.find((x) => x.grassland).grassland;
 // Asking prices per square metre fall steeply with size (exponent about -0.6), the paid totals of
 // the report do not show it. Half of the effect is used.
+// Around Stuttgart an orchard meadow without its own figure is measured against this one.
+const REGION_MEADOW = {
+  postcodes: /^7[013]\d{3}/,
+  area: 'Raum Stuttgart, Streuobstwiesen (Zahlen Neckar)',
+  q25: GRASSLAND[0],
+  median: GRASSLAND[1],
+  q75: GRASSLAND[2],
+  sales: null,
+  year: 2025,
+  source: STUTTGART_REPORT,
+};
 export const sizeFactor = (area) => Math.min(1, (area / 850) ** -0.3);
 
 export function paidPrices(location, { meadow = false, hut_right = true } = {}) {
   const text = String(location || '');
   const postcode = /^\d{5}/.exec(text)?.[0] || '';
   const hit = PAID_GARDEN_PRICES.find((x) => x.postcodes.test(postcode));
-  if (!hit) return null;
+  if (!hit) {
+    if (!meadow || !REGION_MEADOW.postcodes.test(postcode)) return null;
+    const { postcodes: _region, ...facts } = REGION_MEADOW;
+    return { ...facts, use: 'Grünland' };
+  }
   // 70327 covers Wangen and Untertürkheim even if the advert says Stuttgart-Ost.
   const { postcodes: _codes, grassland, hut_right_needed, ...facts } = hit;
   if (!meadow && (hut_right || !hut_right_needed)) return { ...facts, use: 'Gartenland' };
@@ -107,7 +122,15 @@ const unabbreviate = (text) => text.replace(/\b(max|ca|bzw|evtl|inkl|ggf|min|inc
 
 const STRUCTURE =
   /steinhaus|holz-gartenhaus|gartenhaus|gartenhäusle|geschirrhütte|gerätehütte|geräteschuppen|wc-häuschen|hütte\b|schuppen/g;
+// Degrees, minutes and seconds as copied from a map.
+const DMS =
+  /(\d{1,2})°\s*(\d{1,2})['′]\s*([\d.]+)["″]\s*N[,;\s]+(\d{1,2})°\s*(\d{1,2})['′]\s*([\d.]+)["″]\s*[EO]/;
 function coordinates(text) {
+  const d = DMS.exec(text);
+  if (d) {
+    const degrees = (a, b, c) => Math.round((+a + b / 60 + c / 3600) * 1e6) / 1e6;
+    return { latitude: degrees(d[1], d[2], d[3]), longitude: degrees(d[4], d[5], d[6]) };
+  }
   const m = /(4[7-9]|5[0-5])[.,](\d{4,})[,;\s]+(1?\d)[.,](\d{4,})/.exec(text);
   return m ? { latitude: Number(`${m[1]}.${m[2]}`), longitude: Number(`${m[3]}.${m[4]}`) } : null;
 }
@@ -116,6 +139,13 @@ function daysSince(date) {
   return m
     ? Math.max(0, Math.round((Date.now() - Date.UTC(+m[3], +m[2] - 1, +m[1])) / 864e5))
     : null;
+}
+
+// "Gerätehütte" in the text and "Hütte" in the title are the same building.
+function structureCount(text) {
+  const names = new Set(text.toLowerCase().match(STRUCTURE));
+  if ([...names].some((n) => n !== 'hütte' && /hütte|häusle|haus$/.test(n))) names.delete('hütte');
+  return names.size;
 }
 
 export function parseGarden(offer) {
@@ -167,24 +197,51 @@ export function parseGarden(offer) {
         text,
       ),
     exact: coordinates(text),
-    structures: Math.min(
-      6,
-      hut ? Math.max(1, new Set(plain.toLowerCase().match(STRUCTURE)).size) : 0,
-    ),
+    structures: Math.min(6, hut ? Math.max(1, structureCount(plain)) : 0),
     let_in_parts:
       /teilverpacht|(?:zwei|2|mehrere\w*) (?:verschiedenen? )?pächter|teilstück|getrennt genutzt/i.test(
         text,
       )
         ? 2
         : 1,
+    // Farmland by its listing or by its name is a meadow, whatever the seller says about a hut.
     meadow:
-      !hut &&
-      !/garten/i.test((offer.title || '').replace(/gartengrundstück/i, '')) &&
-      /wiese|streuobst|grünland|weide/i.test(text),
+      /Land-\s*\/\s*Forstwirtschaft/i.test(offer.details || '') ||
+      /wiese|streuobst|grünland/i.test(offer.title || '') ||
+      (!hut &&
+        !/garten/i.test((offer.title || '').replace(/gartengrundstück/i, '')) &&
+        /wiese|streuobst|grünland|weide/i.test(text)),
     days_online: daysSince(offer.published),
     is_land:
       !NOT_LAND.test(offer.title || '') && !/weinberg|acker\b|ackerland/i.test(offer.title || ''),
     blockers,
+  };
+}
+
+// What land register, zoning plan and protection map say overrides the advert. A hut counts only
+// if the register shows a building: "Bestandsschutz" in the advert is worth nothing.
+export function officialGarden(garden, facts) {
+  const zone = facts?.zone ?? null;
+  const landscape = (facts?.protected ?? []).some((x) => /landscha(?:ft|tz)s?schutz/i.test(x));
+  const garden_zone = !landscape && (zone === 'Gartenhausgebiet' || zone === 'Bauland');
+  const hut = (facts?.buildings ?? 0) > 0;
+  const notes = [
+    landscape && 'Landschaftsschutzgebiet: die Fläche zählt als Wiese, keine neue Hütte.',
+    facts?.planned && !garden_zone && 'Flächennutzungsplan ohne Gartenhaus- oder Baufläche.',
+    garden.structures && !hut
+      ? facts?.buildings === 0
+        ? 'Hütte steht nicht im Kataster: sie zählt nichts, ihr Abbruch kann Kosten machen.'
+        : 'Hütte nicht amtlich belegt: sie zählt nichts, ihr Abbruch kann Kosten machen.'
+      : null,
+  ].filter(Boolean);
+  return {
+    ...garden,
+    meadow: garden_zone ? false : garden.meadow || landscape,
+    hut_confirmed: hut,
+    hut_allowed: landscape ? false : garden.hut_allowed,
+    hut_forbidden: garden.hut_forbidden || landscape,
+    level: hut ? garden.level : 'plain',
+    official_notes: notes,
   };
 }
 
@@ -212,6 +269,8 @@ export function gardenLevel(gardens, target, { km = 9, wide = 16, minimum = 4 } 
     if (!g.price_eur || !g.area_m2 || g.price_eur < 900) return [];
     // Building land in disguise and plots with a real house.
     if (g.price_eur / g.area_m2 > 150) return [];
+    // A meadow is worth what meadows cost, not what leisure plots and gardens cost.
+    if (target.meadow && !g.meadow) return [];
     if (g.area_m2 < target.area_m2 * 0.35 || g.area_m2 > target.area_m2 * 2.6) return [];
     const key = `${g.price_eur}|${g.area_m2}`;
     if (seen.has(key)) return [];
@@ -254,6 +313,7 @@ export function gardenLevel(gardens, target, { km = 9, wide = 16, minimum = 4 } 
 export function leaseLevel(gardens, target, { km = 16, minimum = 4 } = {}) {
   const all = gardens.flatMap((g) => {
     if (g.kind !== 'lease' || !g.area_m2 || g.area_m2 < 250) return [];
+    if (target.meadow && !g.meadow) return [];
     const rent = yearlyRent(g);
     const d = distanceKm(target, g);
     return rent && d != null && d <= km ? [{ ...g, rent, km: d }] : [];

@@ -1,6 +1,6 @@
 // npm run market [-- --budget 25000 --check 60 --dir ergebnis/markt]
 // Many plot sources in one run, merged and checked as far as the data allows.
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -33,7 +33,17 @@ const found = await scanMarket({
   log: (line) => console.error(line),
 });
 found.offers = markNew(found.offers, earlier);
-const report = marketMarkdown(found);
+// Results of the investment searches beside this report (ergebnis/<search>/daten.json).
+const base = join(values.dir, '..');
+const runs = readdirSync(existsSync(base) ? base : '.', { withFileTypes: true }).flatMap((dir) => {
+  const file = join(base, dir.name, 'daten.json');
+  if (!dir.isDirectory() || !existsSync(file)) return [];
+  const run = JSON.parse(readFileSync(file, 'utf8'));
+  return run.candidates?.some?.((c) => c.strategy)
+    ? [{ date: statSync(file).mtime.toISOString(), candidates: run.candidates }]
+    : [];
+});
+const report = marketMarkdown(found, runs);
 mkdirSync(values.dir, { recursive: true });
 writeFileSync(join(values.dir, 'bericht.md'), report);
 writeFileSync(data, JSON.stringify(found, null, 2));

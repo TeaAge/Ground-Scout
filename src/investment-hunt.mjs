@@ -60,12 +60,16 @@ import { fetchPublic } from './network.mjs';
 import {
   evaluateGarden,
   gardenLevel,
+  officialGarden,
   leaseLevel,
   paidPrices,
   parseGarden,
   protectionAt,
   sizeFactor,
 } from './garden-deals.mjs';
+import { nearMissLines } from './near-miss.mjs';
+import { plotWarnings, valueJump } from './plot-warnings.mjs';
+import { gardenFacts } from './garden-finder.mjs';
 import { evaluateHouse, parseHouseOffer, searchHouses } from './house-deals.mjs';
 import { evaluateOwnSolar, searchParts } from './own-solar.mjs';
 import {
@@ -535,6 +539,31 @@ function cadastreNotes(land, evidence, state) {
   ];
 }
 
+// Forest, leisure and waterside lots have no model, but must not vanish from the report.
+// Without a catalogue entry only a title that names forest, leisure or water counts.
+export const keepByHand = (lot) =>
+  (lot.described
+    ? /wald|forst|erholung|gewässer|wiese|garten|teich/i
+    : /wald|forst|erholung|gewässer/i
+  ).test(lot.title) &&
+  !/Wohnfläche|Wohn-\/Nutzfläche|Miteigentum|Erbbau|Bungalow|Ruine|Eigentumswohnung/i.test(
+    `${lot.title} ${lot.description ?? ''}`,
+  );
+const byHand = (lot, state, catalogue) => ({
+  strategy: 'auction_land',
+  title: lot.title.split(lot.postcode)[0].trim().slice(0, 90) || lot.title.slice(0, 90),
+  location: `${lot.postcode} ${STATES[state]}`,
+  url: lot.url,
+  price_eur: lot.limit_eur,
+  price_kind: 'Nachverkauf',
+  evidence: { land_value: null, sources: { lot: lot.url, ...(catalogue ? { catalogue } : {}) } },
+  offer: lot,
+  verdict: 'UNKNOWN',
+  // Listed beyond the report limit: one line each, no work was spent on them.
+  by_hand: true,
+  reasons: [`Wald, Erholung oder Gewässer: keine Rechnung, Katalogseite ${lot.page ?? '?'} lesen.`],
+});
+
 async function huntAuctionLand(p, { read }) {
   const errors = [];
   const load = async (url, options) => {
@@ -551,7 +580,10 @@ async function huntAuctionLand(p, { read }) {
       l.limit_eur &&
       l.limit_eur <= p.budget_eur &&
       l.page &&
-      !/(?<!c|auto)haus|wohnung|gebäude|hof\b|laden|rohling/i.test(l.title),
+      // The place after the postcode may contain such a word (Waidhaus).
+      !/(?<!c|auto)haus|wohnung|gebäude|hof\b|laden|rohling/i.test(
+        l.postcode ? l.title.split(l.postcode)[0] : l.title,
+      ),
   );
   // Each lot page names its catalogue; one file serves all lots of an auction.
   const files = new Map();
@@ -575,6 +607,10 @@ async function huntAuctionLand(p, { read }) {
   for (const lot of joinLots(cheap, catalogues)) {
     const kind = lot.described ? landKind(lot) : 'other';
     const state = postalLocation(lot.postcode)?.state;
+    if (kind === 'other' && state && keepByHand(lot)) {
+      candidates.push(byHand(lot, state, files.get(lot.id.slice(0, 6))));
+      continue;
+    }
     if (kind === 'other' || !lot.area_m2 || lot.lat == null || !state) continue;
     const evidence = {
       land_value: null,
@@ -646,6 +682,23 @@ async function huntAuctionLand(p, { read }) {
       continue;
     }
     evidence.land_value = value;
+    const before =
+      state === 'br' && kind === 'building'
+        ? await brandenburgValue(spot, read.fetcher, kind, 2021).catch((e) => {
+            errors.push({ url: lot.url, error: `Richtwert 2021: ${String(e.message || e)}` });
+            return null;
+          })
+        : null;
+    const warnings =
+      kind === 'building'
+        ? [
+            valueJump(value.eur_m2, before),
+            ...plotWarnings({
+              text: `${lot.title} ${lot.description}`,
+              neighbours: land?.neighbours,
+            }),
+          ].filter(Boolean)
+        : [];
     if (state === 'br')
       evidence.monument = await monumentAt(spot, read.fetcher).catch((e) => {
         errors.push({ url: lot.url, error: String(e.message || e) });
@@ -722,6 +775,7 @@ async function huntAuctionLand(p, { read }) {
             ]
           : []),
         ...cadastreNotes(land, evidence, state),
+        ...warnings,
         ...(evidence.monument
           ? [
               'Bodendenkmal am Grundstück eingetragen: Erdarbeiten brauchen eine Erlaubnis, Grabungskosten trägt der Bauherr.',
@@ -1235,12 +1289,20 @@ async function huntGardens(p, ctx) {
         g.area_m2 >= 500,
     );
     found += offers.length;
-    for (const x of offers) {
+    for (const advert of offers) {
+      let facts = null;
+      if (region.path === 'baden-wuerttemberg' && advert.latitude != null)
+        try {
+          facts = await gardenFacts(advert, ctx.read.fetcher, protectionAt);
+        } catch (error) {
+          errors.push({ url: advert.url, error: error.message });
+        }
+      const x = officialGarden(advert, facts);
       const value = gardenLevel(gardens, x);
       const lease = leaseLevel(gardens, x);
       const paid = paidPrices(x.location, {
         meadow: x.meadow,
-        hut_right: x.structures > 0 || (x.hut_allowed && !x.hut_forbidden),
+        hut_right: x.hut_confirmed || (x.hut_allowed && !x.hut_forbidden),
       });
       if (!paid && !value.plain.reliable) continue;
       const improvable = x.hut_allowed && !x.hut_forbidden;
@@ -1263,20 +1325,16 @@ async function huntGardens(p, ctx) {
         structures: x.structures,
         improved_value_m2: improvable && value.improved.reliable ? value.improved.q25 : 0,
         rent_eur_year:
-          (improvable || x.structures) && lease.hut.reliable
+          (improvable || x.hut_confirmed) && lease.hut.reliable
             ? lease.hut.q25 * 0.9 * x.let_in_parts
             : 0,
         rent_plain_eur_year: lease.plain.reliable ? lease.plain.q25 * 0.9 : 0,
         income_tax_percent: p.income_tax_percent,
         budget_eur: p.budget_eur,
       });
-      let protectedAreas = null;
-      if (x.exact && region.path === 'baden-wuerttemberg')
-        try {
-          protectedAreas = await protectionAt(x.exact);
-        } catch (error) {
-          errors.push({ url: x.url, error: error.message });
-        }
+      const protectedAreas = facts?.protected ?? null;
+      // Without an official trace of the hut there is no price "with approved huts".
+      if (!x.hut_confirmed) model.if_huts_confirmed = null;
       const reasons = [...model.reasons];
       const doubts = [
         x.hut_forbidden && 'Hütte oder Zaun verboten: kleiner Käuferkreis.',
@@ -1310,7 +1368,7 @@ async function huntGardens(p, ctx) {
         reasons.push(
           `Hütten laut Bauakte zulässig: höchstens ${cleared.max_purchase_price_eur ?? 0} €. Ohne Nachweis höchstens ${model.max_purchase_price_eur ?? 0} €.`,
         );
-      reasons.push(...doubts);
+      reasons.push(...doubts, ...x.official_notes);
       const own = Math.round((x.price_eur / x.area_m2) * 10) / 10;
       reasons.push(
         paid
@@ -1327,7 +1385,7 @@ async function huntGardens(p, ctx) {
         verdict,
         reasons,
         max_price_eur: ceiling,
-        evidence: { paid, value, lease, protected_areas: protectedAreas },
+        evidence: { paid, value, lease, protected_areas: protectedAreas, official: facts },
         offer: x,
         model,
         checks: [
@@ -1705,11 +1763,10 @@ async function huntPension(p, { read }) {
 
 // The best candidate of every strategy stays on the list, however many another strategy finds.
 function shortlist(candidates, limit) {
-  const first = candidates.filter(
-    (c, i) => candidates.findIndex((x) => x.strategy === c.strategy) === i,
-  );
-  const kept = new Set([...first, ...candidates].slice(0, Math.max(limit, first.length)));
-  return candidates.filter((c) => kept.has(c));
+  const ranked = candidates.filter((c) => !c.by_hand);
+  const first = ranked.filter((c, i) => ranked.findIndex((x) => x.strategy === c.strategy) === i);
+  const kept = new Set([...first, ...ranked].slice(0, Math.max(limit, first.length)));
+  return candidates.filter((c) => c.by_hand || kept.has(c));
 }
 
 const RANK = { PASS: 0, AFTER_APPROVAL: 0.5, BID_LIMIT: 1, MARGINAL: 2, REJECT: 3, UNKNOWN: 4 };
@@ -1884,6 +1941,9 @@ export function huntMarkdown(r) {
       ...(c.checks || []).map((x) => `- [ ] ${x}`),
     );
   }
+  const near = nearMissLines(r.candidates);
+  if (near.length)
+    lines.push('', '## Fast bestanden', '', 'Scheitern knapp; das Urteil bleibt.', '', ...near);
   const open = r.candidates.filter((c) => c.strategy === 'auction_land' && c.verdict === 'UNKNOWN');
   if (open.length)
     lines.push(

@@ -7,6 +7,7 @@ import LEVELS from './land-price-levels.json' with { type: 'json' };
 import { assess, MARKET } from './market-scan.mjs';
 import { judgeParking, parkingTerms } from './parking-finder.mjs';
 import { exactSize, namedParcels } from './plot-finder.mjs';
+import { plotWarnings } from './plot-warnings.mjs';
 
 const REFUSED = /\b(?:401|403|429)\b|captcha/i;
 const num = (n) => n.toLocaleString('de-DE');
@@ -14,8 +15,52 @@ const euro = (n) => `${Math.round(n).toLocaleString('de-DE', { useGrouping: 'alw
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const forSale = (o) => !['pacht_jahr', 'erbbau', 'unklar', 'anfrage'].includes(o.price_kind);
 
-export const landLevel = (state, kind) =>
-  LEVELS.find((x) => x.state === state && x.kind === kind) ?? null;
+// District before government region before the mean of the state, which hides large differences.
+export const landLevel = (state, kind, district) => {
+  const same = LEVELS.filter((x) => x.state === state && x.kind === kind);
+  return (
+    (district &&
+      (same.find((x) => x.ags === district) ?? same.find((x) => x.ags === district.slice(0, 3)))) ||
+    same.find((x) => !x.ags) ||
+    null
+  );
+};
+const REGIONAL = new Set(LEVELS.filter((x) => x.ags).map((x) => x.state));
+const PLACES = 'https://openplzapi.org/de/Localities?postalCode=';
+
+// The district of a postcode (official key), for the states with district values.
+export async function districtsOf(offers, { fetcher, pauseMs, errors, log }) {
+  const open = offers.filter(
+    (o) =>
+      !o.district &&
+      REGIONAL.has(o.state) &&
+      ['acker', 'gruen'].includes(o.kind) &&
+      forSale(o) &&
+      /\b\d{5}\b/.test(o.location ?? ''),
+  );
+  log(`Kreise für ${open.length} Angebote`);
+  const known = new Map();
+  for (const o of open) {
+    const code = /\b\d{5}\b/.exec(o.location)[0];
+    if (!known.has(code)) {
+      if (known.size >= MARKET.district_lookups) continue;
+      if (known.size && pauseMs) await wait(pauseMs);
+      try {
+        const places = JSON.parse((await fetcher(PLACES + code)).text);
+        const keys = [...new Set(places.map((p) => p.district?.key).filter(Boolean))];
+        // A postcode across districts still fixes the government region, if they share it.
+        const regions = [...new Set(keys.map((k) => k.slice(0, 3)))];
+        known.set(code, keys.length === 1 ? keys[0] : regions.length === 1 ? regions[0] : null);
+      } catch (e) {
+        const error = String(e.message || e).slice(0, 200);
+        errors.push({ source: 'Kreiszuordnung', url: o.url, error });
+        if (REFUSED.test(error)) return;
+        known.set(code, null);
+      }
+    }
+    if (known.get(code)) o.district = known.get(code);
+  }
+}
 
 // Asks a state service once per offer; a refusal ends that state.
 async function perState(list, limit, pauseMs, errors, source, ask) {
@@ -205,20 +250,19 @@ export function comparisonOf(o) {
       o.local_value.eur_m2,
       `dem Ackerwert ${num(o.local_value.eur_m2)} €/m² im Ortsgebiet (grobe Einordnung)`,
     );
-  const level = landLevel(o.state, o.kind);
-  return level
-    ? against(
-        level.eur_m2,
-        `dem Landesmittel ${num(level.eur_m2)} €/m² (${level.basis} ${level.year}, grobe Einordnung)`,
-      )
-    : null;
+  const level = landLevel(o.state, o.kind, o.district);
+  if (!level) return null;
+  const name = level.ags
+    ? `dem ${level.ags.length === 3 ? 'Bezirkswert' : 'Kreiswert'} ${num(level.eur_m2)} €/m² (${level.area}, ${level.basis} ${level.year}, ${level.sales} Verkäufe`
+    : `dem Landesmittel ${num(level.eur_m2)} €/m² (${level.basis} ${level.year}`;
+  return against(level.eur_m2, `${name}, grobe Einordnung)`);
 }
 
 // Words that end the interest before a visit.
 const KNOCKOUT =
   /nachverkauf|versteiger|auktion|mindestgebot|höchstgebot|\bgebot|miteigentum|\banteil|erbbau|erbpacht|pachtgrund|nicht bebaubar|keine? (?:zufahrt|zuwegung|zugang)|gefangenes|altlast|deponie|überschwemmungsgebiet|abriss|unland|ab-preis|preis je|pro m²|je m²/i;
 export const worthALook = (o) =>
-  o.compare?.diff_pct < 0 &&
+  o.compare?.diff_pct <= -MARKET.clear_gap_pct &&
   o.price_kind === 'fest' &&
   !o.area_unsure &&
   o.status !== 'abgelehnt' &&
@@ -226,6 +270,20 @@ export const worthALook = (o) =>
   !o.place_conflict &&
   !o.faults?.length &&
   !KNOCKOUT.test(`${o.title} ${o.text} ${o.note ?? ''}`);
+
+// What has to be cleared first and can be read from the advert.
+export function hintsOf(o) {
+  const said = `${o.title} ${o.text ?? ''}`;
+  return [
+    /verpachtet|pachtvertrag|\bpächter/i.test(said) && 'verpachtet: Laufzeit und Kündigung prüfen',
+    /teilfläche|teilstück|noch (?:zu )?(?:vermess|abzutrenn|teil)/i.test(said) &&
+      'Teilfläche: Teilung offen',
+    !/zufahrt|zuwegung|erschlossen|(?:feld|wald|wirtschafts)weg|an (?:der|einer) [\p{L} -]*stra(?:ß|ss)e/iu.test(
+      said,
+    ) && 'Zufahrt nicht genannt',
+    ...(o.kind === 'bauplatz' ? plotWarnings({ text: said }) : []),
+  ].filter(Boolean);
+}
 
 export function firstLook(offers, limit = 15) {
   const list = offers
@@ -241,7 +299,11 @@ export function firstLook(offers, limit = 15) {
               .slice(
                 0,
                 80,
-              )}](${o.url}) (${o.location ?? '?'}): ${euro(o.price_eur)}${o.area_m2 ? ` für ${num(o.area_m2)} m²` : ''}, ${o.compare.text}.`,
+              )}](${o.url}) (${o.location ?? '?'}): ${euro(o.price_eur)}${o.area_m2 ? ` für ${num(o.area_m2)} m²` : ''}, ${o.compare.text}.${hintsOf(
+              o,
+            )
+              .map((h) => ` Hinweis: ${h.replace(/\.$/, '')}.`)
+              .join('')}`,
         )
         .join('\n')
     : 'Keines.';

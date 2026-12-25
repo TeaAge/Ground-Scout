@@ -4,6 +4,12 @@ Neueste Änderungen zuerst. Ältere Prüfberichte liegen in [docs/archiv](docs/a
 
 ## Investitionssuche für kleine Budgets
 
+- Gärten: Wiesen und Streuobst werden nur mit Wiesen verglichen; in Baden-Württemberg prüfen Kataster, Flächennutzungsplan und Landschaftsschutz jedes Angebot; eine Hütte zählt nur, wenn sie im Kataster steht.
+- `npm run market`: Kreis- und Bezirkswerte für Bayern und Baden-Württemberg (2024), Hessen und Niedersachsen (2025), Zuordnung über die Postleitzahl; „Zuerst ansehen“ verlangt 20 % Abstand und nennt Pacht, Teilfläche und Zufahrt; Ergebnisse der Investitionssuche (höchstens 7 Tage alt) stehen mit im Bericht.
+- Neue Liste „Fast bestanden“ in den Berichten von `invest` und `market`; Urteile und Regel sind unverändert.
+- DGA-Nachverkauf: Wald-, Erholungs- und Gewässerlose stehen als „nicht prüfbar“ im Bericht; Ortsnamen wie „Waidhaus“ gelten nicht mehr als Haus.
+- Warnhinweise für Bauplätze: Tierhaltung, Kanal und Richtwertsprung (Brandenburg).
+- Prüfurteil zum Kauf eines kleinen Hausverwaltungsbestands ergänzt.
 - `npm run market`: Kleinanzeigen-Grundstücke (Wald, Acker, Wiese, Garten, Lagerplatz), Hektar im Quadratmeterfeld werden erkannt; Waldmessung für Wald mit Flurstück oder Koordinate; Landesmittel 2025 für Niedersachsen, Nordrhein-Westfalen, Rheinland-Pfalz, Saarland und Sachsen-Anhalt.
 - Behoben: „land- und forstwirtschaftlich“, Waldrand und Straßennamen machten Flächen zu Wald; eine Postleitzahl, die nicht zum Bundesland passt, wird verworfen; Festpreise in Klammern bei Firmenangeboten werden gelesen.
 - Nach 401, 403, 429 oder Captcha wird ein Host im selben Lauf nicht weiter abgerufen, auch wenn nur seine robots.txt verweigert wurde.

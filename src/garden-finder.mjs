@@ -2,7 +2,7 @@
 // garden house is allowed, and says what such a plot must be worth for its price to pay.
 import { fromUTM } from './cadastre.mjs';
 import { evaluateGarden, paidPrices, parseGarden } from './garden-deals.mjs';
-import { landOf, planned } from './garden-zones.mjs';
+import { buildingsOn, landOf, planned } from './garden-zones.mjs';
 import {
   classifiedCards,
   classifiedOffer,
@@ -126,6 +126,32 @@ export function judgeGarden({ offer, how, matches, budget_eur = 30000 }) {
       ...reasons,
       `Bei ${value} €/m² höchstens ${good.max_purchase_price_eur ?? 0} €, bei Hang oder Wildwuchs höchstens ${poor.max_purchase_price_eur ?? 0} €.`,
     ],
+  };
+}
+
+// Parcel, buildings, zoning plan and landscape protection of one offer. Null without one clear
+// parcel: then nothing official is known.
+export async function gardenFacts(offer, fetcher, protection) {
+  const land = await landOf(offer, fetcher);
+  const parcels = land.matches.length === 1 ? land.matches[0] : null;
+  const ring = parcels?.[0].ring;
+  const at = ring ? fromUTM(ring[0], 32) : null;
+  const point = at ? { latitude: at.lat, longitude: at.lon } : offer.exact;
+  const facts = { protected: point ? await protection(point) : null };
+  if (!parcels) return facts;
+  let buildings = 0;
+  const kinds = [];
+  for (const parcel of parcels) {
+    buildings += await buildingsOn(parcel, fetcher);
+    const zones = (await planned(parcel, fetcher)).filter((z) => z.share_pct >= 50);
+    kinds.push(zones.find((z) => USEFUL.includes(z.kind))?.kind);
+  }
+  return {
+    ...facts,
+    parcels: parcels.map((p) => p.number),
+    buildings,
+    planned: true,
+    zone: kinds.every(Boolean) ? kinds[0] : null,
   };
 }
 

@@ -49,12 +49,12 @@ export function readLand(text) {
   });
 }
 
-export function landURL(filter, count = 60) {
+export function landURL(filter, count = 60, layer = 'nora:v_al_flurstueck') {
   const query = new URLSearchParams({
     SERVICE: 'WFS',
     VERSION: '2.0.0',
     REQUEST: 'GetFeature',
-    TYPENAMES: 'nora:v_al_flurstueck',
+    TYPENAMES: layer,
     SRSNAME: 'urn:ogc:def:crs:EPSG::25832',
     OUTPUTFORMAT: 'application/json',
     COUNT: String(count),
@@ -143,6 +143,23 @@ export async function landOf(offer, fetcher) {
       offer,
     ),
   };
+}
+
+// Buildings of the land register on a parcel, counted by their centre.
+export async function buildingsOn(parcel, fetcher) {
+  const xs = parcel.ring.map((p) => p[0]);
+  const ys = parcel.ring.map((p) => p[1]);
+  const box = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+  const url = landURL(`BBOX(geom,${box.map(Math.round).join(',')})`, 60, 'nora:v_al_gebaeude');
+  const body = JSON.parse((await fetcher(url)).text);
+  if (!Array.isArray(body.features)) throw Error('Kataster: unerwartete Antwort');
+  return body.features.filter(({ geometry }) => {
+    const r = ring(geometry);
+    if (!r) return false;
+    const corners = r.slice(0, -1);
+    const centre = [0, 1].map((i) => corners.reduce((s, p) => s + p[i], 0) / corners.length);
+    return inside(centre, parcel.ring);
+  }).length;
 }
 
 export function planURL(parcel) {

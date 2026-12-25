@@ -1,7 +1,7 @@
 // Small service firms a person can start with own labour: what is left after the own hours are
 // paid, how many jobs are needed and how much is lost when customers stay away.
 import { calculateIRR } from './investment-models.mjs';
-import { REVIEWS } from './business-reviews.mjs';
+import { REVIEWS, TAKEOVER_REVIEWS } from './business-reviews.mjs';
 import { IDEAS } from './service-ideas.mjs';
 
 export const BUSINESS_RULE = {
@@ -362,6 +362,14 @@ export function businessMarkdown(list) {
     ...reviewed.map(
       ({ title, review: v }) =>
         `| ${v.ok ? 'nicht schlecht' : 'schlecht'} | ${title} | ${v.confidence_pct} % | ${v.per_hour} | ${eur(v.max_eur)} | ${v.risk} |`,
+    ),
+  );
+  lines.push(
+    '',
+    'Geprüfte Übernahmen:',
+    ...TAKEOVER_REVIEWS.map(
+      (v) =>
+        `- ${v.title}: ${v.verdict} (${v.confidence}); Verdienst je Stunde ${v.per_hour}; ${v.max}.`,
     ),
   );
   const passed = list.filter((r) => r.verdict !== 'REJECT');

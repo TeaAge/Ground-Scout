@@ -10,9 +10,12 @@ import {
   gardenChecks,
   judgeGarage,
   localValues,
+  districtsOf,
 } from './market-compare.mjs';
 import { checkPlots, exactSize, namedParcels } from './plot-finder.mjs';
 import { quantile } from './live-offers.mjs';
+
+import { investSection, nearMissLines } from './near-miss.mjs';
 
 export const MARKET = {
   // Buyer's premium of the DGA auction houses (DIIA among them) below 20,000 euro.
@@ -23,6 +26,9 @@ export const MARKET = {
   checks_per_state: 20,
   values_per_state: 40,
   garden_checks: 20,
+  district_lookups: 200,
+  // Below the yardstick by this much, or the advert is not worth a first look.
+  clear_gap_pct: 20,
   forest_checks: 5,
   reuse_days: 30,
   zvnow_details: 80,
@@ -454,6 +460,7 @@ export async function scanMarket({
   if (lookups) {
     await gardenChecks(offers, { budget_eur, fetcher, pauseMs, errors, today, log });
     await localValues(offers, { fetcher, pauseMs, errors, today, log });
+    await districtsOf(offers, { fetcher, pauseMs: 400, errors, log });
     await forestChecks(offers, { budget_eur, fetcher, pauseMs, errors, today, log });
   }
   for (const o of offers) {
@@ -550,7 +557,20 @@ function row(o, median) {
 }
 const table = (list, medians) => [HEAD, ...list.map((o) => row(o, medians[o.kind]))].join('\n');
 
-export function marketMarkdown({ budget_eur, stats, medians, offers, errors }) {
+export function marketMarkdown({ budget_eur, stats, medians, offers, errors }, runs = []) {
+  const today = new Date().toISOString().slice(0, 10);
+  const invest = investSection(runs, { today });
+  const near = [
+    ...invest.near,
+    ...nearMissLines(
+      offers
+        .filter((o) => !invest.urls.has(o.url) && o.max_price_eur)
+        .map((o) => ({
+          ...o,
+          verdict: /Höchst/.test(o.status) ? 'BID_LIMIT' : 'REJECT',
+        })),
+    ),
+  ];
   const passed = offers.filter((o) => /Höchst|knapp/.test(o.status));
   const cheap = (list) =>
     list.sort((a, b) => (a.eur_m2 ?? Infinity) - (b.eur_m2 ?? Infinity)).slice(0, MARKET.per_kind);
@@ -579,7 +599,13 @@ export function marketMarkdown({ budget_eur, stats, medians, offers, errors }) {
     `${offers.length} Angebote nach Entdoppelung. Ein niedriger Preis je m² ist nur ein Anlass zum Nachsehen: Zufahrt, Baurecht, Zustand und Verkaufsstand sind ungeprüft.`,
     '## Zuerst ansehen',
     'Nur feste Preise mit sicherer Fläche und ohne bekanntes K.-o., nach Abstand zum Vergleichswert. Keine Empfehlung: Zufahrt, Zustand, Baurecht und Verkaufsstand sind ungeprüft.',
-    firstLook(offers),
+    firstLook(offers.filter((o) => !invest.urls.has(o.url))),
+    ...(invest.lines.length
+      ? ['## Aus der Investitionssuche (höchstens 7 Tage alt)', invest.lines.join('\n')]
+      : []),
+    '## Fast bestanden',
+    'Scheitern knapp an der Regel; das Urteil bleibt.',
+    near.join('\n') || 'Keines.',
     '| Quelle | gelesen | Grundstücke | im Budget | davon eigene | Fehler |\n| --- | --- | --- | --- | --- | --- |\n' +
       Object.entries(stats)
         .map(

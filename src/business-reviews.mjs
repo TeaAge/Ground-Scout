@@ -209,3 +209,14 @@ export const REVIEWS = {
     risk: 'Mietgerät zu teuer, Zugfahrzeug und Führerschein BE fehlen',
   },
 };
+
+// Reviews of takeovers. The ceiling depends on the yearly fees bought, not on a fixed sum.
+export const TAKEOVER_REVIEWS = [
+  {
+    title: 'Kleinen Hausverwaltungsbestand kaufen (14 Verträge in 5 Städten)',
+    verdict: 'SCHLECHTES INVESTMENT',
+    confidence: '65 bis 80 % bei 0,6 bis 1,0 × Jahresvergütung',
+    per_hour: 'im besten Fall rund 15 €',
+    max: 'höchstens 0,5 × Jahresvergütung',
+  },
+];
