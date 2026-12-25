@@ -4,6 +4,8 @@ Neueste Änderungen zuerst. Ältere Prüfberichte liegen in [docs/archiv](docs/a
 
 ## Investitionssuche für kleine Budgets
 
+- Neuer Befehl `npm run goods` (`src/goods-resale.mjs`): VEBEG-Zuschläge, offene Lose und Zoll-Auktion gegen Inseratspreise, mit Höchstpreis nach Kosten und eigener Zeit.
+- `npm run business -- --offers` liest alle Angebote von nexxt-change statt vier Suchwörtern, dazu Geschäftsübernahmen auf Kleinanzeigen und die Angaben der Verkäufer zu Einnahmen, Miete, Verträgen und Sachwerten.
 - `npm run market`: Liste „Zuerst ansehen“; Vergleich mit Ackerwerten (BB, SN, MV) und amtlichen Landesmitteln (`src/land-price-levels.json`, `src/market-compare.mjs`) als grobe Einordnung; Gartenprüfung in Baden-Württemberg; Garagenlisten mit Rendite nur bei genannter Miete; Flächen auch aus Freitext (als unsicher markiert); Bundesland aus Koordinaten; frühere Prüfergebnisse 30 Tage übernommen; feste Obergrenzen je amtlichem Dienst; „nicht bebaut“ und „Baugenehmigung für ein Haus“ gelten nicht mehr als Haus.
 - `npm run market` liest zusätzlich Sparkasse, BLB Brandenburg, ZFM Sachsen, LMBV und Gemeindeseiten (`src/town-pages.mjs`, `src/town-offers.json`); Angebote ohne Preis erscheinen als „Preis erfragen“.
 - Behoben in `npm run market`: Preise je m² oder Teilbeträge im Preisfeld werden korrigiert oder als „Preis unklar“ gemeldet; ein genanntes Flurstück geht vor, reine Größentreffer heißen „Flurstück unsicher“; ohne Beleg für Bauland gibt es keinen Höchstpreis.

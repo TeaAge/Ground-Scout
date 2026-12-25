@@ -1,5 +1,6 @@
-// Small firms for sale on nexxt-change, the public succession exchange. The website reads its
-// offers from the same open address; its robots.txt allows every path.
+// Small firms for sale on nexxt-change, the public succession exchange (the website reads its
+// offers from the same open address), and classified adverts for a business takeover.
+import { classifiedCards, classifiedOffer } from './live-offers.mjs';
 import { fetchPublic } from './network.mjs';
 import { calculateIRR } from './investment-models.mjs';
 import { BUSINESS_RULE } from './service-business.mjs';
@@ -7,8 +8,18 @@ import { BUSINESS_RULE } from './service-business.mjs';
 const API = 'https://api.nexxt-change.org';
 export const offerURL = (id) => `https://www.nexxt-change.org/suche/verkaufsangebote/${id}`;
 
-// Words of sellers who have recurring customers or state a profit.
-export const FIRM_TERMS = ['Gewinn', 'Kundenstamm', 'Bestandskunden', 'Verwalterverträge'];
+const PAGE_SIZE = 60;
+export const MAX_PAGES = 15;
+const CLASSIFIED = 'https://www.kleinanzeigen.de';
+export const classifiedFirmURL = (page = 1) =>
+  `${CLASSIFIED}/s-${page > 1 ? `seite:${page}/` : ''}geschaeftsuebernahme/k0`;
+const CLASSIFIED_PAGES = 3;
+// Adverts read in full; the list only shows the start of each text.
+export const CLASSIFIED_DETAILS = 8;
+// A price below this is a placeholder for "ask me".
+const PLACEHOLDER_EUR = 100;
+const LICENSED_TITLE =
+  /friseur|kfz-werkstatt|bäckerei|metzgerei|fleischerei|fahrschule|apotheke|optiker|elektroinstall|dachdecker|tischlerei|schreinerei|malerbetrieb/i;
 
 // Trades that need a master craftsman or a comparable licence of the buyer.
 const LICENSED =
@@ -123,6 +134,78 @@ export function takeoverLimit({ profit_eur, hours, budget_eur = 30000 }, rule = 
   return null;
 }
 
+const CUSTOMERS =
+  /Kundenstamm|Stammkund|Bestandskunden|Kundenbestand|Kundenkartei|Stammgäste|verträge|Abonn/i;
+
+// What the seller says about income, rent, contracts and things that come with the firm.
+export function sellerStatements(text) {
+  const contracts =
+    /(?:\d{1,4}\s+)?(?:(?:Wartungs|Pflege|Miet|Service|Liefer|Verwalter|Dauer|Rahmen|Kunden)-?verträge\w*|Abonnements)/i.exec(
+      text,
+    );
+  const assets = text.match(
+    /Warenbestand|Warenlager|Lagerbestand|Inventar|Maschinen|Fahrzeug|Transporter|Anhänger|Werkzeug|Ausstattung|Automaten/gi,
+  );
+  return {
+    income_eur: near(text, 'Einnahmen|Einkünfte', { before: true }),
+    rent_eur: near(text, 'Miete(?!innahm)|Kaltmiete|Warmmiete|Pacht\\b'),
+    contracts: contracts?.[0] ?? null,
+    assets: assets
+      ? [...new Map(assets.map((a) => [a.toLowerCase(), a])).values()].slice(0, 4).join(', ')
+      : null,
+    assets_eur: near(text, 'Warenwert|Warenbestand\\w*|Inventarwert|Zeitwert|Neuwert'),
+    customers: CUSTOMERS.test(text),
+  };
+}
+
+// Offers that sell a name or a concept instead of a running business.
+export function hollowOffer({ title, category = '' }, text = '') {
+  if (/franchise|lizenzpartner|lizenznehmer/i.test(`${title} ${category}`)) return 'Franchise';
+  if (/\bdomains?\b|domainname|[\w-]+\.(?:de|com) (?:zu verkaufen|abzugeben)/i.test(title))
+    return 'nur Domain';
+  if (
+    /online-?shop|webshop|e-?commerce|dropshipping/i.test(`${title} ${category}`) &&
+    (/dropshipping|ohne (?:Ware|Lager)/i.test(text) ||
+      !/Warenbestand|Warenlager|Lagerbestand|inkl\w*[^.]{0,30}(?:Ware|Lager)/i.test(text))
+  )
+    return 'Online-Shop ohne Ware';
+  return null;
+}
+
+// Everything a report needs; titles lose phone numbers and no seller text is kept.
+function describe(raw, budget_eur, over = {}) {
+  const text = [raw.title, raw.description, raw.productsServices, raw.usp, raw.price?.note]
+    .filter(Boolean)
+    .join(' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ');
+  const firm = { ...readFirm(raw), ...over };
+  firm.title = firm.title.replace(/(?:\+49|\b0)[\d\s/-]{6,}\d/g, '[Nummer]');
+  const assessed = assessFirm(firm, { budget_eur });
+  return {
+    ...assessed,
+    reasons: over.note ? [...assessed.reasons, over.note] : assessed.reasons,
+    source: over.source ?? 'nexxt-change',
+    stated: sellerStatements(text),
+    hollow: hollowOffer(firm, text),
+  };
+}
+
+const VERDICT_ORDER = { BID_LIMIT: 0, MARGINAL: 1, UNKNOWN: 2, REJECT: 3 };
+// Stated income and existing customers first, then income, then customers.
+const substance = (f) =>
+  (f.profit_eur || f.revenue_eur || f.stated?.income_eur ? 0 : 2) + (f.stated?.customers ? 0 : 1);
+
+export const sortFirms = (firms) =>
+  firms.sort(
+    (a, b) =>
+      (a.verdict === 'REJECT') - (b.verdict === 'REJECT') ||
+      Boolean(a.hollow) - Boolean(b.hollow) ||
+      substance(a) - substance(b) ||
+      VERDICT_ORDER[a.verdict] - VERDICT_ORDER[b.verdict] ||
+      (b.profit_eur ?? b.revenue_eur ?? 0) - (a.profit_eur ?? a.revenue_eur ?? 0),
+  );
+
 export function assessFirm(firm, { budget_eur = 30000 } = {}) {
   const reasons = [];
   const { price_eur: price, profit_eur: profit } = firm;
@@ -149,51 +232,145 @@ export function assessFirm(firm, { budget_eur = 30000 } = {}) {
   return { ...firm, verdict: limit ? 'BID_LIMIT' : 'MARGINAL', reasons, hours, limit };
 }
 
+// The price field of an advert is often a placeholder; a higher price in the text counts.
+export function textPrice(text = '') {
+  const named = near(text, 'Kaufpreis\\w*|Ablöse\\w*|Abstandszahlung|Übernahmepreis|Verkaufspreis');
+  const short =
+    /(?:Kaufpreis|Ablöse\w*|Übernahmepreis|Verkaufspreis)\D{0,30}?(\d{2,3})\s?T\b/i.exec(text);
+  return Math.max(named ?? 0, short ? Number(short[1]) * 1000 : 0) || null;
+}
+
+const REFUSED = /HTTP 4(01|03|29)|captcha/i;
+
+async function classifiedFirms({ budget_eur, fetchImpl, wait, detail_limit, errors }) {
+  const read = async (url) => {
+    const page = await fetchImpl(url, { robots_policy: 'respect' });
+    if (page.status && page.status !== 200) throw new Error(`HTTP ${page.status}`);
+    return page.text ?? '';
+  };
+  const cards = new Map();
+  for (let n = 1; n <= CLASSIFIED_PAGES; n++) {
+    try {
+      const html = await read(classifiedFirmURL(n));
+      const found = classifiedCards(html);
+      if (!found.length && /captcha/i.test(html)) throw new Error('Captcha');
+      const before = cards.size;
+      for (const card of found) cards.set(card.id, card);
+      if (found.length < 25 || cards.size === before) break;
+    } catch (error) {
+      errors.push({ source: classifiedFirmURL(n), error: error.message });
+      if (REFUSED.test(error.message)) return { found: cards.size, firms: [] };
+      break;
+    }
+    await wait();
+  }
+  const priced = (c) => (c.price_eur >= PLACEHOLDER_EUR ? c.price_eur : null);
+  // Adverts with a real price within the budget are read in full first.
+  const wanted = [...cards.values()]
+    .filter((c) => !LICENSED_TITLE.test(c.title) && (priced(c) ?? 0) <= budget_eur)
+    .sort((a, b) => Boolean(priced(b)) - Boolean(priced(a)))
+    .slice(0, detail_limit);
+  const full = new Map();
+  for (const card of wanted) {
+    await wait();
+    try {
+      const offer = classifiedOffer(await read(card.url), card.url);
+      if (offer) full.set(card.id, offer);
+    } catch (error) {
+      errors.push({ source: card.url, error: error.message });
+      if (REFUSED.test(error.message)) break;
+    }
+  }
+  const firms = [...cards.values()].flatMap((card) => {
+    const offer = full.get(card.id);
+    if (offer?.unavailable) return [];
+    const field = priced(card);
+    const named = field && textPrice(offer?.text);
+    const price_eur = named > field ? named : field;
+    const raw = {
+      id: `ka-${card.id}`,
+      title: card.title,
+      description: offer?.text ?? card.text,
+      location: { ort: card.location },
+      price: { exact: price_eur },
+    };
+    return describe(raw, budget_eur, {
+      source: 'Kleinanzeigen',
+      url: card.url,
+      price_eur,
+      licensed: LICENSED_TITLE.test(card.title),
+      full_text: Boolean(offer),
+      note:
+        price_eur !== field
+          ? `Preis laut Anzeigentext, im Preisfeld steht ${field} €`
+          : field && !offer
+            ? 'Preis nur aus dem Preisfeld, Anzeige nicht gelesen'
+            : null,
+    });
+  });
+  return { found: cards.size, firms };
+}
+
 export async function findFirms({
   budget_eur = 30000,
-  terms = FIRM_TERMS,
-  limit = 50,
-  pause_ms = 1000,
+  max_pages = MAX_PAGES,
+  limit = 700,
+  classified = false,
+  detail_limit = CLASSIFIED_DETAILS,
+  pause_ms = 700,
+  classified_pause_ms = pause_ms && 3000,
   fetchImpl = fetchPublic,
 } = {}) {
-  const wait = () => new Promise((done) => setTimeout(done, pause_ms));
+  const sleep = (ms) => () => new Promise((done) => setTimeout(done, ms));
+  const wait = sleep(pause_ms);
   const read = async (path) => {
     const page = await fetchImpl(`${API}${path}`, { headers: { accept: 'application/json' } });
     if (page.status && page.status !== 200) throw new Error(`HTTP ${page.status}`);
     return JSON.parse(page.text ?? page.body);
   };
-  const ids = new Map();
+  const ids = new Set();
   const errors = [];
-  for (const term of terms) {
+  let refused = false;
+  for (let page = 0; page < max_pages; page++) {
     try {
       const list = await read(
-        `/search/inserats?type=SALE_OFFER&page=0&size=60&sort=NEWEST&priceMax=${budget_eur}&q=${encodeURIComponent(term)}`,
+        `/search/inserats?type=SALE_OFFER&page=${page}&size=${PAGE_SIZE}&sort=NEWEST&priceMax=${budget_eur}`,
       );
+      const before = ids.size;
       for (const item of list.items ?? [])
-        if (!LICENSED.test(item.categoryName ?? '')) ids.set(item.id, true);
+        if (!LICENSED.test(item.categoryName ?? '')) ids.add(item.id);
+      // A page without anything new ends the list.
+      if (!list.items?.length || ids.size === before) break;
     } catch (error) {
-      errors.push({ source: `nexxt-change: ${term}`, error: error.message });
-      if (/HTTP 4(01|03|29)/.test(error.message)) break;
+      errors.push({ source: `nexxt-change: Seite ${page + 1}`, error: error.message });
+      refused = REFUSED.test(error.message);
+      break;
     }
     await wait();
   }
   const firms = [];
-  for (const id of [...ids.keys()].slice(0, limit)) {
+  for (const id of refused ? [] : [...ids].slice(0, limit)) {
     try {
-      firms.push(assessFirm(readFirm(await read(`/inserats/public/${id}`)), { budget_eur }));
+      firms.push(describe(await read(`/inserats/public/${id}`), budget_eur));
     } catch (error) {
       errors.push({ source: offerURL(id), error: error.message });
-      if (/HTTP 4(01|03|29)/.test(error.message)) break;
+      if (REFUSED.test(error.message)) break;
     }
     await wait();
   }
-  const order = { BID_LIMIT: 0, MARGINAL: 1, UNKNOWN: 2, REJECT: 3 };
-  firms.sort(
-    (a, b) =>
-      order[a.verdict] - order[b.verdict] ||
-      (b.profit_eur ?? b.revenue_eur ?? 0) - (a.profit_eur ?? a.revenue_eur ?? 0),
-  );
-  return { firms, found: ids.size, errors };
+  let adverts = 0;
+  if (classified) {
+    const ka = await classifiedFirms({
+      budget_eur,
+      fetchImpl,
+      wait: sleep(classified_pause_ms),
+      detail_limit,
+      errors,
+    });
+    adverts = ka.found;
+    firms.push(...ka.firms);
+  }
+  return { firms: sortFirms(firms), found: ids.size, adverts, errors };
 }
 
 const eur = (n) => (n == null ? '–' : `${Math.round(n).toLocaleString('de-DE')} €`);
@@ -204,19 +381,39 @@ const LABEL = {
   REJECT: 'abgelehnt',
 };
 
-export function firmsMarkdown({ firms, found, errors }) {
+const ROWS = 60;
+
+function statements({ stated = {}, hollow }) {
+  return [
+    stated.income_eur && `Einnahmen ${eur(stated.income_eur)}`,
+    stated.rent_eur && `Miete/Pacht ${eur(stated.rent_eur)}`,
+    stated.contracts,
+    stated.customers && !stated.contracts && 'Kundenbestand',
+    stated.assets && `Sachwerte: ${stated.assets}`,
+    stated.assets_eur && `Wert ${eur(stated.assets_eur)}`,
+    hollow && `zurückgestellt: ${hollow}`,
+  ]
+    .filter(Boolean)
+    .join('; ');
+}
+
+export function firmsMarkdown({ firms, found, adverts = 0, errors }) {
   const shown = firms.filter((f) => f.verdict !== 'REJECT');
+  const cell = (text) => String(text).replace(/[|[\]\n]/g, ' ');
   return `${[
     '# Kleine Firmen zum Übernehmen',
     '',
-    `${found} Treffer auf nexxt-change bis zum Budget, ${firms.length} gelesen, ${firms.length - shown.length} abgelehnt. Alle Zahlen stammen von den Verkäufern und sind ungeprüft, deshalb gibt es hier kein „besteht“.`,
+    `${found} Treffer auf nexxt-change bis zum Budget, ${adverts} Anzeigen auf Kleinanzeigen, ${firms.length} gelesen, ${firms.length - shown.length} abgelehnt. Alle Zahlen und Angaben stammen von den Verkäufern und sind ungeprüft, deshalb gibt es hier kein „besteht“.`,
     '',
-    '| Urteil | Firma | Ort | Preis | Umsatz | Gewinn | Höchstpreis | Hinweise |',
-    '| --- | --- | --- | ---: | ---: | ---: | ---: | --- |',
-    ...shown.map(
-      (f) =>
-        `| ${LABEL[f.verdict]} | [${f.title.replace(/[|[\]]/g, ' ')}](${f.url}) | ${f.place || '–'} | ${eur(f.price_eur)} | ${eur(f.revenue_eur)} | ${eur(f.profit_eur)} | ${eur(f.limit?.price_eur)} | ${f.reasons.join('; ') || '–'} |`,
-    ),
+    '| Urteil | Firma | Ort | Preis | Umsatz | Gewinn | Höchstpreis | Angaben des Verkäufers | Hinweise |',
+    '| --- | --- | --- | ---: | ---: | ---: | ---: | --- | --- |',
+    ...shown
+      .slice(0, ROWS)
+      .map(
+        (f) =>
+          `| ${LABEL[f.verdict]} | [${cell(f.title)}](${f.url}) | ${cell(f.place || '–')} | ${f.price_eur == null ? 'Preis erfragen' : eur(f.price_eur)} | ${eur(f.revenue_eur)} | ${eur(f.profit_eur)} | ${eur(f.limit?.price_eur)} | ${cell(statements(f) || '–')} | ${f.reasons.join('; ') || '–'} |`,
+      ),
+    ...(shown.length > ROWS ? ['', `${shown.length - ROWS} weitere stehen in daten.json.`] : []),
     '',
     'Vor jedem Kauf: drei Jahre Steuerbescheide und BWA, Kundenliste mit Umsatzanteilen, Vertragslaufzeiten, eigene Stunden des Inhabers, Grund des Verkaufs. Einen Teil des Preises erst zahlen, wenn die Kunden nach sechs bis zwölf Monaten noch da sind.',
     ...(errors.length

@@ -7,6 +7,7 @@ import {
   readFirm,
   statedHours,
   takeoverCase,
+  textPrice,
 } from '../src/firm-offers.mjs';
 
 const raw = (over = {}) => ({
@@ -84,4 +85,40 @@ test('the search reads each firm once and stops when the source refuses', async 
 test('stated working time counts at its upper end plus office hours', () => {
   assert.equal(statedHours('bei einem täglichen Zeitaufwand von nur 30–60 Minuten'), 425);
   assert.equal(statedHours('Wenig Aufwand'), null);
+});
+
+test('adverts are a second source, placeholder prices stay open and hollow offers sink', async () => {
+  const card = (id, title, price, text) =>
+    `<article data-adid="${id}" data-href="/s-anzeige/x/${id}"><h2>${title}</h2><p>${text}</p><p>${price}</p></article>`;
+  const list =
+    card(1, 'Geschäftsübernahme Online-Shop', '900 €', 'Umsatz 50.000 €, Kundenstamm') +
+    card(2, 'Automatenaufstellung abzugeben', '1 € VB', 'Stammkunden seit Jahren') +
+    card(3, 'Lieferdienst mit Kundenstamm', '8.000 €', 'Kurz');
+  const full = `<h1 id="viewad-title">Lieferdienst</h1><h2 id="viewad-price">8.000 €</h2><p id="viewad-description-text">Jahresumsatz 40.000 €. 12 Wartungsverträge, Miete 300 €, Fahrzeug dabei.</p>`;
+  const seen = [];
+  const fetchImpl = async (url) => {
+    seen.push(url);
+    if (url.includes('nexxt')) return { status: 200, text: '{"items":[]}' };
+    if (url.endsWith('/s-anzeige/x/3')) return { status: 200, text: full };
+    if (url.endsWith('/s-anzeige/x/1')) return { status: 200, text: '' };
+    if (url.includes('/s-anzeige/')) return { status: 429, text: '' };
+    return { status: 200, text: list };
+  };
+  const result = await findFirms({ classified: true, pause_ms: 0, fetchImpl });
+  const [first, second, last] = result.firms;
+  assert.equal(first.price_eur, 8000);
+  assert.equal(first.revenue_eur, 40000);
+  assert.equal(first.stated.rent_eur, 300);
+  assert.equal(first.stated.contracts, '12 Wartungsverträge');
+  assert.equal(second.price_eur, null);
+  assert.equal(last.hollow, 'Online-Shop ohne Ware');
+  assert.equal(seen.filter((u) => u.includes('/s-anzeige/')).length, 3);
+  assert.ok(result.errors.some((e) => /429/.test(e.error)));
+  assert.match(firmsMarkdown(result), /Preis erfragen/);
+});
+
+test('a price named in the text replaces a placeholder in the price field', () => {
+  assert.equal(textPrice('Die Ablösesumme für die Übernahme beträgt 25.000 €.'), 25000);
+  assert.equal(textPrice('Kaltmiete 1170€ NK 170€ Übernahmepreis 118T'), 118000);
+  assert.equal(textPrice('Kaltmiete 300 €'), null);
 });

@@ -1,5 +1,5 @@
 // npm run business [-- --budget 20000 --offers --dir ergebnis/firma]
-// Compares small firms started with own labour; --offers also lists firms for sale (about 2 min).
+// Compares small firms started with own labour; --offers also lists firms for sale (about 8 min).
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
@@ -29,7 +29,7 @@ const ideas = rankBusinesses({ budget_eur });
 const data = { ideas };
 let report = businessMarkdown(ideas);
 if (values.offers) {
-  data.offers = await findFirms({ budget_eur });
+  data.offers = await findFirms({ budget_eur, classified: true });
   report += `\n${firmsMarkdown(data.offers)}`;
 }
 mkdirSync(values.dir, { recursive: true });

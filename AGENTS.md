@@ -47,10 +47,18 @@ Etwas anderes als Grundstücke, etwa eine kleine Firma mit Eigenarbeit:
 
 ```bash
 npm run business                              # rechnet Firmenideen durch, sofort fertig
-npm run business -- --offers --budget 30000   # dazu Firmen mit Kundenstamm von nexxt-change, etwa 1 Minute
+npm run business -- --offers --budget 25000   # dazu alle Angebote von nexxt-change und Geschäftsübernahmen auf Kleinanzeigen, rund 8 Minuten, höchstens einmal am Tag
 ```
 
 Der Bericht zeigt neben der strengen Regel die Urteile unabhängiger Prüfer mit Stundenverdienst, höchstem Einsatz und Bedingung (`src/business-reviews.mjs`; nach jeder neuen Prüfung ergänzen). Verkäuferzahlen sind ungeprüft; deshalb gibt es bei Übernahmen höchstens `nur bis Höchstpreis`.
+
+Fahrzeuge, Anhänger und Baumaschinen zum Wiederverkaufen (VEBEG-Zuschläge und offene Lose, Zoll-Auktion, Inseratspreise von Kleinanzeigen; rund 2 Minuten, höchstens einmal am Tag):
+
+```bash
+npm run goods -- --budget 25000
+```
+
+Ergebnis in `ergebnis/sachwerte/`. „Lohnt eventuell bis X €“ ist ein Höchstpreis, keine Zusage.
 
 Garagen und Stellplätze mit Miete, Hausgeld und Höchstpreis (Kleinanzeigen, 2 bis 3 Minuten, höchstens einmal am Tag):
 
@@ -174,6 +182,7 @@ Bestanden heißt: am Angebotspreis NICHT SCHLECHT oder GUT.
 - Schulfahrten für Landkreise (ein Fahrzeug, Inhaber fährt selbst): Zum Mindestgebot aus `npm run contracts` `NICHT SCHLECHT` (50 %), aber nur als Test für wenige hundert Euro bis zur festen Zusage; zum gemessenen Preis `SCHLECHTES INVESTMENT` (80 %). Der Prüfer rät zu 300 € je Schultag für eine lange Tour und schätzt die Chance auf einen ersten Auftrag zu diesem Preis auf 10 % im Jahr, den Verdienst danach auf 10 bis 17 € je Stunde nach Kranken- und Pflegeversicherung und Steuer. Engpass sind Referenzen, Genehmigung und Vertretung. Zuerst als angestellter Fahrer oder Unterauftragnehmer beginnen. Die Bieterzahl schwankt stark nach Ort: Landkreise in Sachsen und Mecklenburg oft einer, Rheinland 7 bis 8. Mannheim bezahlt mit 119 bis 168 € am Tag Fahrer und Begleitperson zusammen.
 - Vergabeunterlagen für Schulfahrten können Schülerlisten enthalten: nur Summen je Los verwenden, nichts weitergeben, danach löschen.
 - Übernahmen: Kundendaten gehen beim Kauf einzelner Vermögenswerte nicht ohne Weiteres mit über, bei Gesundheits- oder Intimartikeln nur mit Einwilligung. Außerdem auf Mietpflichten, einen einzigen Großkunden und Verkäufe ohne Einarbeitung achten. Ein nach Bezahlung der Arbeit tragbarer Preis liegt oft weit unter dem, was Verkäufer annehmen.
+- VEBEG-Zuschläge (brutto) gemessen am Inseratspreis: Transporter 0,88 bis 0,90, Tandem-Anhänger 0,70, 1-Achs-Anhänger 0,62, bei nur 3 bis 13 Zuschlägen je Gruppe. Nach Herrichtung, eigener Zeit und Abschlag vom Inserat bleibt zum üblichen Zuschlag nichts; große Abstände (Sprinter, Crafter) deuten eher auf andere Baujahre als auf ein Schnäppchen.
 - Kleine Waldstücke (1 bis 3 ha) kosten in Ostdeutschland rund 0,6 €/m², egal wie viel Holz darauf steht. Trotzdem lohnt es nicht: Unter 500 Festmetern frisst die Ernte den Erlös, tragbar sind nur 0,04 bis 0,16 €/m². Teurer verkaufen in kleinen Stücken klappt nur im Berliner Umland; die Berichte für Prignitz, Elbe-Elster und Ostprignitz-Ruppin finden keinen Größeneffekt. Auf Kampfmittel achten.
 - Grünland-Splitterflächen aus dem Nachverkauf: Auch 0,36 €/m² galt einem Prüfer noch als `SCHLECHTES INVESTMENT`, erst rund 20 % unter dem Limit als `NICHT SCHLECHT` (55 %). Vergleichbare Lose in Sachsen-Anhalt brachten 0,40 bis 0,93 €/m². Preis immer auch an der Pacht messen: Üblich waren das 18- bis 40-Fache der Jahrespacht. Verkäufer gingen im Nachverkauf selten mehr als 17 % unter das Limit. Echte Erlöse stehen unter `https://www.dga-ag.de/ergebnisse/ergebnisliste.html`; ein nicht verkauftes Los kommt oft Monate später billiger wieder.
 - Billiger Bauplatz weit unter dem Richtwert: zuerst den Hang messen. „Leichte Hanglage“ waren in einem Fall 29 % Gefälle; der Platz hatte schon zum doppelten Preis keinen Käufer gefunden. Danach den Verkaufsstand auf der Seite des Maklers ansehen: Anzeigen bleiben nach dem Verkauf oft online.

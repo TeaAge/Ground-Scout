@@ -9,6 +9,7 @@
     "invest": "node scripts/invest.mjs",
     "forest": "node scripts/measure-forest.mjs",
     "business": "node scripts/find-business.mjs",
+    "goods": "node scripts/find-goods.mjs",
     "sublet": "node scripts/find-sublets.mjs",
     "option": "node scripts/find-building-options.mjs",
     "plots": "node scripts/find-plots.mjs",
