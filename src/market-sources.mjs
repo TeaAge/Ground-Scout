@@ -13,7 +13,8 @@ import { distanceKm, neighbourPostcode, postalLocation, stateAt, stateNear } fro
 import { classifiedCards, portalCards } from './live-offers.mjs';
 import { fetchPublic } from './network.mjs';
 import { withAge } from './offer-age.mjs';
-import { duties, noPhone, townDetail, townPage } from './town-pages.mjs';
+import { pdfPages } from './pdf-text.mjs';
+import { TOWN, duties, noPhone, townDetail, townFile, townPage } from './town-pages.mjs';
 import TOWNS from './town-offers.json' with { type: 'json' };
 
 export const LANDS = [
@@ -1173,7 +1174,7 @@ export function reader(source, { fetcher = fetchPublic, pauseMs = 600 } = {}) {
     try {
       const r = await fetcher(url, options);
       if (r.robots?.allowed === false) throw new Error('robots.txt schließt die Seite aus.');
-      return parse(r.text ?? '', url);
+      return await parse(r.text ?? '', url, r);
     } catch (e) {
       const error = String(e.message || e).slice(0, 200);
       stopped = REFUSED.test(error);
@@ -1430,11 +1431,25 @@ export async function townOffers(
         const detail = await own.get(link, read, ONE_PAGE);
         if (detail) found.push(detail);
       }
+      const listed = [];
+      for (const file of page.listed) {
+        const readFile = async (text, _, r) => {
+          const pages =
+            r.bytes && /^%PDF/.test(Buffer.from(r.bytes.slice(0, 5)).toString('latin1'));
+          if (!pages) return file;
+          const said = await pdfPages(r.bytes, (n) =>
+            Array.from({ length: Math.min(n, TOWN.file_pages) }, (__, i) => i + 1),
+          );
+          return townFile(said.join('\n'), file, context) ?? 'past';
+        };
+        const got = await own.get(file.url, readFile, { ...ONE_PAGE, max_bytes: TOWN.file_bytes });
+        if (got !== 'past') listed.push(got ?? file);
+      }
       // Overview and offer page can name the same land: then only the entry with a price stays.
       const priced = new Set(found.filter((o) => o.price_eur).map((o) => o.area_m2));
       const kept = found.filter((o) => o.price_eur || !o.area_m2 || !priced.has(o.area_m2));
       offers.push(
-        ...[...kept, ...page.listed].map((o) => {
+        ...[...kept, ...listed].map((o) => {
           const { note, ...rest } = o;
           return { ...offer(rest), note };
         }),

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { SOURCES, townOffers, reader } from '../src/market-sources.mjs';
-import { deadlineOf, readBlock, townPage } from '../src/town-pages.mjs';
+import { deadlineOf, parcelWords, readBlock, townFile, townPage } from '../src/town-pages.mjs';
 import towns from '../src/town-offers.json' with { type: 'json' };
 
 const AT = 'https://town.example.test/angebote';
@@ -73,4 +73,38 @@ test('each town is read on its own: a refusal ends only that town', async () => 
   assert.equal(read.errors.length, 1);
   assert.ok(towns.length >= 30 && towns.every((t) => t.url.startsWith('https://')));
   assert.equal(typeof SOURCES.gemeinde, 'function');
+});
+
+test('the file behind an offer gives price, size and parcel', () => {
+  const listed = {
+    source: 'gemeinde',
+    url: 'https://town.example.test/a.pdf',
+    title: 'Musterdorf: Unbebautes Grundstück Feldweg',
+    price_eur: null,
+    price_kind: 'anfrage',
+    area_m2: null,
+  };
+  const said = (more) =>
+    `Die Stadt verkauft ein unbebautes Grundstück am Feldweg in ruhiger Lage am Ortsrand.
+    Grundstücksgröße 2.020 m²\nMindestgebot 21.820,00 €\n${more}`;
+  const place = 'auf dem Flurstück 261 der Gemarkung Altdorf der Flur 2 gelegen';
+  const found = townFile(said(place), listed, context);
+  assert.deepEqual(
+    [found.price_eur, found.price_kind, found.area_m2, found.url],
+    [21820, 'mindest', 2020, listed.url],
+  );
+  assert.match(found.text, /Gemarkung Altdorf, Flur 2, Flurstück 261/);
+  // A passed date ends the offer, a scan leaves the listed entry.
+  assert.equal(townFile(said('Angebotsfrist bis zum 01.02.2020'), listed, context), null);
+  assert.match(townFile('', listed, context).note, /Scan/);
+  assert.match(townFile(said('Teilfläche'), listed, context).note, /Vermessung/);
+});
+
+test('parcels are named only where the district is certain', () => {
+  assert.equal(
+    parcelWords('Gemarkung: Altdorf Flur: 1 Flurstück: 80/2'),
+    'Gemarkung Altdorf, Flur 1, Flurstück 80/2',
+  );
+  assert.equal(parcelWords('Flurstück 1 Gemarkung Altdorf, Flurstück 2 Gemarkung Neudorf'), null);
+  assert.equal(parcelWords('Gemarkung Altdorf'), null);
 });

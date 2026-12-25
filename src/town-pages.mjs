@@ -3,7 +3,7 @@
 import { parseHTML } from 'linkedom';
 import { clean } from './core.mjs';
 
-export const TOWN = { details: 6, files: 8 };
+export const TOWN = { details: 6, files: 8, file_pages: 6, file_bytes: 15_000_000 };
 
 const PLOT =
   /grundst[üu]c?k|bauplatz|bauplätze|bauland|baugrund|flurst|gartenland|gartenfläche|wiese|acker|waldfläche|garage|stellplatz|gewerbefläche|baufläche|gemarkung/i;
@@ -87,9 +87,34 @@ export function deadlineOf(said, today) {
   return { deadline: past && open ? null : last, expired: past && !open };
 }
 
+// The parcels as "Gemarkung X, Flur 2, Flurstück 7", so the register can be asked for them.
+export function parcelWords(said) {
+  const flat = said.replace(/\s+/g, ' ');
+  const numbers = new Set(
+    [
+      ...flat.matchAll(
+        /Flurst(?:ück(?:e[ns]?|s)?|\.)(?:\s*-?Nr\.?)?:?\s*(\d+(?:\/\d+)?)(?![\d.])/g,
+      ),
+    ].map((m) => m[1]),
+  );
+  const districts = new Set(
+    [...flat.matchAll(/Gemarkung:?\s+(\p{Lu}[\p{L}-]{2,})/gu)]
+      .map((m) => m[1])
+      .filter((name) => !/^(?:Flur|Flurstück|Größe)/.test(name)),
+  );
+  // Several districts: which parcel lies where is a guess.
+  if (!numbers.size || numbers.size > 4 || districts.size !== 1) return null;
+  const sections = new Set([...flat.matchAll(/\bFlur:?\s+(\d{1,3})\b/g)].map((m) => m[1]));
+  const section = sections.size === 1 ? `, Flur ${[...sections][0]}` : '';
+  return `Gemarkung ${[...districts][0]}${section}, Flurstück ${[...numbers].join(', ')}`;
+}
+
 // Turns one stretch of text into an offer, or null if it is none.
 export function readBlock({ title, text }, { town, state, url, today }) {
-  let head = noPhone(title).slice(0, 140);
+  // "Flur-Flurstück 1-80/2" is one parcel, not a range.
+  let head = noPhone(title)
+    .replace(/Flur-Flurstück:?\s*(\d{1,3})-(\d+(?:\/\d+)?)/, 'Flur $1, Flurstück $2')
+    .slice(0, 140);
   // "Öffentliche Ausschreibung" alone does not say which land it is.
   const where = /(?:^|\n)(?:Lage|Anschrift|Grundstück):?\s+([^\n]{5,70})/.exec(text)?.[1];
   if (/ausschreibung/i.test(head) && where) head = `${noPhone(where)}: ${head}`.slice(0, 140);
@@ -133,7 +158,12 @@ export function readBlock({ title, text }, { town, state, url, today }) {
     source: 'gemeinde',
     url,
     title: `${town}: ${head}`,
-    text: duties(said).join(', '),
+    text: [
+      /Flurst/.test(head) && /Gemarkung/.test(head) ? null : parcelWords(said),
+      ...duties(said),
+    ]
+      .filter(Boolean)
+      .join(', '),
     location: town,
     state,
     price_eur: price,
@@ -239,7 +269,7 @@ export function townPage(html, context) {
     const words = `${link.text} ${decodeURIComponent(url.pathname).replace(/[-_/]+/g, ' ')}`;
     if (url.protocol !== 'https:' || !OFFER_LINK.test(words) || NOT_AN_OFFER.test(words)) continue;
     if (/\.(?:pdf|docx?)$/i.test(url.pathname) || /Ext=(?:PDF|DOCX?)/i.test(url.search)) {
-      // Files are not read. Their link text names the land; old folders are old offers.
+      // The link text names the land; old folders are old offers.
       const old = /\/20(?:1\d|2[0-4])\//.test(url.pathname);
       const label = noPhone(link.text)
         .replace(/\(?\s*(?:PDF|DOCX?)\b[^)]*\)?/gi, '')
@@ -293,4 +323,27 @@ export function townDetail(html, context) {
   const title = (own ? context.label : page.heading) || page.blocks[0]?.title || '';
   if (/wohngebäude|wohnhaus|das gebäude/i.test(page.text) && !UNBUILT.test(title)) return null;
   return readBlock({ title, text: page.text }, context);
+}
+
+// The file behind a listed offer. Null: the date has passed or it is no offer; the listed entry
+// itself where the file says nothing more.
+export function townFile(text, listed, context) {
+  if (String(text ?? '').trim().length < 100)
+    return { ...listed, note: 'Datei ohne lesbaren Text (Scan).' };
+  if (deadlineOf(text, context.today).expired) return null;
+  const label = listed.title.replace(`${context.town}: `, '');
+  const found = readBlock({ title: label, text }, { ...context, url: listed.url });
+  if (!found) return { ...listed, note: 'Datei gelesen, kein Preis und keine Fläche gefunden.' };
+  const part = /teilfläche|flurstücksteil|\(teilweise\)/i.test(`${label} ${text}`);
+  return {
+    ...found,
+    area_m2: found.area_m2 ?? listed.area_m2,
+    note: [
+      'Aus der Datei der Gemeinde gelesen.',
+      part && 'Teilfläche: Vermessung und Kosten klären.',
+      found.note,
+    ]
+      .filter(Boolean)
+      .join(' '),
+  };
 }

@@ -1,4 +1,4 @@
-import { getDocumentProxy } from 'unpdf';
+import { pdfPages } from './pdf-text.mjs';
 import { TAX, deNumber as number } from './core.mjs';
 import { toUTM33 } from './cadastre.mjs';
 import { validate } from './finance.mjs';
@@ -119,25 +119,7 @@ export function joinLots(list, catalogues) {
   });
 }
 
-const PDF_OPTIONS = {
-  isEvalSupported: false,
-  disableFontFace: true,
-  useSystemFonts: false,
-  verbosity: 0,
-};
-export async function cataloguePages(bytes, numbers) {
-  const doc = await getDocumentProxy(new Uint8Array(bytes), PDF_OPTIONS);
-  const pages = [];
-  try {
-    for (const n of numbers.filter((x) => x >= 1 && x <= doc.numPages)) {
-      const { items } = await (await doc.getPage(n)).getTextContent();
-      pages[n - 1] = items.map((x) => (x.str ?? '') + (x.hasEOL ? '\n' : '')).join('');
-    }
-  } finally {
-    await doc.destroy?.();
-  }
-  return Array.from(pages, (x) => x ?? '');
-}
+export const cataloguePages = (bytes, numbers) => pdfPages(bytes, () => numbers);
 
 // Mecklenburg-Vorpommern publishes land values and the cadastre without a login.
 const MV = 'https://www.geodaten-mv.de/dienste/';
