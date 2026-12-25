@@ -334,7 +334,8 @@ export function reopen(o) {
   }
   if (!o.parcel_doubt) return o;
   const unsold = o.reasons.some((r) => /^(?:Anzeige:|Alter Auktions)/.test(r));
-  const rejected = unsold || textFaults(o).length > 0;
+  // A garden is not offered as a building plot: its title is no ground.
+  const rejected = unsold || (o.kind !== 'garten' && textFaults(o).length > 0);
   const away = o.reasons.find((r) => r.startsWith('Das gefundene Flurstück liegt in '));
   if (away) {
     delete o.value_eur_m2;

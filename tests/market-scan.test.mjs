@@ -596,6 +596,8 @@ test('a reason taken from an unconfirmed parcel only asks for its number', () =>
   });
   assert.equal(reopen(old(['Steilhang: 20 % Gefälle.'])).status, 'nicht prüfbar');
   assert.equal(reopen(old(['Anzeige: Verkauft.', 'Steilhang: 20 %.'])).status, 'abgelehnt');
+  const meadow = { ...old(['Kein Gartenhausgebiet und kein Bauland.']), kind: 'garten' };
+  assert.equal(reopen({ ...meadow, title: 'Gartengrundstück' }).status, 'nicht prüfbar');
   const away = reopen(
     old(['Das gefundene Flurstück liegt in Neuerburg, die Anzeige nennt Plascheid.']),
   );
