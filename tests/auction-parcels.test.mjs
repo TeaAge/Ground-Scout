@@ -440,3 +440,51 @@ test('without a proven right to build only a conditional bid is named', () => {
   // A flooded lot gets none.
   assert.equal(judgeLot(o, { ...facts, flood: ['HQ100'] }, {}).if_buildable_eur, undefined);
 });
+
+test('a town lot without a price gets a highest bid, a court lot without a value does not', () => {
+  const lot = {
+    source: 'gemeinde',
+    title: 'Musterstadt: Unbebautes Grundstück',
+    text: 'Gemarkung Musterstadt, Flur 1, Flurstück 7',
+    location: 'Musterstadt',
+    state: 'th',
+    price_eur: null,
+    price_kind: 'anfrage',
+    area_m2: 800,
+    status: 'nicht prüfbar',
+  };
+  assert.equal(isCandidate(lot, 25000), true);
+  assert.equal(isCandidate({ ...lot, source: 'zvg-pilot' }, 25000), false);
+  const parcel = {
+    district: 'Musterstadt',
+    section: '1',
+    number: '7',
+    area_m2: 800,
+    rings: [
+      [
+        [0, 0],
+        [28, 0],
+        [28, 28],
+        [0, 28],
+        [0, 0],
+      ],
+    ],
+    uses: [],
+  };
+  const judged = judgeLot(
+    lot,
+    {
+      parcels: [parcel],
+      use: 'bau',
+      value: { eur_m2: 30, basis: 'Baulandrichtwert' },
+      road_access: true,
+      slope_pct: 2,
+      flood: [],
+      zoned: null,
+    },
+    { budget_eur: 25000 },
+  );
+  assert.ok(judged.max_bid_eur > 1000 && judged.max_bid_eur < 24000);
+  applyParcelCheck(lot, { ...judged, checked_at: '2026-12-25' });
+  assert.match(checkedSection([lot]).join('\n'), /gegen Gebot, kein Preis genannt/);
+});

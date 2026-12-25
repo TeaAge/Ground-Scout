@@ -189,11 +189,10 @@ export function readBlock({ title, text }, { town, state, url, today }) {
     price_eur: price,
     price_kind: !price
       ? 'anfrage'
-      : /verkehrswert/i.test(priced?.[1] ?? '')
-        ? 'verkehrswert'
-        : bids.test(said)
-          ? 'mindest'
-          : 'fest',
+      : // A town hardly sells below its appraisal: a floor, not the value of a forced sale.
+        /verkehrswert/i.test(priced?.[1] ?? '') || bids.test(said)
+        ? 'mindest'
+        : 'fest',
     area_m2: area,
     deadline,
     note: notes.join(', '),

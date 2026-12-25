@@ -1,50 +1,296 @@
 [
-  {"town": "Altenburg", "state": "th", "url": "https://www.stadt-altenburg.de/seite/492857/grundst%C3%BCcksangebote.html"},
-  {"town": "Schmölln", "state": "th", "url": "https://www.schmoelln.de/wirtschaft-und-bauen/weitere-seiten/grundstuecke-und-immobilien"},
-  {"town": "Zeulenroda-Triebes", "state": "th", "url": "https://www.zeulenroda-triebes.de/seite/566039/baugrundst%C3%BCcke.html"},
-  {"town": "Mühlhausen", "state": "th", "url": "https://www.muehlhausen.de/rathaus-erkunden/amtliche-bekanntgaben/verkauf-grundstuecke/"},
-  {"town": "Sömmerda", "state": "th", "url": "https://www.soemmerda.de/stadt/aktuelles/immobilien-und-grundstuecke"},
-  {"town": "Apolda", "state": "th", "url": "https://www.apolda.de/stadt-apolda/aktuelles/immobilien"},
-  {"town": "Saalfeld", "state": "th", "url": "https://www.saalfeld.de/leben_in_saalfeld/immobilien-wohnungen/"},
-  {"town": "Zittau", "state": "sn", "url": "https://zittau.de/buergerservice/news-angebote-ausschreibungen/grundstuecks-und-immobilienangebote/baugrundstuecke"},
-  {"town": "Brand-Erbisdorf", "state": "sn", "url": "https://www.brand-erbisdorf.de/buergerservice/grundstuecksverkaeufe/"},
-  {"town": "Hoyerswerda", "state": "sn", "url": "https://www.hoyerswerda.de/rathaus/aktuelles/immobilien-und-pachtangebote/"},
-  {"town": "Görlitz", "state": "sn", "url": "https://www.goerlitz.de/Ausschreibungen_Immobilien-1.html"},
-  {"town": "Reichenbach im Vogtland", "state": "sn", "url": "https://www.reichenbach-vogtland.de/bauen-wohnen/wohnen-/-immobilienangebote/immobilienangebote/"},
-  {"town": "Löbau", "state": "sn", "url": "https://www.loebau.de/b%C3%BCrgerservice-und-verwaltung/grundst%C3%BCcke-und-immobilien/baugrundst%C3%BCcke/"},
-  {"town": "Weißwasser", "state": "sn", "url": "https://www.weisswasser.de/buergerservice/miete,-pacht-und-verkauf/verfuegbare-grundstuecke/"},
-  {"town": "Döbeln", "state": "sn", "url": "https://www.doebeln.de/planen-bauen/bauplaetze"},
-  {"town": "Grimma", "state": "sn", "url": "https://www.grimma.de/standort-zukunft/bauen-wohnen-flaechen/grundstuecke-immobilien/"},
-  {"town": "Großenhain", "state": "sn", "url": "https://www.grossenhain.de/immobilien.html"},
-  {"town": "Niesky", "state": "sn", "url": "https://www.niesky.de/seite/753385/bauleitplanung-grundst%C3%BCcke.html"},
-  {"town": "Sangerhausen", "state": "st", "url": "https://sangerhausen.de/bekanntmachungen/grundstuecksverkaeufe"},
-  {"town": "Tangerhütte", "state": "st", "url": "https://www.tangerhuette.de/de/immobilien-und-grundstuecksangebote.html"},
-  {"town": "Zeitz", "state": "st", "url": "https://www.zeitz.de/Wirtschaft-und-Standort/Grundst%C3%BCcke-und-Immobilien/"},
-  {"town": "Eisleben", "state": "st", "url": "https://www.eisleben.eu/Stadtentwicklung-Bauen-Wohnen/Grundst%C3%BCcke-Immobilien/"},
-  {"town": "Aschersleben", "state": "st", "url": "https://www.aschersleben.de/B%C3%BCrgerservice/Ausschreibungen/Grundst%C3%BCcke/"},
-  {"town": "Wernigerode", "state": "st", "url": "https://www.wernigerode.de/Stadtentwicklung-Bauen-Wirtschaft/Grundst%C3%BCcke-Immobilien/"},
-  {"town": "Quedlinburg", "state": "st", "url": "https://www.quedlinburg.de/Rathaus/Bekanntmachungen/Immobilien-Ausschreibungen/"},
-  {"town": "Schlieben", "state": "br", "url": "https://www.amt-schlieben.de/verwaltung/service/ausschreibungen/druck/"},
-  {"town": "Luckau", "state": "br", "url": "https://luckau.de/de/wirtschaft/immobilien-grundstuecke-ausschreibungen-vermietungen.html"},
-  {"town": "Herzberg (Elster)", "state": "br", "url": "https://www.herzberg-elster.de/seite/440349/baugrundst%C3%BCcke-immobilien.html"},
-  {"town": "Lauchhammer", "state": "br", "url": "https://www.lauchhammer.de/seite/663544/ausschreibungen-bauland.html"},
-  {"town": "Doberlug-Kirchhain", "state": "br", "url": "https://www.doberlug-kirchhain.de/immobilien/index.php"},
-  {"town": "Wittenberge", "state": "br", "url": "https://www.wittenberge.de/seite/385234/baugrundst%C3%BCcke.html"},
-  {"town": "Pritzwalk", "state": "br", "url": "https://www.pritzwalk.de/seite/583498/grundst%C3%BCcksverk%C3%A4ufe.html"},
-  {"town": "Kyritz", "state": "br", "url": "https://www.kyritz.de/seite/906047/gartengrundstuecke"},
-  {"town": "Angermünde", "state": "br", "url": "https://www.angermuende.de/bauen/baugrundstuecke/"},
-  {"town": "Prenzlau", "state": "br", "url": "https://www.prenzlau.de/Planen-Bauen-Wirtschaft/Immobilien/"},
-  {"town": "Güstrow", "state": "mv", "url": "https://www.guestrow.de/bauen-wohnen-verkehr/immobilien"},
-  {"town": "Wismar", "state": "mv", "url": "https://www.wismar.de/Aktuelles-Medien/Ausschreibungen/Immobilien/"},
-  {"town": "Demmin", "state": "mv", "url": "https://www.demmin.de/Bauen-Wirtschaft/Immobilienb%C3%B6rse/"},
-  {"town": "Osterode am Harz", "state": "ni", "url": "https://www.osterode.de/bauen-wirtschaft-klimaschutz/bauen-wohnen/grundstuecke-immobilienangebote/"},
-  {"town": "Einbeck", "state": "ni", "url": "https://www.einbeck.de/rathaus-politik/wie-koennen-wir-ihnen-helfen-/stadtentwicklung-und-bauen/bauen/bauplaetze-in-einbeck/"},
-  {"town": "Hesel", "state": "ni", "url": "https://rathaus.hesel.de/bauen/bauplaetze"},
-  {"town": "Cremlingen", "state": "ni", "url": "https://www.cremlingen.de/aktuelles/baugrundstuecke-im-baugebiet-vor-dem-dorfe-in-schulenrode-frei"},
-  {"town": "Höxter", "state": "nw", "url": "https://www.hoexter.de/portal/seiten/baugrundstuecke-908000060-22101.html"},
-  {"town": "Korbach", "state": "he", "url": "https://www.korbach.de/Stadt/Bauen-Umwelt/Wohnen-Planen-Bauen/Baupl%C3%A4tze-und-Grundst%C3%BCcke/"},
-  {"town": "Zwickau", "state": "sn", "url": "https://www.zwickau.de/de/wirtschaft/investieren/angebote/immobilien/immobilien_suche.php", "pages": ["?s0-p=2", "?s0-p=3"], "details": 30},
-  {"town": "Calbe", "state": "st", "url": "https://www.calbe.de/Stadtentwicklung-Wirtschaft/Bauen-und-Wohnen/Immobilien-und-Garagen/"},
-  {"town": "Ilmenau", "state": "th", "url": "https://www.ilmenau.de/de/buergerservice/planen-und-bauen/grundstuecks-und-pachtangelegenheiten/"},
-  {"town": "Westliche Börde", "state": "st", "url": "https://www.westlicheboerde.de/Bauen-Wohnen/Immobilienverzeichnis/Grundst%C3%BCcke/", "details": 14}
+  {
+    "town": "Altenburg",
+    "state": "th",
+    "url": "https://www.stadt-altenburg.de/seite/492857/grundst%C3%BCcksangebote.html",
+    "postcode": "04600"
+  },
+  {
+    "town": "Schmölln",
+    "state": "th",
+    "url": "https://www.schmoelln.de/wirtschaft-und-bauen/weitere-seiten/grundstuecke-und-immobilien",
+    "postcode": "04626"
+  },
+  {
+    "town": "Zeulenroda-Triebes",
+    "state": "th",
+    "url": "https://www.zeulenroda-triebes.de/seite/566039/baugrundst%C3%BCcke.html",
+    "postcode": "07937"
+  },
+  {
+    "town": "Mühlhausen",
+    "state": "th",
+    "url": "https://www.muehlhausen.de/rathaus-erkunden/amtliche-bekanntgaben/verkauf-grundstuecke/",
+    "postcode": "99974"
+  },
+  {
+    "town": "Sömmerda",
+    "state": "th",
+    "url": "https://www.soemmerda.de/stadt/aktuelles/immobilien-und-grundstuecke",
+    "postcode": "99610"
+  },
+  {
+    "town": "Apolda",
+    "state": "th",
+    "url": "https://www.apolda.de/stadt-apolda/aktuelles/immobilien",
+    "postcode": "99510"
+  },
+  {
+    "town": "Saalfeld",
+    "state": "th",
+    "url": "https://www.saalfeld.de/leben_in_saalfeld/immobilien-wohnungen/",
+    "postcode": "07318"
+  },
+  {
+    "town": "Zittau",
+    "state": "sn",
+    "url": "https://zittau.de/buergerservice/news-angebote-ausschreibungen/grundstuecks-und-immobilienangebote/baugrundstuecke",
+    "postcode": "02763"
+  },
+  {
+    "town": "Brand-Erbisdorf",
+    "state": "sn",
+    "url": "https://www.brand-erbisdorf.de/buergerservice/grundstuecksverkaeufe/",
+    "postcode": "09618"
+  },
+  {
+    "town": "Hoyerswerda",
+    "state": "sn",
+    "url": "https://www.hoyerswerda.de/rathaus/aktuelles/immobilien-und-pachtangebote/",
+    "postcode": "02977"
+  },
+  {
+    "town": "Görlitz",
+    "state": "sn",
+    "url": "https://www.goerlitz.de/Ausschreibungen_Immobilien-1.html",
+    "postcode": "02826"
+  },
+  {
+    "town": "Reichenbach im Vogtland",
+    "state": "sn",
+    "url": "https://www.reichenbach-vogtland.de/bauen-wohnen/wohnen-/-immobilienangebote/immobilienangebote/",
+    "postcode": "08468"
+  },
+  {
+    "town": "Löbau",
+    "state": "sn",
+    "url": "https://www.loebau.de/b%C3%BCrgerservice-und-verwaltung/grundst%C3%BCcke-und-immobilien/baugrundst%C3%BCcke/",
+    "postcode": "02708"
+  },
+  {
+    "town": "Weißwasser",
+    "state": "sn",
+    "url": "https://www.weisswasser.de/buergerservice/miete,-pacht-und-verkauf/verfuegbare-grundstuecke/",
+    "postcode": "02943"
+  },
+  {
+    "town": "Döbeln",
+    "state": "sn",
+    "url": "https://www.doebeln.de/planen-bauen/bauplaetze",
+    "postcode": "04720"
+  },
+  {
+    "town": "Grimma",
+    "state": "sn",
+    "url": "https://www.grimma.de/standort-zukunft/bauen-wohnen-flaechen/grundstuecke-immobilien/",
+    "postcode": "04668"
+  },
+  {
+    "town": "Großenhain",
+    "state": "sn",
+    "url": "https://www.grossenhain.de/immobilien.html",
+    "postcode": "01558"
+  },
+  {
+    "town": "Niesky",
+    "state": "sn",
+    "url": "https://www.niesky.de/seite/753385/bauleitplanung-grundst%C3%BCcke.html",
+    "postcode": "02906"
+  },
+  {
+    "town": "Sangerhausen",
+    "state": "st",
+    "url": "https://sangerhausen.de/bekanntmachungen/grundstuecksverkaeufe",
+    "postcode": "06526"
+  },
+  {
+    "town": "Tangerhütte",
+    "state": "st",
+    "url": "https://www.tangerhuette.de/de/immobilien-und-grundstuecksangebote.html",
+    "postcode": "39517"
+  },
+  {
+    "town": "Zeitz",
+    "state": "st",
+    "url": "https://www.zeitz.de/Wirtschaft-und-Standort/Grundst%C3%BCcke-und-Immobilien/",
+    "postcode": "06712"
+  },
+  {
+    "town": "Eisleben",
+    "state": "st",
+    "url": "https://www.eisleben.eu/Stadtentwicklung-Bauen-Wohnen/Grundst%C3%BCcke-Immobilien/",
+    "postcode": "06295"
+  },
+  {
+    "town": "Aschersleben",
+    "state": "st",
+    "url": "https://www.aschersleben.de/B%C3%BCrgerservice/Ausschreibungen/Grundst%C3%BCcke/",
+    "postcode": "06449"
+  },
+  {
+    "town": "Wernigerode",
+    "state": "st",
+    "url": "https://www.wernigerode.de/Stadtentwicklung-Bauen-Wirtschaft/Grundst%C3%BCcke-Immobilien/",
+    "postcode": "38855"
+  },
+  {
+    "town": "Quedlinburg",
+    "state": "st",
+    "url": "https://www.quedlinburg.de/Rathaus/Bekanntmachungen/Immobilien-Ausschreibungen/",
+    "postcode": "06484"
+  },
+  {
+    "town": "Schlieben",
+    "state": "br",
+    "url": "https://www.amt-schlieben.de/verwaltung/service/ausschreibungen/druck/",
+    "postcode": "04936"
+  },
+  {
+    "town": "Luckau",
+    "state": "br",
+    "url": "https://luckau.de/de/wirtschaft/immobilien-grundstuecke-ausschreibungen-vermietungen.html",
+    "postcode": "15926"
+  },
+  {
+    "town": "Herzberg (Elster)",
+    "state": "br",
+    "url": "https://www.herzberg-elster.de/seite/440349/baugrundst%C3%BCcke-immobilien.html",
+    "postcode": "04916"
+  },
+  {
+    "town": "Lauchhammer",
+    "state": "br",
+    "url": "https://www.lauchhammer.de/seite/663544/ausschreibungen-bauland.html",
+    "postcode": "01979"
+  },
+  {
+    "town": "Doberlug-Kirchhain",
+    "state": "br",
+    "url": "https://www.doberlug-kirchhain.de/immobilien/index.php",
+    "postcode": "03253"
+  },
+  {
+    "town": "Wittenberge",
+    "state": "br",
+    "url": "https://www.wittenberge.de/seite/385234/baugrundst%C3%BCcke.html",
+    "postcode": "19322"
+  },
+  {
+    "town": "Pritzwalk",
+    "state": "br",
+    "url": "https://www.pritzwalk.de/seite/583498/grundst%C3%BCcksverk%C3%A4ufe.html",
+    "postcode": "16928"
+  },
+  {
+    "town": "Kyritz",
+    "state": "br",
+    "url": "https://www.kyritz.de/seite/906047/gartengrundstuecke",
+    "postcode": "16866"
+  },
+  {
+    "town": "Angermünde",
+    "state": "br",
+    "url": "https://www.angermuende.de/bauen/baugrundstuecke/",
+    "postcode": "16278"
+  },
+  {
+    "town": "Prenzlau",
+    "state": "br",
+    "url": "https://www.prenzlau.de/Planen-Bauen-Wirtschaft/Immobilien/",
+    "postcode": "17291"
+  },
+  {
+    "town": "Güstrow",
+    "state": "mv",
+    "url": "https://www.guestrow.de/bauen-wohnen-verkehr/immobilien",
+    "postcode": "18273"
+  },
+  {
+    "town": "Wismar",
+    "state": "mv",
+    "url": "https://www.wismar.de/Aktuelles-Medien/Ausschreibungen/Immobilien/",
+    "postcode": "23966"
+  },
+  {
+    "town": "Demmin",
+    "state": "mv",
+    "url": "https://www.demmin.de/Bauen-Wirtschaft/Immobilienb%C3%B6rse/",
+    "postcode": "17109"
+  },
+  {
+    "town": "Osterode am Harz",
+    "state": "ni",
+    "url": "https://www.osterode.de/bauen-wirtschaft-klimaschutz/bauen-wohnen/grundstuecke-immobilienangebote/",
+    "postcode": "37520"
+  },
+  {
+    "town": "Einbeck",
+    "state": "ni",
+    "url": "https://www.einbeck.de/rathaus-politik/wie-koennen-wir-ihnen-helfen-/stadtentwicklung-und-bauen/bauen/bauplaetze-in-einbeck/",
+    "postcode": "37574"
+  },
+  {
+    "town": "Hesel",
+    "state": "ni",
+    "url": "https://rathaus.hesel.de/bauen/bauplaetze",
+    "postcode": "26835"
+  },
+  {
+    "town": "Cremlingen",
+    "state": "ni",
+    "url": "https://www.cremlingen.de/aktuelles/baugrundstuecke-im-baugebiet-vor-dem-dorfe-in-schulenrode-frei",
+    "postcode": "38162"
+  },
+  {
+    "town": "Höxter",
+    "state": "nw",
+    "url": "https://www.hoexter.de/portal/seiten/baugrundstuecke-908000060-22101.html",
+    "postcode": "37671"
+  },
+  {
+    "town": "Korbach",
+    "state": "he",
+    "url": "https://www.korbach.de/Stadt/Bauen-Umwelt/Wohnen-Planen-Bauen/Baupl%C3%A4tze-und-Grundst%C3%BCcke/",
+    "postcode": "34497"
+  },
+  {
+    "town": "Zwickau",
+    "state": "sn",
+    "url": "https://www.zwickau.de/de/wirtschaft/investieren/angebote/immobilien/immobilien_suche.php",
+    "pages": [
+      "?s0-p=2",
+      "?s0-p=3"
+    ],
+    "details": 30,
+    "postcode": "08056"
+  },
+  {
+    "town": "Calbe",
+    "state": "st",
+    "url": "https://www.calbe.de/Stadtentwicklung-Wirtschaft/Bauen-und-Wohnen/Immobilien-und-Garagen/",
+    "postcode": "39240"
+  },
+  {
+    "town": "Ilmenau",
+    "state": "th",
+    "url": "https://www.ilmenau.de/de/buergerservice/planen-und-bauen/grundstuecks-und-pachtangelegenheiten/",
+    "postcode": "98693"
+  },
+  {
+    "town": "Westliche Börde",
+    "state": "st",
+    "url": "https://www.westlicheboerde.de/Bauen-Wohnen/Immobilienverzeichnis/Grundst%C3%BCcke/",
+    "details": 14,
+    "postcode": "39397"
+  }
 ]

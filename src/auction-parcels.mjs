@@ -1,5 +1,6 @@
 // Auction and court lots that name their parcel: find it in the official register and judge a
 // highest bid by the rules used elsewhere. A start price or market value is never a purchase price.
+import TOWN_OFFERS from './town-offers.json' with { type: 'json' };
 import TOWNS from './towns.json' with { type: 'json' };
 import { distanceKm, postalLocation } from './geography.mjs';
 import {
@@ -167,12 +168,17 @@ const lotStated = (o) => {
 const SHARED =
   /tiefgarage|teileigentum|sondereigentum|miteigentum|gemeinschaftsfläche|wohnungseigentum|aufteilungsplan|garage nr\./i;
 const ownLand = (o) => o.area_m2 >= 300 && !SHARED.test(`${o.title} ${o.text}`);
+// A town or a public house that sells against bids and names no price.
+export const openPrice = (o) =>
+  !o.price_eur &&
+  o.price_kind === 'anfrage' &&
+  ['gemeinde', 'lmbv', 'zfm-sachsen'].includes(o.source);
 export const isCandidate = (o, budget_eur = Infinity) =>
-  (AUCTION_PARCELS.kinds.includes(o.price_kind) ||
+  (openPrice(o) ||
+    AUCTION_PARCELS.kinds.includes(o.price_kind) ||
     // A fixed price too, where the other checks came to nothing.
     (o.price_kind === 'fest' && o.status === 'nicht prüfbar')) &&
-  o.price_eur > 0 &&
-  o.price_eur <= budget_eur &&
+  (openPrice(o) || (o.price_eur > 0 && o.price_eur <= budget_eur)) &&
   AUCTION_PARCELS.states.includes(o.state) &&
   (o.kind !== 'garage' || ownLand(o)) &&
   (!isParkingLot(o) || ownLand(o)) &&
@@ -485,7 +491,9 @@ export function judgeLot(o, facts, { budget_eur = 30000 } = {}) {
             `Nur falls die Gemeinde Baurecht bestätigt: höchstens ${euro(bid)}, Abriss und Räumung noch abziehen.`,
           ]
         : []),
-      `Flurstück bestätigt, aber kein erlaubter Richtwert für ${{ bau: 'Bauland', acker: 'Acker', wald: 'Wald', garten: 'Garten' }[use]} in diesem Land.`,
+      zone?.eur_m2 && use === 'bau'
+        ? 'Flurstück bestätigt, Baurecht offen.'
+        : `Flurstück bestätigt, aber kein erlaubter Richtwert für ${{ bau: 'Bauland', acker: 'Acker', wald: 'Wald', garten: 'Garten' }[use]} in diesem Land.`,
       ...stop,
     );
   }
@@ -494,7 +502,7 @@ export function judgeLot(o, facts, { budget_eur = 30000 } = {}) {
   if (area < 100) return result('nicht prüfbar', 'Unter 100 m²: keine Rechnung.');
   const fee = feeOf(o);
   // DIIA's conditions of 2023 step the premium by the price like the other houses.
-  const premium = court(o) || o.price_kind === 'fest' ? 0 : null;
+  const premium = court(o) || o.price_kind === 'fest' || openPrice(o) ? 0 : null;
   const floor = nextBid(o);
   let max;
   let status = 'nur bis Höchstgebot';
@@ -587,7 +595,8 @@ export function placeSpot(o, offers = []) {
   const town = townOf(o.location);
   if (!town || !o.state || o.place_conflict) return null;
   const points = [
-    ...TOWNS.filter(([name]) => name.toLowerCase() === town)
+    ...[...TOWNS, ...TOWN_OFFERS.map((x) => [x.town, x.postcode])]
+      .filter(([name]) => name.toLowerCase() === town)
       .map(([, code]) => postalLocation(code))
       .filter((p) => p?.state === o.state),
     ...offers.filter(
@@ -879,6 +888,8 @@ export async function auctionParcelChecks(
     )
     .sort(
       (a, b) =>
+        // Requests are few: lots with a price come first.
+        openPrice(a) - openPrice(b) ||
         isLapsedLot(b) - isLapsedLot(a) ||
         (a.deadline ?? '9999').localeCompare(b.deadline ?? '9999') ||
         rate(a) - rate(b),
@@ -1049,7 +1060,9 @@ export function checkedSection(offers, shown = Infinity) {
   ].filter(Boolean);
   const rows = lots.slice(0, shown).map((o) => {
     const c = o.parcel_check;
-    const asked = `${euro(o.price_eur)} ${ASKED[o.price_kind] ?? ''}${o.bid_eur ? `, Gebot ${euro(o.bid_eur)}` : ''}`;
+    const asked = openPrice(o)
+      ? 'gegen Gebot, kein Preis genannt'
+      : `${euro(o.price_eur)} ${ASKED[o.price_kind] ?? ''}${o.bid_eur ? `, Gebot ${euro(o.bid_eur)}` : ''}`;
     // Hesse: the district of the register, where the parcel service alone gives a code.
     const district = o.state === 'he' ? c.parcels[0].district : null;
     const named =
