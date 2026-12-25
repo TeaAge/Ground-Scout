@@ -7,6 +7,7 @@ import {
   judgeLot,
   limited,
   lookupURL,
+  mixedValue,
   saysBuildable,
   valuation,
   pickParcel,
@@ -239,4 +240,18 @@ test('Thuringia: squares of one grid are read from the address outwards', async 
   // The size of a lot of one parcel ends the search like a size said for the parcel.
   await thuringianParcel({ ...loose, area_m2: 3929, soft: true }, spot, (url) => fetcher(url));
   assert.ok(asked.length < 9);
+});
+
+test('field and wood in one lot count at their own values', () => {
+  const field = { eur_m2: 2.6, basis: 'Acker' };
+  const wood = { eur_m2: 0.3, basis: 'Wald' };
+  assert.equal(mixedValue(wood, { use: 'wald', wood: 0.6, other: field }).eur_m2, 1.22);
+  assert.equal(mixedValue(field, { use: 'acker', wood: 0.4, other: wood }).eur_m2, 1.68);
+  // No forest value in the state: the price woods were sold for, never above the field.
+  assert.equal(mixedValue(field, { use: 'acker', wood: 0.4, other: null }).eur_m2, 1.8);
+  const poor = { eur_m2: 0.5, basis: 'Acker' };
+  assert.equal(mixedValue(poor, { use: 'acker', wood: 0.4, other: null }).eur_m2, 0.5);
+  // A few trees at the edge change nothing, building land is no field.
+  assert.equal(mixedValue(field, { use: 'acker', wood: 0.05, other: wood }), field);
+  assert.equal(mixedValue(field, { use: 'bau', wood: 0.4, other: wood }), field);
 });

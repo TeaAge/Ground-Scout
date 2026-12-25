@@ -11,6 +11,7 @@ Neueste Änderungen zuerst. Ältere Prüfberichte liegen in [docs/archiv](docs/a
 - Hessische Landgesellschaft: kürzere Seiten, damit die fehlerhafte vorletzte Seite weniger Angebote verschluckt (36 statt 30 von 41).
 - Gerichtslose: Kopien in Portalen mit anderer Postleitzahl werden an einem krummen Verkehrswert erkannt; so kommen fehlende Flächen dazu.
 - Thüringen: Flurstücke werden in festen Kacheln vom Ort nach außen gesucht. Vorher endete der Abruf bei 3.000 Flurstücken, viele galten fälschlich als nicht gefunden.
+- Gemischte Lose aus Feld und Wald werden nach Flächenanteil bewertet statt ganz nach der größeren Nutzung.
 - Hang schmaler Streifen entlang der Grenze gemessen (ein Beispiel: 15 % statt fälschlich 70 %); Thüringer Kacheln werden je Lauf nur einmal geladen.
 - `npm run services` fragt jeden Kartendienst dort ab, wo die Antwort bekannt ist, und meldet stille Ausfälle.
 - Hang in Thüringen und Hochwasserkarte in Sachsen werden wieder gelesen: Das Werkzeug lehnte GML-Antworten ab und bat nie um reinen Text, worauf strenge Server mit 406 antworteten.

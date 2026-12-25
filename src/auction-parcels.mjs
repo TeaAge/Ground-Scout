@@ -51,6 +51,8 @@ export const AUCTION_PARCELS = {
   requests_per_host: 100,
   parcels_per_lot: 16,
   strip_m: 10,
+  // Small woods of one to three hectares changed hands for about this much in the east.
+  wood_eur_m2: 0.6,
   reuse_days: 30,
   area_tolerance: 0.05,
   // A district of the same name further away from the postcode is another place.
@@ -244,8 +246,7 @@ const share = (parcels, pattern) => {
 export function landUse(o, parcels) {
   const said = `${o.title} ${o.text}`;
   const used = parcels.some((p) => p.uses?.length);
-  if (share(parcels, /wald|gehölz|holz|gewässer|moor|sumpf/i) > 0.5 || (!used && o.kind === 'wald'))
-    return 'wald';
+  if (share(parcels, WOOD) > 0.5 || (!used && o.kind === 'wald')) return 'wald';
   if (share(parcels, /garten|erholung|sport|grünanlage/i) > 0.5 || o.kind === 'garten')
     return 'garten';
   if (
@@ -319,6 +320,27 @@ async function openValue(o, use, spot, fetcher) {
     return value && { eur_m2: value.eur_m2, basis: value.name };
   }
   return null;
+}
+
+const WOOD = /wald|gehölz|holz|gewässer|moor|sumpf/i;
+// Field and wood in one lot: each part at its own value, not all at that of the larger one.
+export function mixedValue(value, { use, wood, other }) {
+  if (!value || !['acker', 'wald'].includes(use) || wood <= 0.1 || wood >= 0.9) return value;
+  const field = use === 'wald' ? other : value;
+  // Without a value of its own the wood counts at what woods were sold for, never above the field.
+  const trees =
+    use === 'wald'
+      ? value
+      : (other ?? {
+          eur_m2: Math.min(value.eur_m2, AUCTION_PARCELS.wood_eur_m2),
+          basis: 'Erfahrungswert Wald',
+        });
+  if (!field) return value;
+  const part = Math.round(wood * 100);
+  return {
+    eur_m2: Math.round((wood * trees.eur_m2 + (1 - wood) * field.eur_m2) * 100) / 100,
+    basis: `${part} % Wald oder Gehölz: ${trees.basis}, ${num(trees.eur_m2)} €/m²; Rest: ${field.basis}, ${num(field.eur_m2)} €/m²; Mittel`,
+  };
 }
 
 // Hesse closes its value service to programs: the public page is used there and in the west.
@@ -673,7 +695,18 @@ async function facts(o, stated, fetcher, from = null, districts = null) {
       ...zone,
       basis: `Baulandrichtwert${zone.source ? ` (${zone.source}, nicht amtlich)` : ''}`,
     };
-  else if (map) value = await ask('Richtwert', () => openValue(o, map, mid, fetcher));
+  else if (map)
+    value = await ask('Richtwert', async () => {
+      const main = await openValue(o, map, mid, fetcher);
+      const wood = share(parcels, WOOD);
+      if (!main || !['acker', 'wald'].includes(map) || wood <= 0.1 || wood >= 0.9) return main;
+      // Meadow is the careful value for the open part of a wooded lot.
+      const other =
+        map === 'wald'
+          ? await openValue({ ...o, kind: 'gruen' }, 'acker', mid, fetcher)
+          : await openValue(o, 'wald', mid, fetcher);
+      return mixedValue(main, { use: map, wood, other });
+    });
   // A service that failed is no missing value: the next run asks again.
   if (!value && problems.includes('Richtwert nicht lesbar.'))
     throw new Error('Richtwert nicht lesbar.');
