@@ -1007,9 +1007,16 @@ const safe = (s) =>
 const USE = { bau: 'Bauland', acker: 'Acker/Grünland', wald: 'Wald', garten: 'Garten' };
 const ASKED = { start: 'Start', mindest: 'Mindestgebot', verkehrswert: 'Verkehrswert' };
 
+// With a limit (the short report) turned-down lots are only counted.
 export function checkedSection(offers, shown = Infinity) {
-  const lots = checkedLots(offers);
-  if (!lots.length) return [];
+  const all = checkedLots(offers);
+  if (!all.length) return [];
+  const lots = shown === Infinity ? all : all.filter((o) => o.status !== 'abgelehnt');
+  const out = all.length - lots.length;
+  const more = [
+    out && `${out} davon abgelehnt und hier nicht gezeigt, siehe bericht.md.`,
+    lots.length > shown && `Gezeigt ${shown}, alle in bericht.md.`,
+  ].filter(Boolean);
   const rows = lots.slice(0, shown).map((o) => {
     const c = o.parcel_check;
     const asked = `${euro(o.price_eur)} ${ASKED[o.price_kind] ?? ''}${o.bid_eur ? `, Gebot ${euro(o.bid_eur)}` : ''}`;
@@ -1025,11 +1032,12 @@ export function checkedSection(offers, shown = Infinity) {
   });
   return [
     '## Auktionen und Gericht mit geprüftem Flurstück',
-    `${lots.length} Lose, Flurstück amtlich gefunden. Höchstgebot nach der strengen Regel, Gegenprüfung nötig; Start-, Gebots- und Verkehrswert sind keine Kaufpreise.${lots.length > shown ? ` Gezeigt ${shown}, alle in bericht.md.` : ''}`,
-    [
-      '| Urteil | Ort | Fläche | Art | Richtwert | Höchstgebot | Verlangt | Frist | Warnungen |',
-      '| --- | --- | --- | --- | --- | --- | --- | --- | --- |',
-      ...rows,
-    ].join('\n'),
-  ];
+    `${all.length} Lose, Flurstück amtlich gefunden. Höchstgebot nach der strengen Regel, Gegenprüfung nötig; Start-, Gebots- und Verkehrswert sind keine Kaufpreise.${more.map((s) => ` ${s}`).join('')}`,
+    rows.length > 0 &&
+      [
+        '| Urteil | Ort | Fläche | Art | Richtwert | Höchstgebot | Verlangt | Frist | Warnungen |',
+        '| --- | --- | --- | --- | --- | --- | --- | --- | --- |',
+        ...rows,
+      ].join('\n'),
+  ].filter(Boolean);
 }

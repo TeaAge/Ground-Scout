@@ -323,3 +323,25 @@ test('a wood without a state value gets a rough figure, never better than close'
     'nicht prüfbar',
   );
 });
+
+test('the short report counts turned-down lots without a row', () => {
+  const checked = (status, name) => ({
+    ...lot,
+    location: name,
+    status,
+    parcel_check: {
+      parcels: [{ district: 'Musterdorf', section: '1', number: '2', area_m2: 900 }],
+      area_m2: 900,
+      use: 'bau',
+      reasons: [],
+      warnings: [],
+    },
+  });
+  const lots = [checked('knapp', 'Altdorf'), checked('abgelehnt', 'Neudorf')];
+  const short = checkedSection(lots, 15).join('\n');
+  assert.match(short, /2 Lose.*1 davon abgelehnt/);
+  assert.match(short, /Altdorf/);
+  assert.doesNotMatch(short, /Neudorf/);
+  assert.match(checkedSection(lots).join('\n'), /Neudorf/);
+  assert.equal(checkedSection([lots[1]], 15).length, 2);
+});
