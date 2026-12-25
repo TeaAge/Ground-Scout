@@ -97,6 +97,7 @@ import {
   sizeFits,
 } from './point-facts.mjs';
 import { errorLines } from './run-report.mjs';
+import { indexCopies } from './court-index.mjs';
 import { quantile } from './live-offers.mjs';
 
 import { investSection, nearMisses, nearMissLines } from './near-miss.mjs';
@@ -460,6 +461,7 @@ export function mergeOffers(offers) {
         if (place && first.price_eur) seen.set(`${place} v${Math.round(first.price_eur)}`, first);
       }
       if (o.url !== first.url) noteCopy(first, o);
+      if (o.facts) first.facts ??= o.facts;
       if (!first.area_m2 && o.area_m2) {
         first.area_m2 = o.area_m2;
         if (o.area_unsure) first.area_unsure = true;
@@ -929,7 +931,8 @@ const sameLotSize = (a, b) =>
 export function keptPages(pages, earlier, today, earlier_at) {
   const fresh = (d) => (Date.parse(today) - Date.parse(d)) / 86_400_000 <= MARKET.reuse_days;
   const kept = Object.fromEntries(
-    Object.entries(pages).filter(([, p]) => p.basis && fresh(p.read_at)),
+    // Without size and facts the court's own notice was not read yet.
+    Object.entries(pages).filter(([, p]) => p.basis && (p.area_m2 || p.facts) && fresh(p.read_at)),
   );
   for (const o of earlier)
     if (o.source === 'zvnow' && o.area_basis && o.area_m2 && fresh(earlier_at)) {
@@ -1071,6 +1074,17 @@ export async function scanMarket({
     all.push({ ...old, kind: kindOf(old), seen_at, stale: true });
     stats[old.source].stale = (stats[old.source].stale ?? 0) + 1;
   }
+  if (lookups)
+    all.push(
+      ...(await indexCopies(all, {
+        budget_eur,
+        today,
+        pages: zvnow_pages,
+        fetcher,
+        pauseMs,
+        errors,
+      })),
+    );
   // Entries of earlier runs are judged by today's house rule too.
   for (const o of all.filter(houseLot))
     books.drop(o.source, 'haus', o, 'Gebäude oder Wohnung laut Titel oder Text.');

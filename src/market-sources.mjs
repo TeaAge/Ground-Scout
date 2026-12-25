@@ -5,7 +5,7 @@ import { bimaPage } from './adapters.mjs';
 import { ENDED_URL, afterSale, collect, diiaEnded } from './diia-sales.mjs';
 import REGIONS from './classified-regions.json' with { type: 'json' };
 import { AMOUNT, clean, deNumber, wholeNumber, withoutNoLeasehold } from './core.mjs';
-import { burdenKinds, parseAppraisalPage } from './appraisals.mjs';
+import { burdenKinds, noticeParcels, parseAppraisalPage } from './appraisals.mjs';
 import { appraisalOf, isUnitShare } from './court-details.mjs';
 import { courtLots, parseCourtLot } from './court-flats.mjs';
 import { splitLot, statedTotal } from './court-split.mjs';
@@ -580,7 +580,20 @@ export function zvnowDetail(html) {
     ...(page.land_value_eur_m2 && { land_value_eur_m2: page.land_value_eur_m2 }),
     burdens: burdenKinds(page.encumbrances),
   };
-  return { ...registerDetail(html), ...(facts && { facts }) };
+  const detail = registerDetail(html);
+  const parcels = !detail.area_m2 && noticeParcels(page?.court_text);
+  if (parcels) {
+    detail.area_m2 = parcels.reduce((sum, p) => sum + p.area_m2, 0);
+    detail.basis = 'gerichtstext';
+    detail.text = parcels
+      .map(
+        (p) =>
+          `Flurstück ${p.number}${p.section ? `, Flur ${p.section}` : ''}${p.district ? `, ${p.district}` : ''} (${p.area_m2.toLocaleString('de-DE')} m²${p.use ? `, ${p.use}` : ''}).`,
+      )
+      .join(' ')
+      .slice(0, 1500);
+  }
+  return { ...detail, ...(facts && { facts }) };
 }
 function registerDetail(html) {
   const document = dom(html);

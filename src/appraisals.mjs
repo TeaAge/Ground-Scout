@@ -42,6 +42,8 @@ export function parseAppraisalPage(html) {
     const units = d.nutzungseinheiten || [];
     return {
       case_number: page.case_number,
+      // The court's own notice; the page shows only its first lines.
+      court_text: typeof page.description === 'string' ? page.description : '',
       postcode: page.property?.zip_code || null,
       cancelled: Boolean(page.cancelled_at),
       land_area_m2: amount(d.grundstuecksflaeche) || null,
@@ -83,6 +85,41 @@ const BURDENS = [
   [/auflassungsvormerkung|eigentumsvormerkung|rückauflassung/i, 'Vormerkung'],
   [/dienstbarkeit/i, 'Dienstbarkeit'],
 ];
+// Parcels with their sizes from the court's words. Null unless every parcel has exactly one size
+// and nothing is said of shares or floor space.
+const PARCEL = /(?:Flurstücke?|Flst\.?|Fl\.\s?-?Nr\.?)\s*(?:Nr\.?\s*)?(\d+(?:\/\d+)?)/g;
+const SIZE = /(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d+))?\s*(m²|m2|qm|ha\b)/g;
+export function noticeParcels(text) {
+  const said = String(text ?? '').replace(/\s+/g, ' ');
+  if (/anteil|bruchteil|wohnfläche|nutzfläche|teileigentum|sondereigentum/i.test(said)) return null;
+  const heads = [...said.matchAll(PARCEL)];
+  if (!heads.length) return null;
+  let place = {};
+  const parcels = [];
+  for (const [i, head] of heads.entries()) {
+    const before = said.slice(i ? heads[i - 1].index + heads[i - 1][0].length : 0, head.index);
+    const district = /Gemarkung\s+([\p{L}() .-]+?)(?=,|\s+Flur\b|\s*$)/u.exec(before)?.[1];
+    const section = /Flur\s*0*(\d+)[\s,]*$/.exec(before)?.[1];
+    if (district) place = { district };
+    if (section) place = { ...place, section };
+    const words = said
+      .slice(head.index + head[0].length, heads[i + 1]?.index)
+      .split(/Objektbeschreibung|Verkehrswert|Gutachten/)[0];
+    const sizes = [...words.matchAll(SIZE)];
+    if (sizes.length !== 1) return null;
+    const [, whole, part = '', unit] = sizes[0];
+    const size = Number(`${whole.replaceAll('.', '')}.${part || 0}`);
+    parcels.push({
+      number: head[1],
+      ...place,
+      use: /[\p{L}]+fläche|Wald|Acker(?:land)?|Grünland|Wiese|Gartenland/u.exec(words)?.[0] ?? null,
+      area_m2: Math.round(unit === 'ha' ? size * 10_000 : size),
+    });
+  }
+  const names = parcels.map((p) => `${p.district}|${p.section}|${p.number}`);
+  return new Set(names).size === names.length ? parcels : null;
+}
+
 export const burdenKinds = (entries) => [
   ...new Set(
     (entries ?? [])
