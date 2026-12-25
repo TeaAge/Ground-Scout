@@ -162,10 +162,12 @@ export function allowedByRobots(text, path, agent = 'grundscout') {
 const refused = new Map();
 const REFUSAL_MS = 6 * 3600000;
 export const forgetRefusals = () => refused.clear();
+// Callers tell a closed service apart from a broken one by this code.
+const closed = (message) => Object.assign(new Error(message), { code: 'BLOCKED' });
 function assertNotRefused(host) {
   const seen = refused.get(host);
   if (seen && Date.now() - seen.time < REFUSAL_MS)
-    throw new Error(
+    throw closed(
       `${host} hat den Abruf in diesem Lauf schon verweigert (${seen.why}); kein weiterer Abruf.`,
     );
 }
@@ -193,7 +195,7 @@ async function rawRead(raw, options = {}) {
     if (n > 0 && options.robots_policy === 'respect') {
       const policy = await robotsFor(u);
       if (policy.status !== 'retrieved' || !allowedByRobots(policy.text, u.pathname + u.search))
-        throw new Error('Weiterleitung durch robots.txt nicht freigegeben.');
+        throw closed('Weiterleitung durch robots.txt nicht freigegeben.');
     }
     assertNotRefused(u.hostname);
     await publicDNS(u.hostname);
@@ -238,7 +240,13 @@ async function rawRead(raw, options = {}) {
       const location = r.headers.get('location');
       if (!location) throw new Error('Weiterleitung ohne Zieladresse.');
       const next = publicURL(new URL(location, u).href);
+      // Some servers answer for a closed robots.txt with a redirect to their error page.
+      if (options.robots_file && /\b40[13]\b/.test(next.pathname)) {
+        refuse(initial, 'robots.txt verweist auf eine Sperrseite');
+        throw closed('robots.txt verweist auf eine Sperrseite.');
+      }
       if (
+        !options.robots_file &&
         next.hostname !== initial &&
         next.hostname.replace(/^www\./, '') !== initial.replace(/^www\./, '')
       )
@@ -248,13 +256,16 @@ async function rawRead(raw, options = {}) {
     }
     if ([401, 403, 429].includes(r.status)) {
       refuse(u.hostname, `HTTP ${r.status}`);
-      throw new Error(
+      throw closed(
         'Zugriffssperre oder Abrufgrenze (HTTP ' +
           r.status +
           '); keine Umgehung und keine automatische Wiederholung.',
       );
     }
-    if (!r.ok) throw new Error('Quelle antwortet mit HTTP ' + r.status);
+    if (!r.ok)
+      throw Object.assign(new Error('Quelle antwortet mit HTTP ' + r.status), {
+        status: r.status,
+      });
     const contentType = r.headers.get('content-type') || '',
       bytes = r.bytes,
       size = bytes.length;
@@ -316,27 +327,42 @@ async function headerKey(headers) {
 }
 async function robotsFor(u) {
   const old = robotsCache.get(u.origin);
-  if (old && Date.now() - old.time < 86400000) return old.result;
+  // An unreadable robots.txt may be a passing fault; look again soon.
+  const keep = old?.result.status === 'unavailable' ? 600000 : 86400000;
+  if (old && Date.now() - old.time < keep) return old.result;
   let result;
   try {
-    const r = await rawRead(u.origin + '/robots.txt', { max_bytes: 300000 });
+    const r = await rawRead(u.origin + '/robots.txt', { max_bytes: 300000, robots_file: true });
     result = { text: r.text || '', status: 'retrieved' };
   } catch (e) {
-    result = { text: '', status: 'unavailable', error: e.message };
+    // No robots.txt means no restriction.
+    result = [404, 410].includes(e.status)
+      ? { text: '', status: 'retrieved' }
+      : { text: '', status: 'unavailable', error: e.message };
   }
   robotsCache.set(u.origin, { time: Date.now(), result });
   while (robotsCache.size > 200) robotsCache.delete(robotsCache.keys().next().value);
   return result;
+}
+// For the few downloads that do not go through fetchPublic, such as pictures and data files.
+export async function assertAllowed(raw) {
+  const u = publicURL(raw);
+  const robot = await robotsFor(u);
+  assertNotRefused(u.hostname);
+  if (robot.status !== 'retrieved')
+    throw new Error(`robots.txt von ${u.hostname} nicht lesbar; kein Abruf.`);
+  if (!allowedByRobots(robot.text, u.pathname + u.search))
+    throw closed(`${u.hostname} schließt diesen Abruf über robots.txt aus.`);
 }
 function isMarketplace(u) {
   return /(^|\.)(kleinanzeigen|immobilienscout24|immowelt)\.de$/.test(u.hostname);
 }
 export async function fetchPublic(raw, options = {}) {
   const u = publicURL(raw);
-  // A saved search may still specify observe. For these portals, respect exclusions
-  // even on old jobs and manual detail requests, before consulting the page cache.
-  const restrictedPortal = isMarketplace(u);
-  const policy = restrictedPortal ? 'respect' : options.robots_policy || 'observe';
+  // Every automatic request respects robots.txt, whatever an old saved job says. Only a page that
+  // a person asks for by address may be read with the rule merely noted, never on the portals.
+  const policy =
+    options.single_request && !isMarketplace(u) ? options.robots_policy || 'observe' : 'respect';
   if (u.hostname === 'www.zvg-portal.de' && /showZvg|showAnhang/.test(u.search))
     options = {
       ...options,
@@ -345,17 +371,18 @@ export async function fetchPublic(raw, options = {}) {
         ...options.headers,
       },
     };
-  if (!['respect', 'observe'].includes(policy)) throw new Error('Unbekannte robots-Strategie.');
+  if (!['respect', 'observe'].includes(options.robots_policy || 'respect'))
+    throw new Error('Unbekannte robots-Strategie.');
   const robot = await robotsFor(u);
   // Also when only robots.txt was refused: that answer covers the whole host.
   assertNotRefused(u.hostname);
   const allowed =
     robot.status === 'retrieved' ? allowedByRobots(robot.text, u.pathname + u.search) : null;
-  if (policy === 'respect' && (allowed === false || robot.status === 'unavailable'))
+  if (policy === 'respect' && allowed === false)
+    throw closed('Die Quelle schließt diesen Abruf über robots.txt aus.');
+  if (policy === 'respect' && robot.status === 'unavailable')
     throw new Error(
-      allowed === false
-        ? 'Die Quelle schließt diesen Abruf über robots.txt aus.'
-        : 'robots.txt nicht prüfbar (Server nicht erreichbar oder Fehlerantwort); bei Strategie respect wird nicht abgerufen.',
+      `robots.txt nicht prüfbar (Server nicht erreichbar oder Fehlerantwort); bei Strategie respect wird nicht abgerufen. ${robot.error}`,
     );
   const key =
       policy +

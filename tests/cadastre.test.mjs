@@ -3,6 +3,8 @@ import test from 'node:test';
 import {
   cadastreLot,
   centre,
+  closedNote,
+  describeLot,
   lotParcels,
   lotPoint,
   protectedAreas,
@@ -91,4 +93,21 @@ test('Thuringia uses its own grid zone and the way back is exact', () => {
     const back = fromUTM(toUTM(point, zone), zone);
     assert.ok(Math.abs(back.lat - point.lat) < 1e-7 && Math.abs(back.lon - point.lon) < 1e-7);
   }
+});
+
+test('The INSPIRE parcels of Hesse give number and size; road and forest stay unknown', () => {
+  const xml = `<wfs:FeatureCollection><cp:CadastralParcel gml:id="a"><cp:areaValue uom="m2">385.0</cp:areaValue><gml:posList>0 0 20 0 20 19.25 0 0</gml:posList><cp:label>30/2</cp:label><cp:nationalCadastralReference>060464005000300002__</cp:nationalCadastralReference></cp:CadastralParcel></wfs:FeatureCollection>`;
+  const [parcel] = readParcels(xml);
+  assert.deepEqual(
+    [parcel.number, parcel.district, parcel.section, parcel.area_m2, parcel.rings[0].length],
+    ['30/2', 'Gemarkung 0464', '5', 385, 4],
+  );
+  const land = describeLot([parcel], [parcel]);
+  assert.deepEqual([land.road_access, land.forest_pct], [null, null]);
+  assert.match(parcelsURL('he', [500000, 5600000]), /inspire-hessen\.de.*CadastralParcel/);
+  assert.equal(
+    closedNote({ code: 'BLOCKED' }, 'Kataster', 'ni'),
+    'Kataster in Niedersachsen nicht abrufbar (Dienst sperrt automatische Abrufe).',
+  );
+  assert.equal(closedNote(new Error('x'), 'Kataster', 'ni'), null);
 });

@@ -86,7 +86,7 @@ Erst Baurecht, dann Kauf (billige Gärten und Wiesen neben Bauplätzen, etwa 10 
 npm run option -- --budget 30000
 ```
 
-Billige Bauplätze gegen den amtlichen Richtwert prüfen (Hessen, Niedersachsen, Nordrhein-Westfalen, Rheinland-Pfalz, Ostdeutschland ohne Sachsen-Anhalt; liest Kleinanzeigen und die Portalsammlung immobilo.de, findet über die genaue Fläche das Flurstück, misst Hang und Hochwasser; markiert mit `NEU`, was seit dem letzten Lauf dazukam; rund 20 Minuten, höchstens einmal am Tag):
+Billige Bauplätze gegen den amtlichen Richtwert prüfen (Nordrhein-Westfalen, Rheinland-Pfalz, Ostdeutschland ohne Sachsen-Anhalt; Hessen und Niedersachsen werden gelesen, bleiben aber `nicht prüfbar`, siehe „Kartendienste und robots.txt“; liest Kleinanzeigen und die Portalsammlung immobilo.de, findet über die genaue Fläche das Flurstück, misst Hang und Hochwasser; markiert mit `NEU`, was seit dem letzten Lauf dazukam; rund 20 Minuten, höchstens einmal am Tag):
 
 ```bash
 npm run plots -- --budget 30000
@@ -145,6 +145,18 @@ Aus zvg-pilot werden für Lose bis 50.000 € auch die Objektseiten gelesen (hö
 Ergebnis in `ergebnis/markt/`; oben steht „Zuerst ansehen“ (höchstens 15 feste Preise mit sicherer Fläche, mindestens 20 % unter dem Vergleichswert). Darunter die Ergebnisse der Investitionssuche der letzten 7 Tage und „Fast bestanden“. Vergleichswerte ohne Flurstück (Ackerwert am Ort; Kreis- und Bezirkswerte für BY, BW, HE, NI, sonst Landesmittel, aus `src/land-price-levels.json`) sind nur grobe Einordnungen, kein „besteht“ und kein Höchstpreis. Garagen bekommen eine Rendite nur mit Miete im Text. Flächen aus Freitext gelten als unsicher. Prüfergebnisse der letzten `daten.json` gelten 30 Tage weiter. „Lohnt eine Rückfrage“: billig gegen den Richtwert, aber Flurstück unbestätigt; erst die Nummer erfragen. Bei unbestätigtem Flurstück zählt in Sachsen der niedrigste Wohn- oder Mischwert im Umkreis von 1 km („vorsichtig“); ab 1.500 m² zählen Wasser, Gehölz und Wald nicht als Bauland; bebaute Flurstücke sind keine Treffer. Garagen vor Gericht mit gleichem Gericht, Ort und Termin werden zusätzlich als Paket gerechnet. „Erreichte Grenzen“ nennt, was nicht gelesen oder geprüft wurde. Start-, Mindest- und Gerichtswerte sind keine Kaufpreise. Von immowelt wird je Land nur die erste Seite der Grundstücke und der Land- und Forstwirtschaft gelesen (weiter blättert die Seite nur per Skript), ihre Exposés sind gesperrt (403). Kleinanzeigen: je Land und Suchwort eine Seite, höchstens 80 Abrufe. Zwangsversteigerungen mit 25.000 bis 50.000 € Verkehrswert stehen getrennt, ohne Höchstpreis. „Erwarteter Zuschlag“ bei Auktionslosen ist ein Faktor aus verkauften Losen (`AUCTION_RESULTS`), eher zu hoch. Ein niedriger Preis je m² ist nur ein Anlass zum Nachsehen.
 
 Jede Suche schreibt in ihren eigenen Ordner. Unabhängige Suchen können gleichzeitig laufen.
+
+## Kartendienste und robots.txt
+
+Jeder automatische Abruf des Werkzeugs liest zuerst die robots.txt, auch für Karten, Luftbilder und Datendateien. Verbotener Pfad: kein Abruf. 401, 403, 429 oder Weiterleitung auf eine Sperrseite: Host gesperrt. 404: erlaubt. Nicht lesbar (Serverfehler, keine Antwort): kein Abruf in diesem Lauf. Kein Ausweichen auf Spiegel, Proxy oder anderen User-Agent. Nur eine einzeln angefragte Seite im Webclient (kein Portal) darf die Regel bloß vermerken.
+
+Stand 25.12.2026:
+
+- Niedersachsen: Flurstücke, Luftbild und Richtwert (`opendata.lgln.niedersachsen.de`) gesperrt, kein erlaubter Ersatz gefunden. Angebote dort sind `nicht prüfbar`, nicht abgelehnt.
+- Hessen: Richtwert und Luftbild gesperrt. Flurstücke liefert der INSPIRE-Dienst auf `inspire-hessen.de` (Nummer, Fläche, Grenze), ohne Gemarkungsnamen und Nutzung: Zufahrt und Wald selbst prüfen. Hang und Hochwasser laufen weiter.
+- Nordrhein-Westfalen: Flurstücks- und Luftbilddienst antworteten nicht (502, Verbindungsabbruch); beim nächsten Lauf erneut versuchen.
+- Rheinland-Pfalz: Der Flurstücksdienst wurde bei dieser Umstellung nicht geprüft; es gilt seine robots.txt beim Lauf.
+- Ebenfalls gesperrt: `api.nexxt-change.org` (401; `npm run business -- --offers` liest dort nichts), `www.govdata.de` (Katalogsuche der Hintergrundaufträge).
 
 ## Tägliche Suche
 
@@ -221,6 +233,10 @@ Bestanden heißt: am Angebotspreis NICHT SCHLECHT oder GUT.
 - Selbsterntegarten (Mietparzellen): Als Kauf nannte ein Prüfer alle drei Flächen `SCHLECHTES INVESTMENT` (60 bis 88 %), Verdienst realistisch rund 6 € je Stunde statt der gerechneten 22; nur ein Test auf Pachtland mit 10 bis 15 vorab verkauften Parzellen und höchstens 2.000 € galt als `NICHT SCHLECHT` (55 %). Braucht Acker, Wasser, höchstens rund 8 km zur Stadt.
 - Gewächshaus: Land kaufen und Folientunnel aufstellen galt einem Prüfer in allen Fassungen als `SCHLECHTES INVESTMENT` (82 bis 93 %): im Außenbereich nur für lebensfähige Betriebe zulässig, rund 6 € je Stunde; nur Miete eines vorhandenen Gewächshauses bis 1.500 € `NICHT SCHLECHT` (53 %).
 - Pächter in der Zwangsversteigerung: § 57a ZVG erlaubt die Kündigung nur zum ersten möglichen Termin und gilt bei Teilungsversteigerungen nicht (§ 183 ZVG).
+- Garagen oder Stellplätze neu zu bauen trägt nicht: Sechs Stahl-Fertiggaragen für 64.000 € brachten gerechnet −3 % im Jahr, zwölf neu befestigte Stellplätze 3 %.
+- Land unter fremden Garagen: Ein Dorfgrundstück aus der Auktion galt einem Prüfer bis 2.000 € als `NICHT SCHLECHT` (55 %), für 3.000 € als `SCHLECHTES INVESTMENT`. Bei DIIA Gebotsstand und „Datenänderung“ der Objektseite lesen; die Pacht in der Zusammenfassung kann falsch sein.
+- Land mit laufender Pacht (`leaseDeal` in `src/auction-land.mjs`): Boden unter fremden Bauten brachte in der Auktion im Mittel das 50-Fache der Jahrespacht (12 bis 185, 7 Lose), vermietete eigene Garagen das 10-Fache (5 bis 11, 6 Lose). Tragbar für 9 % nach Steuern ist rund das 6-Fache; die Zahl im Bericht ist eine Näherung.
+- `immobilien.sachsen.de` war am 25.12.2026 gestört; die Angebote des Zentralen Flächenmanagements liest schon die Quelle `zfm-sachsen`.
 - Portale zeigen Auktionslose noch ein Jahr nach dem Verkauf mit dem alten Mindestgebot: Zwei Dorfgrundstücke in Mecklenburg-Vorpommern mit 1.500 und 2.000 € Limit brachten in Wahrheit 7.000 und 6.500 €. Ergebnislisten der Häuser zuerst ansehen.
 
 - Stellplatz- oder Parkflächen aus der Zwangsversteigerung: zuerst das Baulastenverzeichnis. In einem Fall waren alle Plätze jederzeit für Nachbargebäude freizuhalten, der Käufer hätte nichts vermieten können. Der volle Gerichtstext steht im Quelltext der Objektseite von zvg-pilot; `npm run market` liest ihn mit.

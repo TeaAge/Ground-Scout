@@ -1,5 +1,6 @@
 // Small public service contracts: how many firms really bid (official German procurement data)
 // and what a one-vehicle school transport firm earns after its own hours are paid.
+import { assertAllowed } from './network.mjs';
 import { inflateRawSync } from 'node:zlib';
 import { calculateIRR } from './investment-models.mjs';
 import { BUSINESS_RULE } from './service-business.mjs';
@@ -327,6 +328,7 @@ const months = (now, count) =>
   );
 
 const download = async (url) => {
+  await assertAllowed(url);
   const answer = await fetch(url, { signal: AbortSignal.timeout(180000) });
   if (!answer.ok) throw new Error(`${url}: Antwort ${answer.status}`);
   return Buffer.from(await answer.arrayBuffer());

@@ -559,7 +559,7 @@ export const INSPECT_SCHEMA = {
 export async function inspectURL(input, _context) {
   const { validate } = await import('./finance.mjs');
   const o = validate(INSPECT_SCHEMA, input),
-    d = await readDocument(o.url, o);
+    d = await readDocument(o.url, { ...o, single_request: true });
   return {
     ...d,
     text: d.text.slice(0, o.text_chars),

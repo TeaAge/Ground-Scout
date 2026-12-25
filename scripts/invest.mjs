@@ -24,7 +24,7 @@ const { values } = parseArgs({
 });
 values.dir ??= join('ergebnis', values.only.replaceAll(',', '-'));
 const { huntInvestments, huntMarkdown } = await import('../src/investment-hunt.mjs');
-const { fetchPublic } = await import('../src/network.mjs');
+const { fetchPublic, assertAllowed } = await import('../src/network.mjs');
 const { CADASTRE, parcelsURL, readParcels } = await import('../src/cadastre.mjs');
 
 const result = await huntInvestments({
@@ -47,7 +47,8 @@ for (const c of worth) {
     cadastre.picture.url.startsWith(CADASTRE[k].picture[0]),
   );
   try {
-    // The text reader refuses images; the host is one of the two fixed survey services.
+    // The text reader refuses images, so the rule is checked here.
+    await assertAllowed(cadastre.picture.url);
     const picture = await fetch(cadastre.picture.url, { signal: AbortSignal.timeout(30000) });
     if (!/^image\//.test(picture.headers.get('content-type') ?? ''))
       throw new Error(`HTTP ${picture.status}, kein Bild`);

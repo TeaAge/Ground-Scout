@@ -4,6 +4,10 @@ Neueste Änderungen zuerst. Ältere Prüfberichte liegen in [docs/archiv](docs/a
 
 ## Investitionssuche für kleine Budgets
 
+- Alle automatischen Abrufe beachten robots.txt (404 erlaubt; 401, 403, 429 oder Sperrseite sperren den Host), auch Luftbilder, Baumkarten und Vergabedaten. „observe“ gilt nur noch für einzeln angefragte Seiten im Webclient; Durchläufe und Hintergrundaufträge beachten die Regel immer.
+- Kataster und Richtwert in Niedersachsen sowie Richtwert und Luftbild in Hessen sind damit nicht abrufbar; die Berichte nennen das und werten solche Angebote als „nicht prüfbar“. Flurstücke in Hessen kommen vom INSPIRE-Dienst.
+- DIIA: Gebotsstand, Zahl der Gebote und Korrekturen der Objektseite ersetzen den Startpreis.
+- DGA-Nachverkauf und Marktbericht: Lose mit laufender Pacht bekommen ein genähertes Höchstgebot (6 Jahresbeträge abzüglich Nebenkosten), den erwarteten Zuschlag und Hinweise zu Abbruchkosten, Werterstattung und Zugang.
 - Bauplatzprüfung vorsichtiger: keine Außenbereichs-Zonen (ASB) für unbebaute Flächen; laut Kataster bebaute Flurstücke sind keine Treffer; bei unbestätigtem Flurstück in Sachsen der niedrigste Wert im Umkreis; ab 1.500 m² zählen Wasser, Gehölz und Wald nicht als Bauland; „Stadt“ im Gemeindenamen verwirft keine Ortsteile mehr.
 - Festgesetzte Überschwemmungsgebiete zusätzlich für Sachsen, Brandenburg, Thüringen und Mecklenburg-Vorpommern.
 - `npm run market`: ein bloßes Aneignungsrecht (herrenlos) wird abgelehnt; Garagen desselben Verfahrensorts und Termins werden auch als Paket gerechnet.

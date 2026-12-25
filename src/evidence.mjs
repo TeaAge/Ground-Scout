@@ -120,7 +120,7 @@ export async function captureDocument(input, context) {
   const o = validate(DOCUMENT_CAPTURE_SCHEMA, input),
     url = https(o.url);
   evidenceDB(context);
-  const d = await readDocument(url, { ...o, reject_redirect: true });
+  const d = await readDocument(url, { ...o, reject_redirect: true, single_request: true });
   if (d.text.length < 20)
     throw new Error('Kein ausreichender Dokumenttext abrufbar; bei gescannten PDF ist OCR nötig.');
   return storeDocument(

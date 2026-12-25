@@ -14,6 +14,7 @@ import {
   toUTM,
   touches,
   zoneOf,
+  closedNote,
 } from './cadastre.mjs';
 import { deNumber as number } from './core.mjs';
 import { evaluatePlot, notForBuilding, officialLandValue, plotFaults } from './court-plots.mjs';
@@ -96,6 +97,8 @@ export const portalPages = (budget_eur = 30000, pages = 9) =>
 const AVE = 'http://repository.gdi-de.org/schemas/adv/produkt/alkis-vereinfacht/2.0';
 export function parcelsBySizeURL(state, [x, y], area, radius = PLOT_FINDER.radius_m) {
   if (CADASTRE[state].json) return geoJSONParcelsURL(state, [x, y], radius, area);
+  // The INSPIRE service takes no size filter, so only the close surroundings are read.
+  if (CADASTRE[state].inspire) return parcelsURL(state, [x, y], 700);
   const srs = `urn:ogc:def:crs:EPSG::258${zoneOf(state)}`;
   const literal = (tag, v) => `<fes:${tag}><fes:Literal>${v}</fes:Literal></fes:${tag}>`;
   const corner = (tag, d) => `<gml:${tag}>${Math.round(x + d)} ${Math.round(y + d)}</gml:${tag}>`;
@@ -977,6 +980,18 @@ export function samePlots(cards) {
   });
 }
 
+// Hesse and Lower Saxony have closed their value services before; ask once before searching.
+async function closedService(offer, fetcher) {
+  if (!['he', 'ni'].includes(offer.state)) return null;
+  const at = offer.point ?? { lat: offer.latitude, lon: offer.longitude };
+  try {
+    await buildingValue(offer.state, toUTM(at, zoneOf(offer.state)), fetcher);
+    return null;
+  } catch (e) {
+    return closedNote(e, 'Kataster/Richtwert', offer.state);
+  }
+}
+
 export async function checkPlots(
   all,
   { budget_eur = 30000, fetcher = fetchPublic, pauseMs = 400 } = {},
@@ -1019,6 +1034,13 @@ export async function checkPlots(
     };
     const matches = [];
     let floor = null;
+    const closed = await closedService(offer, fetcher);
+    if (closed) {
+      const faults = textFaults(offer);
+      const verdict = faults.length ? 'REJECT' : 'UNKNOWN';
+      candidates.push({ offer, matches, verdict, reasons: [closed, ...faults] });
+      return;
+    }
     try {
       for (const parcels of (await findParcels(offer, fetcher)).slice(0, 12)) {
         const [parcel] = parcels;
@@ -1110,6 +1132,9 @@ export function plotsMarkdown({ cards, candidates, errors }) {
     ...candidates
       .filter((c) => c.old_catalogue)
       .flatMap((c) => [`- ${c.offer.url}: ${c.reasons[0]}`, '']),
+    ...[
+      ...new Set(candidates.flatMap((c) => c.reasons.filter((r) => /Dienst sperrt/.test(r)))),
+    ].map((r) => `- ${r} Diese Anzeigen sind nicht geprüft, nicht abgelehnt.`),
     ...best.flatMap((c) => [
       `## ${c.offer.title}`,
       '',

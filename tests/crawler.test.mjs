@@ -117,7 +117,7 @@ test('Observe records robots prohibition; respect cannot reuse its cached page',
   };
   try {
     const u = 'https://www.bundesnetzagentur.de/v22-observe-test';
-    const r = await fetchPublic(u, { robots_policy: 'observe' });
+    const r = await fetchPublic(u, { single_request: true });
     assert.equal(r.robots.disallowed_observed, true);
     const n = calls.length;
     await assert.rejects(fetchPublic(u, { robots_policy: 'respect' }), /robots/);

@@ -22,6 +22,7 @@ import {
   LANDS,
   KLEINANZEIGEN,
   SOURCES,
+  applyBids,
   classifiedPlots,
   bimaOffers,
   blbCards,
@@ -662,4 +663,21 @@ test('a mere right to claim ownerless land is rejected on the text alone', () =>
   ]);
   assert.equal(o.status, 'abgelehnt');
   assert.match(o.reasons[0], /Aneignungsrecht/);
+});
+
+test('DIIA: the running bid and a correction replace the start price', () => {
+  const detail = diiaDetail(
+    `<main>Zusammenfassung Garagen <span id="bidCount">2 Gebote</span><div class="datenaenderungBody"><p>21.12.2026 Die Jahresnettopacht beträgt ca. € 380.</p></div></main><script>var jsStartwertN = 1600.00; var bidExists = true;</script>`,
+  );
+  assert.deepEqual([detail.bid_eur, detail.bids], [1600, 2]);
+  const lot = { price_eur: 1500, price_kind: 'start' };
+  applyBids(lot, detail);
+  assert.deepEqual([lot.price_eur, lot.start_eur, lot.bids], [1600, 1500, 2]);
+  assert.match(lot.note, /Korrektur der Quelle: 21\.12\.2026/);
+  const untouched = { price_eur: 1500 };
+  applyBids(
+    untouched,
+    diiaDetail('<main>x</main><script>var jsStartwertN = 1500; var bidExists = false;</script>'),
+  );
+  assert.deepEqual(untouched, { price_eur: 1500 });
 });

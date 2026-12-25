@@ -158,7 +158,7 @@ Object.assign(SEARCH_SCHEMA.properties, {
     enum: ['observe', 'respect'],
     default: 'observe',
     description:
-      'observe protokolliert robots.txt als Hinweis; respect beachtet die Regeln. Zugangssperren bleiben bestehen.',
+      'Durchläufe beachten robots.txt immer; observe gilt nur für eine einzeln angefragte Seite. Zugangssperren bleiben bestehen.',
   },
   refresh: {
     type: 'boolean',

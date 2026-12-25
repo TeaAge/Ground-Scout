@@ -499,3 +499,24 @@ test('a parcel with a house number is no hit for a plot found by its size', asyn
     ['281'],
   );
 });
+
+test('A plot in a state with a closed value service stays unchecked, not rejected', async () => {
+  const card = {
+    url: 'https://example.org/ni',
+    state: 'ni',
+    title: 'Bauplatz',
+    text: '',
+    location: '37000 Musterdorf',
+    price_eur: 20000,
+    area_m2: 919,
+    latitude: 52,
+    longitude: 9,
+    brief: true,
+  };
+  const fetcher = async () => {
+    throw Object.assign(new Error('closed'), { code: 'BLOCKED' });
+  };
+  const { candidates } = await checkPlots([card], { fetcher, pauseMs: 0 });
+  assert.equal(candidates[0].verdict, 'UNKNOWN');
+  assert.match(candidates[0].reasons[0], /in Niedersachsen nicht abrufbar/);
+});

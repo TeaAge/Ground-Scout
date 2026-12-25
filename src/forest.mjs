@@ -11,6 +11,7 @@ import {
   toUTM,
   zoneOf,
 } from './cadastre.mjs';
+import { assertAllowed } from './network.mjs';
 import { DECISION_RULE, calculateIRR } from './investment-models.mjs';
 
 const WMS = 'https://geoservice.dlr.de/eoc/land/wms';
@@ -149,6 +150,7 @@ const middle = (values) => {
 };
 
 export async function mapBytes(url) {
+  await assertAllowed(url);
   const answer = await fetch(url, { signal: AbortSignal.timeout(30000) });
   if (!answer.ok) throw new Error(`Baumkarte: HTTP ${answer.status}`);
   return new Uint8Array(await answer.arrayBuffer());

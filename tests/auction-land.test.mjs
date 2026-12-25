@@ -12,6 +12,9 @@ import {
   parseCatalogue,
   parseLandList,
   premiumPct,
+  leaseDeal,
+  leaseLines,
+  leaseRent,
 } from '../src/auction-land.mjs';
 import { huntInvestments, huntMarkdown } from '../src/investment-hunt.mjs';
 
@@ -178,4 +181,20 @@ test('without an official value the break-even land value is named', () => {
   assert.equal(evaluateLand({ ...lot, value_eur_m2: v }).verdict, 'PASS');
   assert.notEqual(evaluateLand({ ...lot, value_eur_m2: v - 0.01 }).verdict, 'PASS');
   assert.equal(neededValue({ ...lot, price_eur: 90000 }), null);
+});
+
+test('A running lease gives an approximate ceiling and the measured hammer price', () => {
+  const text =
+    'Objekt: Grundstück mit 16 Garagen im Fremdeigentum, Zuwegung über Fremdflurstücke. Jahrespacht (netto): ca. € 995,– (für die Flächen der 16 Garagen)';
+  const deal = leaseDeal({ text, limit_eur: 8000, state: 'th' });
+  assert.deepEqual(
+    [deal.rent_eur_year, deal.users, deal.foreign, deal.max_bid_eur, deal.hammer.eur],
+    [995, '16 Garagen', true, 4700, 49800],
+  );
+  assert.match(leaseLines(deal).join(' '), /SchuldRAnpG.*Werterstattung.*gefangenes Grundstück/);
+  // Too little rent for the price, monthly amounts and farmland words do not count.
+  assert.equal(leaseDeal({ text, limit_eur: 20000, state: 'th' }), null);
+  assert.equal(leaseRent('Erbbauzins mtl. ca. € 65'), null);
+  assert.equal(leaseRent('Die Jahresnettopacht beträgt insgesamt ca. € 380 und'), 380);
+  assert.equal(leaseDeal({ text: 'Acker, Jahrespacht: € 900', limit_eur: 2000 }), null);
 });

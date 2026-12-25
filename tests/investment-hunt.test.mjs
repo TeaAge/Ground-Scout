@@ -1008,3 +1008,25 @@ test('plot offers: only building plots far below their neighbours, never better 
   assert.ok(['MARGINAL', 'REJECT'].includes(r.candidates[0].verdict));
   assert.match(huntMarkdown(r), /Bauplatz in ruhiger Lage/);
 });
+
+test('A leased lot without a model renders with its approximate ceiling', () => {
+  const report = huntMarkdown({
+    decision_rule: 'x',
+    errors: [],
+    limits: [],
+    candidates: [
+      {
+        strategy: 'auction_land',
+        verdict: 'BID_LIMIT',
+        title: 'Garagengrundstück',
+        url: 'https://example.org/l',
+        price_eur: 3000,
+        price_kind: 'Nachverkauf',
+        max_price_eur: 4700,
+        evidence: { leased: {}, sources: {} },
+        reasons: ['Näherung: Höchstgebot'],
+      },
+    ],
+  });
+  assert.match(report, /nur bis Höchstgebot.*Garagengrundstück/);
+});

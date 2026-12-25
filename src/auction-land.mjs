@@ -349,6 +349,84 @@ export const PERMIT_FREE_M2 = {
 export const premiumPct = (price) =>
   price < 20000 ? 17.85 : price < 50000 ? 11.9 : price < 100000 ? 9.52 : 7.14;
 
+// Land with a running lease: foreign garages or huts, allotments, ground leases, masts, adverts.
+// Hammer price over annual rent on lots sold by these houses (December 2026).
+export const LEASE_SALES = {
+  // Land under other people's garages or huts.
+  foreign: { median: 50, low: 12, high: 185, cases: 7 },
+  // Own garages or parking spaces that are let.
+  own: { median: 10, low: 5, high: 11, cases: 6 },
+  // Roughly what still bears the 9 % after tax; an approximation, not a calculation per lot.
+  bearable: 6,
+  min_rent_share: 0.1,
+};
+const LEASE_WORDS =
+  /Garagen|Stellpl|Kleingart|Gartengrundstück|Erholung|Bungalow|Datsche|Lauben|Erbbau|Fremdeigentum|Mobilfunk|Funkmast|Trafo|Werbe(?:tafel|anlage|fläche)/i;
+const LEASE_RENT =
+  /(?:Jahres(?:netto|brutto)?(?:kalt)?(?:pacht|miete)|(?:Pacht|Miet)einnahmen|Erbbauzins)(?!\s*mtl)([^\d€]{0,60}?)(€|EUR)?\s*(\d{1,3}(?:\.\d{3})+|\d+)(?:,(?:\d\d|[–-]))?\s*(€|EUR)?/gi;
+// The yearly rent the text names; monthly amounts and numbers without a currency do not count.
+export function leaseRent(text) {
+  for (const m of String(text ?? '').matchAll(LEASE_RENT))
+    if ((m[2] || m[4]) && !/mtl|monatlich/i.test(m[1])) return Number(m[3].replace(/\./g, ''));
+  return null;
+}
+const EAST = ['be', 'bb', 'mv', 'sn', 'st', 'th'];
+export function leaseDeal({ text, limit_eur, state }) {
+  const said = String(text ?? '').replace(/\s+/g, ' ');
+  const rent = LEASE_WORDS.test(said) ? leaseRent(said) : null;
+  if (!rent || !(limit_eur > 0) || rent < limit_eur * LEASE_SALES.min_rent_share) return null;
+  const foreign =
+    /Fremdeigentum|fremde[nr]? (?:Garagen|Gebäude|Lauben)|Gebäudeeigentum|Erbbau|verpachtet|Jahres(?:netto)?pacht/i.test(
+      said,
+    );
+  // Bearable total cost is a multiple of the rent; premium, tax, notary and register come off.
+  const all = rent * LEASE_SALES.bearable;
+  const share = premiumPct(all) / 100 + (TAX[state] ?? 0.065) + 0.02;
+  const max = Math.max(0, Math.floor(all / (1 + share) / 100) * 100);
+  const sold = foreign ? LEASE_SALES.foreign : LEASE_SALES.own;
+  const at = (factor) => Math.max(limit_eur, Math.round((rent * factor) / 100) * 100);
+  const users =
+    /\b(\d+|zwei|drei|vier|fünf|sechs)\s+(?:verpachtete[n]?\s+|vermietete[n]?\s+)?(Garagen|Pachtverträge|Pächter|Nutzer|Parzellen|Stellplätze)/i.exec(
+      said,
+    );
+  const hints = [
+    foreign &&
+      EAST.includes(state) &&
+      /Garage|Laube|Bungalow|Datsche|Erholung/i.test(said) &&
+      'Bei Altverträgen aus der DDR trägt der Eigentümer seit 2023 die Abbruchkosten fremder Bauten (§ 15 Abs. 3 SchuldRAnpG).',
+    foreign &&
+      'Pachtverträge können beim Ende Werterstattung an den Nutzer verlangen: Verträge lesen.',
+    /(?:Zuwegung|Zufahrt)[^.]{0,30}über Fremd|nicht (?:dinglich )?gesichert|gefangene|(?:ohne|keine)[^.]{0,30}(?:Zufahrt|Zuwegung)/i.test(
+      said,
+    ) && 'Laut Text kein gesicherter Zugang (gefangenes Grundstück).',
+  ].filter(Boolean);
+  return {
+    rent_eur_year: rent,
+    users: users ? `${users[1]} ${users[2]}` : null,
+    foreign,
+    yield_pct:
+      Math.round(
+        (rent / (limit_eur * (1 + premiumPct(limit_eur) / 100 + (TAX[state] ?? 0.065) + 0.02))) *
+          1000,
+      ) / 10,
+    max_bid_eur: max,
+    hammer: {
+      eur: at(sold.median),
+      low_eur: at(sold.low),
+      high_eur: at(sold.high),
+      cases: sold.cases,
+    },
+    hints,
+  };
+}
+const whole = (n) => `${n.toLocaleString('de-DE', { useGrouping: 'always' })} €`;
+export const leaseLines = (d) => [
+  `Laufende Pacht oder Miete laut Text ${whole(d.rent_eur_year)} im Jahr${d.users ? ` (${d.users})` : ''}, ${String(d.yield_pct).replace('.', ',')} % der Gesamtkosten zum Limit.`,
+  `Näherung: Höchstgebot ${whole(d.max_bid_eur)} (${LEASE_SALES.bearable} Jahresbeträge abzüglich Nebenkosten; ohne Leerstand, Haftung und Arbeit geprüft).`,
+  `Erwarteter Zuschlag ${whole(d.hammer.eur)} (${whole(d.hammer.low_eur)} bis ${whole(d.hammer.high_eur)}, ${d.hammer.cases} verkaufte Lose, eher zu hoch).`,
+  ...d.hints,
+];
+
 const range = (minimum, maximum, value) => ({
   type: 'number',
   minimum,

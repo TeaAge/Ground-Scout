@@ -12,6 +12,7 @@ import {
 import { notForBuilding, plotFaults } from './court-plots.mjs';
 import { SOURCES, reader, zvnowDetail } from './market-sources.mjs';
 import { fetchPublic } from './network.mjs';
+import { leaseDeal, leaseLines } from './auction-land.mjs';
 import {
   comparisonOf,
   firstLook,
@@ -224,9 +225,11 @@ export function expectedHammer(o) {
   const auction = ['diia', 'bima', 'lgsa'].includes(o.source) || /dga-ag\.de/.test(o.url);
   if (!auction || !['start', 'mindest'].includes(o.price_kind) || !(o.price_eur > 0)) return null;
   const { small, all } = AUCTION_RESULTS;
-  const by = o.price_eur <= small.limit_eur ? small : all;
+  // The factors were measured against the reserve price, not against a running bid.
+  const start = o.start_eur ?? o.price_eur;
+  const by = start <= small.limit_eur ? small : all;
   // Never below the bid that already stands.
-  const at = (factor) => Math.max(Math.round((o.price_eur * factor) / 100) * 100, o.bid_eur ?? 0);
+  const at = (factor) => Math.max(Math.round((start * factor) / 100) * 100, o.bid_eur ?? 0);
   return { eur: at(by.median), low_eur: at(by.low), high_eur: at(by.high), cases: by.cases };
 }
 
@@ -737,6 +740,19 @@ export function finishOffers(offers) {
     const hammer = expectedHammer(o);
     delete o.compare;
     if (hammer) o.expected_hammer = hammer;
+    const lease =
+      o.price_kind === 'start' &&
+      leaseDeal({
+        // A correction by the source comes first and overrides the description.
+        text: `${o.correction ?? ''} ${o.title} ${o.text}`,
+        limit_eur: o.start_eur ?? o.price_eur,
+        state: o.state,
+      });
+    // The multiples measured on leased lots replace the factor from unbuilt lots.
+    if (lease) {
+      o.lease = lease;
+      delete o.expected_hammer;
+    }
     const compare = comparisonOf(o);
     if (compare) o.compare = compare;
   }
@@ -851,6 +867,12 @@ const PRICE = {
   anfrage: '',
 };
 const HEAD = `| Stand | Angebot | Ort | Preis | m² | €/m² | Höchstens | Hinweis |\n| --- | --- | --- | --- | --- | --- | --- | --- |`;
+const priceCell = (o) => {
+  if (!o.price_eur) return 'Preis erfragen';
+  if (!o.start_eur) return `${euro(o.price_eur)} ${PRICE[o.price_kind]}`;
+  const bids = o.bids ? `${o.bids} ${o.bids === 1 ? 'Gebot' : 'Gebote'}, ` : '';
+  return `${euro(o.price_eur)} Gebotsstand (${bids}Start ${euro(o.start_eur)})`;
+};
 function row(o, median) {
   const hints = [
     median && o.eur_m2 && o.price_kind === 'fest'
@@ -867,6 +889,7 @@ function row(o, median) {
       ? `erwarteter Zuschlag ${euro(o.expected_hammer.eur)} (${euro(o.expected_hammer.low_eur)} bis ${euro(o.expected_hammer.high_eur)}, ${o.expected_hammer.cases} Fälle, ${AUCTION_RESULTS.source}; nur verkaufte Lose gezählt, eher zu hoch)`
       : null,
     o.note,
+    ...(o.lease ? leaseLines(o.lease) : []),
     o.parcel_doubt,
     ...courtHints(o),
     ...(o.faults ?? []),
@@ -874,7 +897,7 @@ function row(o, median) {
       ? o.reasons[0]
       : null,
   ].filter(Boolean);
-  return `| ${o.is_new ? 'NEU, ' : ''}${o.status} | [${safe(o.title).slice(0, 90)}](${o.url}) | ${safe(o.location)} | ${o.price_eur ? `${euro(o.price_eur)} ${PRICE[o.price_kind]}` : 'Preis erfragen'} | ${o.area_m2 ? num(o.area_m2) : '–'} | ${o.eur_m2 != null ? num(o.eur_m2) : '–'} | ${o.max_price_eur ? euro(o.max_price_eur) : '–'} | ${safe(hints.join('; '))} |`;
+  return `| ${o.is_new ? 'NEU, ' : ''}${o.status} | [${safe(o.title).slice(0, 90)}](${o.url}) | ${safe(o.location)} | ${priceCell(o)} | ${o.area_m2 ? num(o.area_m2) : '–'} | ${o.eur_m2 != null ? num(o.eur_m2) : '–'} | ${o.max_price_eur ? euro(o.max_price_eur) : '–'} | ${safe(hints.join('; '))} |`;
 }
 const table = (list, medians) => [HEAD, ...list.map((o) => row(o, medians[o.kind]))].join('\n');
 

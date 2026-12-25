@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fetchPublic, validatePublicTarget } from '../src/network.mjs';
+import { fetchPublic, validatePublicTarget, assertAllowed } from '../src/network.mjs';
 import worker from '../src/worker.mjs';
 import pkg from '../package.json' with { type: 'json' };
 
@@ -58,4 +58,27 @@ test('A host that refused once is not asked again in the same run', async (t) =>
     'limit.data-service.de/robots.txt',
     'limit.data-service.de/a',
   ]);
+});
+
+test('Automatic requests respect robots.txt; a missing file allows, a redirect to a refusal page does not', async (t) => {
+  const asked = [];
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    const u = new URL(url);
+    if (u.hostname === 'cloudflare-dns.com')
+      return Response.json({ Answer: [{ type: 1, data: '8.8.8.8' }] });
+    asked.push(u.host + u.pathname);
+    if (u.pathname !== '/robots.txt') return new Response('ok');
+    if (u.hostname === 'open.data-service.de') return new Response('', { status: 404 });
+    if (u.hostname === 'shut.data-service.de') return new Response('User-agent: *\nDisallow: /');
+    return new Response(null, { status: 303, headers: { location: '/error_path/403.html' } });
+  });
+  assert.equal((await fetchPublic('https://open.data-service.de/wfs')).text, 'ok');
+  for (const host of ['shut', 'moved']) {
+    const url = `https://${host}.data-service.de/wfs`;
+    for (const options of [{}, { robots_policy: 'observe' }])
+      await assert.rejects(fetchPublic(url, options), { code: 'BLOCKED' });
+    await assert.rejects(assertAllowed(url), { code: 'BLOCKED' });
+  }
+  assert.ok(!asked.includes('shut.data-service.de/wfs'));
+  assert.ok(!asked.includes('moved.data-service.de/wfs'));
 });

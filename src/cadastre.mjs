@@ -7,8 +7,12 @@ export const CADASTRE = {
     parcels: 'https://isk.geobasis-bb.de/ows/alkis_vereinf_wfs',
     picture: ['https://isk.geobasis-bb.de/mapproxy/dop20c/service/wms', 'bebb_dop20c'],
   },
+  // The Hessian ALKIS WFS closes itself to programs; the INSPIRE service of the same survey
+  // office is open, but names neither the village nor what the land is used for.
   he: {
-    parcels: 'https://www.gds.hessen.de/wfs2/aaa-suite/cgi-bin/alkis/vereinf/wfs',
+    parcels:
+      'https://inspire-hessen.de/ows/services/org.2.07247d95-adc7-4c7d-9c7a-ed17af855317_wfs',
+    inspire: true,
     picture: [
       'https://www.gds-srv.hessen.de/cgi-bin/lika-services/ogc-free-images.ows',
       'he_dop20_rgb',
@@ -46,6 +50,17 @@ export const CADASTRE = {
     zone: 32,
   },
 };
+const LAND = {
+  he: 'Hessen',
+  ni: 'Niedersachsen',
+  nw: 'Nordrhein-Westfalen',
+  rp: 'Rheinland-Pfalz',
+};
+// The note for a service that closes itself to programs; null for any other fault.
+export const closedNote = (error, what, state) =>
+  error?.code === 'BLOCKED'
+    ? `${what} in ${LAND[state] ?? state.toUpperCase()} nicht abrufbar (Dienst sperrt automatische Abrufe).`
+    : null;
 export const zoneOf = (state) => CADASTRE[state]?.zone ?? 33;
 const PROTECTED = {
   nsg: 'Naturschutzgebiet',
@@ -113,8 +128,37 @@ function readGeoJSON(text) {
   }));
 }
 
+const rings = (part) =>
+  [...part.matchAll(/<(?:\w+:)?posList[^>]*>([^<]+)/g)].map((m) => {
+    const v = m[1].trim().split(/\s+/).map(Number);
+    return v.flatMap((_, i) => (i % 2 ? [] : [[v[i], v[i + 1]]]));
+  });
+
+// The reference reads state, district, section, number: 06 0464 125 00030 0002.
+function readInspire(xml) {
+  return xml
+    .split(/<cp:CadastralParcel /)
+    .slice(1)
+    .map((part) => {
+      const get = (name) =>
+        new RegExp(`<cp:${name}(?: [^>]*)?>([^<]*)`).exec(part)?.[1].trim() ?? '';
+      const reference = get('nationalCadastralReference');
+      return {
+        number: get('label'),
+        district: `Gemarkung ${reference.slice(2, 6)}`,
+        municipality: '',
+        section: reference.slice(6, 9).replace(/^0*(?=\d)/, ''),
+        area_m2: Math.round(Number(get('areaValue'))) || 0,
+        name: '',
+        uses: [],
+        rings: rings(part),
+      };
+    });
+}
+
 export function readParcels(xml) {
   if (String(xml ?? '').startsWith('{')) return readGeoJSON(xml);
+  if (/<cp:CadastralParcel /.test(xml ?? '')) return readInspire(xml);
   return String(xml ?? '')
     .split(/<(?:\w+:)?Flurstueck /)
     .slice(1)
@@ -130,10 +174,7 @@ export function readParcels(xml) {
         area_m2: Number(get('flaeche')) || 0,
         name: get('lagebeztxt'),
         uses: usesOf(get('tntxt')),
-        rings: [...part.matchAll(/<(?:\w+:)?posList[^>]*>([^<]+)/g)].map((m) => {
-          const v = m[1].trim().split(/\s+/).map(Number);
-          return v.flatMap((_, i) => (i % 2 ? [] : [[v[i], v[i + 1]]]));
-        }),
+        rings: rings(part),
       };
     });
 }
@@ -192,11 +233,13 @@ const isRoad = (p) =>
 
 export function describeLot(own, parcels) {
   const neighbours = parcels.filter((p) => !own.includes(p) && own.some((o) => touches(o, p)));
+  // Without any use in the register, road and forest stay unknown instead of "none".
+  const used = parcels.some((p) => p.uses.length);
   return {
     parcels: own,
     neighbours,
-    road_access: neighbours.some(isRoad),
-    forest_pct: Math.round(share(own, /Wald|Geh(?:ö|oe)lz/) * 100),
+    road_access: used ? neighbours.some(isRoad) : null,
+    forest_pct: used ? Math.round(share(own, /Wald|Geh(?:ö|oe)lz/) * 100) : null,
   };
 }
 
@@ -218,11 +261,13 @@ export function parcelsURL(state, [x, y], half = 700) {
   if (CADASTRE[state].json) return geoJSONParcelsURL(state, [x, y], half);
   const box = [x - half, y - half, x + half, y + half].map((v) => v.toFixed(0));
   const crs = `urn:ogc:def:crs:EPSG::258${zoneOf(state)}`;
+  const inspire = CADASTRE[state].inspire;
   const query = new URLSearchParams({
     SERVICE: 'WFS',
     VERSION: '2.0.0',
     REQUEST: 'GetFeature',
-    TYPENAMES: 'ave:Flurstueck',
+    TYPENAMES: inspire ? 'cp:CadastralParcel' : 'ave:Flurstueck',
+    ...(inspire && { NAMESPACES: 'xmlns(cp,http://inspire.ec.europa.eu/schemas/cp/4.0)' }),
     SRSNAME: crs,
     BBOX: `${box.join(',')},${crs}`,
     COUNT: '3000',

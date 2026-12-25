@@ -1,5 +1,12 @@
 // One run: search, evaluate and rank concrete offers for a small budget and own labour.
-import { cadastreLot, centre, lotPoint, pictureURL, protectedAreas } from './cadastre.mjs';
+import {
+  cadastreLot,
+  centre,
+  closedNote,
+  lotPoint,
+  pictureURL,
+  protectedAreas,
+} from './cadastre.mjs';
 import { STATES, clean } from './core.mjs';
 import {
   around,
@@ -37,6 +44,8 @@ import {
   parseCatalogue,
   parseLandList,
   premiumPct,
+  leaseDeal,
+  leaseLines,
 } from './auction-land.mjs';
 import { evaluateAuctionGarage, garageRentLevel, groupAuctionGarages } from './auction-garages.mjs';
 import { validate } from './finance.mjs';
@@ -518,6 +527,7 @@ async function huntPlotOffers(p, ctx) {
 
 // Lots that found no bidder in five auction houses: on sale at the reserve price for two months.
 function cadastreNotes(land, evidence, state) {
+  if (!land && evidence.closed) return [evidence.closed];
   if (!land)
     return [
       'Flurstück nicht automatisch im Kataster gefunden: Zufahrt, Wald und Zuschnitt selbst prüfen.',
@@ -525,9 +535,11 @@ function cadastreNotes(land, evidence, state) {
   const list = (parcels) => parcels.map((p) => p.number).join(', ');
   return [
     `Kataster: Gemarkung ${land.parcels[0].district}, Flur ${land.parcels[0].section}, Flurstück ${list(land.parcels)}. ${
-      land.road_access
-        ? 'Straße oder Weg grenzt an; ob die Zufahrt erlaubt ist, bleibt zu klären.'
-        : `Kein Weg grenzt an, erreichbar nur über fremde Flurstücke. Käufer sind praktisch die Nachbarn (${list(land.neighbours)}) und der Pächter.`
+      land.road_access == null
+        ? 'Zufahrt und Nutzung nennt der Dienst nicht: selbst prüfen.'
+        : land.road_access
+          ? 'Straße oder Weg grenzt an; ob die Zufahrt erlaubt ist, bleibt zu klären.'
+          : `Kein Weg grenzt an, erreichbar nur über fremde Flurstücke. Käufer sind praktisch die Nachbarn (${list(land.neighbours)}) und der Pächter.`
     }`,
     ...(land.forest_pct >= 10
       ? [`${land.forest_pct} % der Fläche sind im Kataster Wald oder Gehölz und weniger wert.`]
@@ -563,6 +575,24 @@ const byHand = (lot, state, catalogue) => ({
   by_hand: true,
   reasons: [`Wald, Erholung oder Gewässer: keine Rechnung, Katalogseite ${lot.page ?? '?'} lesen.`],
 });
+
+// Judged by its rent alone; land value and cadastre play no part in this approximation.
+function leasedLand(lot, state, lease, catalogue) {
+  const max = lease.max_bid_eur;
+  return {
+    ...byHand(lot, state, catalogue),
+    by_hand: false,
+    evidence: {
+      land_value: null,
+      leased: lease,
+      sources: { lot: lot.url, ...(catalogue ? { catalogue } : {}) },
+    },
+    verdict:
+      max >= lot.limit_eur ? 'BID_LIMIT' : max >= 0.85 * lot.limit_eur ? 'MARGINAL' : 'REJECT',
+    max_price_eur: max,
+    reasons: leaseLines(lease),
+  };
+}
 
 async function huntAuctionLand(p, { read }) {
   const errors = [];
@@ -607,6 +637,14 @@ async function huntAuctionLand(p, { read }) {
   for (const lot of joinLots(cheap, catalogues)) {
     const kind = lot.described ? landKind(lot) : 'other';
     const state = postalLocation(lot.postcode)?.state;
+    const lease =
+      lot.described &&
+      kind !== 'farmland' &&
+      leaseDeal({ text: `${lot.title} ${lot.description}`, limit_eur: lot.limit_eur, state });
+    if (lease && state) {
+      candidates.push(leasedLand(lot, state, lease, files.get(lot.id.slice(0, 6))));
+      continue;
+    }
     if (kind === 'other' && state && keepByHand(lot)) {
       candidates.push(byHand(lot, state, files.get(lot.id.slice(0, 6))));
       continue;
@@ -631,7 +669,9 @@ async function huntAuctionLand(p, { read }) {
     try {
       land = await cadastreLot(lot, state, read.fetcher);
     } catch (e) {
-      errors.push({ url: lot.url, error: `Kataster: ${String(e.message || e)}` });
+      evidence.closed = closedNote(e, 'Kataster/Richtwert', state);
+      if (!evidence.closed)
+        errors.push({ url: lot.url, error: `Kataster: ${String(e.message || e)}` });
     }
     const spot = land ? lotPoint(land.parcels, state) : lot;
     if (land) {
@@ -851,7 +891,10 @@ async function huntCourtPlots(p, ctx) {
       x.official = await officialLandValue(x, ctx.read.fetcher);
       x.land_value_eur_m2 ??= x.official?.eur_m2 ?? null;
     } catch (e) {
-      officialErrors.push({ url: x.url, error: `Bodenrichtwert: ${String(e.message || e)}` });
+      officialErrors.push({
+        url: x.url,
+        error: closedNote(e, 'Kataster/Richtwert', x.state) ?? `Bodenrichtwert: ${e.message || e}`,
+      });
     }
   }
   const states = [...new Set(open.flatMap((x) => [x.state, ...(NEIGHBOURS[x.state] || [])]))];
@@ -1881,7 +1924,7 @@ export function huntMarkdown(r) {
     const limited =
       (c.verdict === 'BID_LIMIT' ||
         (c.verdict === 'MARGINAL' && ['court_plots', 'plot_offers'].includes(c.strategy))) &&
-      c.model.at_max_bid;
+      c.model?.at_max_bid;
     const m = limited || c.model;
     lines.push(
       `| ${labelOf(c)} | [${cell(c.title).replace(/[[\]]/g, '').slice(0, 75)}](${c.url}) | ${cell(c.location)} | ${eur(c.price_eur)} | ${c.model?.required_price_ct ? `ab ${c.model.required_price_ct.toLocaleString('de-DE')} ct` : eur(c.max_price_eur)} | ${pct(m?.base.irr_after_labour_pct)} | ${m ? loss(m.stress.irr_after_labour_pct) : '–'} | ${eur(m?.base.capital_eur)} | ${limited ? 'Höchstpreis' : c.price_kind.split(' ')[0]} |`,

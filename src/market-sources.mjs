@@ -189,14 +189,41 @@ export function diiaList(html, url) {
   });
 }
 
+// Once bids stand, the running bid is the price; the start price stays for the record.
+export function applyBids(lot, detail) {
+  const bid = detail.bid_eur ?? lot.bid_eur;
+  if (bid && bid >= lot.price_eur) {
+    Object.assign(lot, { start_eur: lot.price_eur, price_eur: bid, bid_eur: bid });
+    if (detail.bids) lot.bids = detail.bids;
+  }
+  if (detail.correction) lot.correction = `Korrektur der Quelle: ${detail.correction}`;
+  const notes = [
+    detail.dealers_only && 'Gebote laut Seite nur für inländische Händler.',
+    lot.correction,
+  ].filter(Boolean);
+  if (notes.length) lot.note = [lot.note, ...notes].filter(Boolean).join(' ');
+}
+
 export function diiaDetail(html) {
+  // The running bid stands in the page's script, its number next to the link to the history.
+  const current = /var bidExists = true;/.test(html)
+    ? Number(/var jsStartwertN = ([\d.]+);/.exec(html)?.[1]) || null
+    : null;
   const document = dom(html);
+  const bids = Number(/\d+/.exec(document.querySelector('#bidCount')?.textContent ?? '')?.[0]);
+  const correction = [...document.querySelectorAll('.datenaenderungBody p')]
+    .map((p) => clean(p.textContent))
+    .filter(Boolean)
+    .join(' ');
   const main = document.querySelector('main') ?? document.body;
   main.querySelectorAll('script,style,nav,footer,.object-list-item').forEach((x) => x.remove());
   const text = clean(main.textContent);
   return {
     text,
     dealers_only: /nur für inländische Händler/i.test(text),
+    ...(current && { bid_eur: current }),
+    ...(bids && { bids }),
+    ...(correction && { correction: correction.slice(0, 600) }),
   };
 }
 
@@ -697,7 +724,7 @@ export const SOURCES = {
       // The page starts with the bidding tool; access and rights are named in the description.
       const at = detail.text.search(/Zum Aufruf|Zusammenfassung/);
       lot.text = detail.text.slice(Math.max(0, at), Math.max(0, at) + 3000);
-      if (detail.dealers_only) lot.note = 'Gebote laut Seite nur für inländische Händler.';
+      applyBids(lot, detail);
     }
     return lots;
   },
