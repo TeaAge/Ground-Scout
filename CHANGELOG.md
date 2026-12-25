@@ -4,6 +4,7 @@ Neueste Änderungen zuerst. Ältere Prüfberichte liegen in [docs/archiv](docs/a
 
 ## Investitionssuche für kleine Budgets
 
+- Behoben: doppelt gezählte Verkehrswerte der Quelle werden nach dem Gerichtstext berichtigt; ein „Weg“ im Text gilt nicht mehr als Wohnungseigentum; durchgezählte Einzelwerte ohne Summe und unbebaute Grundstücke neben bebauten bekommen eigene Zeilen.
 - `npm run market`: Lose ohne Verkehrswert bleiben („Verkehrswert fehlt“); Einzelwerte mehrerer Grundstücke eines Verfahrens stehen je als Zeile (§ 63 ZVG); weitere Objektarten bei zvg-pilot und zvnow; BImA ohne Preis ist „Preis erfragen“; Garagen und Hallen machen kein Haus; die Quellentabelle zählt Verworfenes je Stufe (`verworfen.json`). DIIA-Aufgeld folgt der Gebotshöhe.
 - `npm run market`: Abschnitt „Wiederholter Termin ohne Wertgrenzen“ für Grundstücke, Acker, Gärten, Garagen und Lager ohne Wohnhaus bis 250.000 € Verkehrswert, mit Flurstücksprüfung, Höchstgebot oder nötigem Bodenwert. `--stored` beurteilt gespeicherte Flurstücksprüfungen neu.
 - Behoben: Aufgeld im Marktlauf folgt der Gebotshöhe; „Flsten.“ wird als Flurstück gelesen.

@@ -4,7 +4,9 @@ const MONEY =
   /(?<![\d.,])(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d\d|-+))?(?:\s*(?:€|EUR(?!\p{L})|Euro)|(?<=,\d\d)(?=\s*\())/gu;
 // Shares and parts of a house have values too, but none of them is a plot of its own.
 const NOT_PLOTS =
-  /anteil(?!ig genutzt)|ideell|sondereigentum|teileigentum|wohnungseigentum|(?<!\p{L})WEG(?!\p{L})|zubehör|wertaufteilung|wohnhaus|wohnhäuser|wohngebäude|wohnung|haushälfte/iu;
+  /anteil(?!ig genutzt)|ideell|sondereigentum|teileigentum|wohnungseigentum|zubehör|wertaufteilung|wohnhaus|wohnhäuser|wohngebäude|wohnung|haushälfte/iu;
+// Written in capitals only: "Weg" is a path.
+const OWNERS = /(?<!\p{L})WEG(?!\p{L})/u;
 const OTHER_SUM = /bodenrichtwert|abt(?:eilung|\.)|miete|pacht|grundschuld|gebot(?!\p{L})|kosten/i;
 const TOTAL = /(?:gesamt\p{L}*|insgesamt|zusammen|summe)[^;|()]{0,50}$/iu;
 const AFTER = /^\s*\(([^()]{0,45}?(?:Nr\.?|BV)\s*\d+[^()]{0,12})\)/i;
@@ -46,6 +48,24 @@ function described(text, number) {
   return found.length === 1 ? found[0] : {};
 }
 
+// Without any sum, a list headed "Verkehrswerte" that counts 1, 2, 3 and so on is complete.
+const numbered = (text, parts) =>
+  /verkehrswerte(?:\s+je\s+lfd\.?\s*Nr\.?)?\s*:\s*(?:lfd\.?\s*)?Nr\.?\s*1\s/i.test(text) &&
+  parts.every((p, i) => p.label === `Nr. ${i + 1}`);
+
+// The source adds the total to the single values; the total in the court's words is right.
+export function statedTotal(item, valuation_eur) {
+  for (const key of ['detaillierteBeschreibung', 'beschreibung', 'hinweis']) {
+    const text = String(item[key] ?? '').replace(/\s+/g, ' ');
+    for (const m of text.matchAll(MONEY)) {
+      const value = amount(m[1], m[2]);
+      if (/gesamt\p{L}*[^;|()\d]{0,50}$/iu.test(text.slice(0, m.index)))
+        if (close(2 * value, valuation_eur)) return value;
+    }
+  }
+  return null;
+}
+
 export const SPLIT_HINT =
   'Mehrere Werte im Text, Einzelwerte nicht sicher zugeordnet: beim Gericht oder im Gutachten klären.';
 
@@ -56,7 +76,9 @@ export function splitLot(item, valuation_eur = null) {
   const text = texts.find((t) => [...t.matchAll(MONEY)].length >= 2);
   if (!text || !/verkehrswert|einzelwert/i.test(text)) return null;
   const hint = { hint: SPLIT_HINT };
-  if (item.bruchteil || NOT_PLOTS.test(texts.join(' ')) || OTHER_SUM.test(text)) return hint;
+  const all = texts.join(' ');
+  if (item.bruchteil || NOT_PLOTS.test(all) || OWNERS.test(all) || OTHER_SUM.test(text))
+    return hint;
   const parts = [];
   const totals = [];
   let from = 0;
@@ -89,7 +111,7 @@ export function splitLot(item, valuation_eur = null) {
     ? totals.every((t) => close(sum, t))
     : valuation_eur
       ? close(sum, valuation_eur)
-      : parts.every((p) => /verkehrswert/i.test(p.segment));
+      : parts.every((p) => /verkehrswert/i.test(p.segment)) || numbered(text, parts);
   if (!confirmed) return hint;
   return {
     total_eur: Math.round((totals[0] ?? sum) * 100) / 100,
@@ -97,7 +119,12 @@ export function splitLot(item, valuation_eur = null) {
       const own = facts(segment);
       const number = /(\d+)\D*$/.exec(label)?.[1];
       const other = own.area_m2 || !number ? {} : described(text, number);
+      const open = new RegExp(
+        String.raw`Grundstück\s+(?:lfd\.?\s*)?Nr\.?\s*${number}\s+um\s+ein\s+unbebautes`,
+        'i',
+      ).test(text);
       return {
+        ...(open && { unbuilt: true }),
         label: /^\d/.test(label) ? `Nr. ${label}` : label,
         value_eur,
         area_m2: own.area_m2 ?? other.area_m2 ?? null,

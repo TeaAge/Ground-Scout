@@ -139,3 +139,56 @@ test('the account names what was left out, at most 20 per stage', () => {
   assert.equal(books.examples().preis.length, 20);
   assert.match(accountTable(stats), /verworfen\.json/);
 });
+
+test('a path is no flat, a doubled total is corrected and a numbered list is enough', () => {
+  const forest = item({
+    verkehrswertCent: 2_605_000,
+    ...words(
+      'Forstfläche (Laub- und Nadelholz, Weg). Verkehrswerte: lfd. Nr. 4: 1.336,00 €; lfd. Nr. 5: 1.709,00 €; lfd. Nr. 6: 4.755,00 €; lfd. Nr. 7: 5.225,00 €; Gesamtwert: 13.025,00 €.',
+    ),
+  });
+  assert.deepEqual(
+    pilotOffers([forest], TODAY).map((o) => o.price_eur),
+    [1336, 1709, 4755, 5225],
+  );
+  const flat = splitLot(
+    item(words('Garage der WEG. Verkehrswerte: Nr. 1: 1.000,00 €; Nr. 2: 2.000,00 €.')),
+    3000,
+  );
+  assert.ok(flat.hint);
+
+  const unclear = item({
+    verkehrswertCent: 2_302_360,
+    ...words(
+      'Verkehrswerte: Gemarkung A: 4.949,20 € (lfd. Nr. 9); Gemarkung B: 6.562,60 €; Gesamtverkehrswert: 11.511,80 €.',
+    ),
+  });
+  const [whole] = pilotOffers([unclear], TODAY);
+  assert.equal(whole.price_eur, 11_511.8);
+  assert.match(whole.note, /doppelt/);
+
+  const list = (numbers) =>
+    splitLot(
+      item(
+        words(
+          `Verkehrswerte je lfd. Nr.: ${numbers.map((n) => `Nr. ${n} ${n}00,00 €`).join('; ')}.`,
+        ),
+      ),
+    );
+  assert.equal(list([1, 2, 3]).total_eur, 600);
+  assert.ok(list([1, 2, 4]).hint);
+});
+
+test('an unbuilt plot beside a built one is a lot of its own', () => {
+  const lot = item({
+    objektart: 'unbebautes Grundstück und bebautes Grundstück',
+    verkehrswertCent: 5_100_000,
+    ...words(
+      'lfd. Nr. 1 des Bestandsverzeichnisses, Flur 1, Flurstück 83, Größe: 830 m²; lfd. Nr. 3 des Bestandsverzeichnisses, Flur 1, Flurstück 120, Größe: 2.989 m². Bei Grundstück Nr. 1 handelt es sich laut Gutachten bei Grundstück Nr. 1 um ein unbebautes Grundstück. Bei Grundstück Nr. 3 um ein bebautes Grundstück. Gesamtverkehrswert: 25.500,00 €. Einzelverkehrswerte: 19.500,00 € (lfd. Nr. 1) und 6.000,00 € (lfd. Nr. 3).',
+    ),
+  });
+  const rows = pilotOffers([lot], TODAY);
+  assert.equal(rows[0].price_eur, 19_500);
+  assert.equal(isHouse(rows[0]), false);
+  assert.equal(isHouse(rows[1]), true);
+});

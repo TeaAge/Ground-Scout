@@ -6,7 +6,7 @@ import REGIONS from './classified-regions.json' with { type: 'json' };
 import { AMOUNT, clean, deNumber, wholeNumber, withoutNoLeasehold } from './core.mjs';
 import { appraisalOf, isUnitShare } from './court-details.mjs';
 import { courtLots, parseCourtLot } from './court-flats.mjs';
-import { splitLot } from './court-split.mjs';
+import { splitLot, statedTotal } from './court-split.mjs';
 import { neighbourPostcode, postalLocation, stateAt, stateNear } from './geography.mjs';
 import { classifiedCards, portalCards } from './live-offers.mjs';
 import { fetchPublic } from './network.mjs';
@@ -610,7 +610,7 @@ export function pilotOffers(items, today = new Date().toISOString().slice(0, 10)
         const one = offer({
           ...fields,
           url: `${lot.url}#los-${i + 1}`,
-          title: `${fields.title} (Einzelgrundstück ${part.label})`,
+          title: `${part.unbuilt ? 'unbebautes Grundstück' : fields.title} (Einzelgrundstück ${part.label})`,
           text: part.parcel ?? '',
           price_eur: part.value_eur,
           price_kind: whole(part.value_eur),
@@ -635,17 +635,24 @@ export function pilotOffers(items, today = new Date().toISOString().slice(0, 10)
           ...(lot.valuation_eur && { lot_source_eur: lot.valuation_eur }),
         };
       });
+    const total = statedTotal(item, lot.valuation_eur);
+    const value = total ?? lot.valuation_eur;
     return [
       {
         ...offer({
           ...fields,
           text: `${item.beschreibung ?? ''} ${item.bruchteil && !isUnitShare(item.bruchteil) ? `Bruchteil ${item.bruchteil}.` : ''}`,
-          price_eur: lot.valuation_eur,
-          price_kind: whole(lot.valuation_eur),
+          price_eur: value,
+          price_kind: whole(value),
           area_m2: lot.land_m2,
           // Read for the size only; court texts are not kept in full.
           more: `${item.detaillierteBeschreibung ?? ''} ${item.hinweis ?? ''}`,
-          note: [!lot.valuation_eur && 'Verkehrswert fehlt in der Quelle.', ...notes, split?.hint]
+          note: [
+            !value && 'Verkehrswert fehlt in der Quelle.',
+            total && 'Gesamtwert aus dem Gerichtstext; die Quelle zählt ihn doppelt.',
+            ...notes,
+            split?.hint,
+          ]
             .filter(Boolean)
             .join(' '),
         }),
