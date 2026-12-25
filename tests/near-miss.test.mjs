@@ -17,7 +17,7 @@ import {
   hintsOf,
   landLevel,
 } from '../src/market-compare.mjs';
-import { investSection, nearMiss, nearMissLines } from '../src/near-miss.mjs';
+import { investSection, nearMiss, nearMisses, nearMissLines } from '../src/near-miss.mjs';
 import { plotWarnings, valueJump } from '../src/plot-warnings.mjs';
 
 const advert = (title, text = '', details = '') =>
@@ -220,4 +220,27 @@ test('the land value named by the court or its appraiser is a yardstick of its o
   assert.equal(appraiserValue({ ...lot, kind: 'garten', facts: { land_value_eur_m2: 90 } }), null);
   const plot = { ...lot, kind: 'bauplatz', title: 'Bauplatz', text: '' };
   assert.equal(appraiserValue({ ...plot, facts: { land_value_eur_m2: 90 } }).eur_m2, 90);
+});
+
+test('a close auction lot shows the place, area and land value of the register', () => {
+  const lot = {
+    strategy: 'auction_land',
+    title: 'Hanggrundstück',
+    location: '12345 Brandenburg',
+    verdict: 'REJECT',
+    price_eur: 5000,
+    max_price_eur: 4000,
+    evidence: {
+      land_value: { eur_m2: 0.9, use: 'Grünland' },
+      cadastre: { parcels: [{ district: 'Musterdorf', area_m2: 900 }, { area_m2: 100 }] },
+    },
+  };
+  const [near] = nearMisses([lot]);
+  assert.equal(near.location, '12345 Musterdorf');
+  assert.equal(near.area_m2, 1000);
+  assert.equal(near.compare.text, 'Richtwert 0,9 €/m² (Grünland)');
+  // Without a register entry everything stays as it was.
+  const [plain] = nearMisses([{ ...lot, evidence: undefined }]);
+  assert.equal(plain.location, '12345 Brandenburg');
+  assert.equal(plain.area_m2, undefined);
 });

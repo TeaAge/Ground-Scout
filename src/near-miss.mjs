@@ -35,10 +35,30 @@ function deadline(c) {
   return c.strategy === 'auction_land' ? 'Nachverkauf, meist 2 Monate ab Auktion' : 'keine genannt';
 }
 
+// Auction lots name the state only; the register knows the place, the area and the land value.
+function facts(c) {
+  const parcels = c.evidence?.cadastre?.parcels ?? [];
+  const named = parcels.find((p) => p.district)?.district;
+  const value = c.evidence?.land_value;
+  const area = parcels.reduce((sum, p) => sum + (p.area_m2 ?? 0), 0);
+  return {
+    location:
+      named && !c.location?.includes(named)
+        ? `${/^\d{5}/.exec(c.location ?? '')?.[0] ?? ''} ${named}`.trim()
+        : c.location,
+    area_m2: c.area_m2 ?? (area || undefined),
+    compare:
+      c.compare ??
+      (value?.eur_m2
+        ? { text: `Richtwert ${num(value.eur_m2)} €/m²${value.use ? ` (${value.use})` : ''}` }
+        : undefined),
+  };
+}
+
 export const nearMisses = (candidates) =>
   candidates.flatMap((c) => {
     const near = nearMiss(c);
-    return near ? [{ ...c, missing: near.missing }] : [];
+    return near ? [{ ...c, ...facts(c), missing: near.missing }] : [];
   });
 
 export function nearMissLines(candidates) {
