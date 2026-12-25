@@ -633,7 +633,7 @@ test('zvnow counts real requests and names the states it did not read', async ()
   const card = (id) =>
     `<a href="/zwangsversteigerungen/x-12345-${id}"><p class="truncate">Acker</p><p class="truncate">Ort</p><p class="font-bold">1.000 €</p></a>`;
   let asked = 0;
-  const fetcher = async (url) => {
+  const fetcher = async () => {
     asked++;
     return { text: Array.from({ length: 40 }, (_, i) => card(`${asked}-${i}`)).join('') };
   };
