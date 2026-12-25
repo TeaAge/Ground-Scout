@@ -152,6 +152,8 @@ Gartenzonen (`gardens`, `market`): `src/garden-zone-list.json` hält alle amtlic
 
 Provision: Nennt der Text eine Käuferprovision, zählt sie zu den Kosten und senkt den Höchstpreis (`src/commission.mjs`; ohne Betrag 3,57 %). Von der Sparkasse werden die Exposés gelesen (höchstens 80 je Lauf, 2 s Pause, 30 Tage wiederverwendet). `src/land-values.json` hält Bauland- und Landwirtschaftswerte aus Thüringen und Brandenburg (Stand 01.01.2026, erneuert mit demselben Skript wie die Gartenzonen). Ein Bauplatz ohne Flurstück, der unter 60 % des niedrigsten Ortswerts liegt, ist nur eine Rückfrage wert: Außenbereich, Teilfläche und Ortsteil selbst prüfen.
 
+`npm run market -- --stored` bewertet die Angebote des letzten Laufs neu, ohne Netzabruf (nach einer Änderung am Werkzeug, beliebig oft).
+
 Jede Suche schreibt in ihren eigenen Ordner. Unabhängige Suchen können gleichzeitig laufen.
 
 ## Kartendienste und robots.txt
@@ -246,6 +248,7 @@ Bestanden heißt: am Angebotspreis NICHT SCHLECHT oder GUT.
 - Land mit laufender Pacht (`leaseDeal` in `src/auction-land.mjs`): Boden unter fremden Bauten brachte in der Auktion im Mittel das 50-Fache der Jahrespacht (12 bis 185, 7 Lose), vermietete eigene Garagen das 10-Fache (5 bis 11, 6 Lose). Tragbar für 9 % nach Steuern ist rund das 6-Fache; die Zahl im Bericht ist eine Näherung.
 - `immobilien.sachsen.de` war am 25.12.2026 gestört; die Angebote des Zentralen Flächenmanagements liest schon die Quelle `zfm-sachsen`.
 - Verwilderte Erholungsgrundstücke mit DDR-Bungalows: Zwei Parzellen zu 6 €/m² bei 13 €/m² Richtwert galten einem Prüfer als `SCHLECHTES INVESTMENT` (82 %), als Geldanlage höchstens rund 3.000 €. Räumen kostet 250 bis 450 Stunden und 2.500 bis 7.000 € Entsorgung. Vorher klären: Volleigentum am Boden, Wasserschutzzone, Waldabstand, Zufahrt für Container, Asbest.
+- Großes, unvermessenes Baugrundstück im Dorf für 5 €/m² (Richtwert 23 €/m²): Ein Prüfer nannte es bei jedem gerechneten Preis `SCHLECHTES INVESTMENT` (65 bis 93 %). Der Baulandwert galt nur für 65 bis 80 m Tiefe an der Straße; Vermessung kostet 6.000 bis 11.000 €, und in der ganzen Stadt gab es neun Baulandverkäufe im Jahr. Beim Ortswert zählt das Werkzeug deshalb höchstens 2.000 m² als Bauland.
 - Ein Flächentreffer allein beweist nichts: Bei zwei scheinbar billigen Gärten gehörte er zu einem ganz anderen Grundstück; die in der Anzeige genannte Straße führte zu einem Zonenwert, der dem Preis genau entsprach.
 - Portale zeigen Auktionslose noch ein Jahr nach dem Verkauf mit dem alten Mindestgebot: Zwei Dorfgrundstücke in Mecklenburg-Vorpommern mit 1.500 und 2.000 € Limit brachten in Wahrheit 7.000 und 6.500 €. Ergebnislisten der Häuser zuerst ansehen.
 

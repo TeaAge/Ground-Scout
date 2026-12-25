@@ -37,6 +37,8 @@ const wordIn = (said, word) =>
     'iu',
   ).test(said);
 
+// The value of a village holds for the strip along the road, not for the land behind it.
+export const BUILDING_LAND_M2 = 2000;
 // Building land: the lowest value of the village the advert names, else of the municipality.
 export function buildingPlaceValue(offer, list = LIST) {
   const place = placeOf(offer, list);
@@ -53,9 +55,16 @@ export function buildingPlaceValue(offer, list = LIST) {
       wordIn(said, village),
   );
   const [low] = villages.sort((a, b) => a[3] - b[3]);
-  return low
-    ? { eur_m2: low[3], place: `Ortsteil ${low[2]}` }
-    : { eur_m2: place.row[3], place: `Gemeinde ${place.name}` };
+  const value = low ? low[3] : place.row[3];
+  const name = low ? `Ortsteil ${low[2]}` : `Gemeinde ${place.name}`;
+  const area = offer.area_m2;
+  if (!(area > BUILDING_LAND_M2)) return { eur_m2: value, place: name };
+  const rest = Math.min(value, farmPlaceValue(offer, 'gruen', list)?.eur_m2 ?? 0);
+  const mean = (value * BUILDING_LAND_M2 + rest * (area - BUILDING_LAND_M2)) / area;
+  return {
+    eur_m2: Math.round(mean * 10) / 10,
+    place: `${name}: ${value} €/m² für ${BUILDING_LAND_M2.toLocaleString('de-DE')} m², der Rest als Grünland`,
+  };
 }
 
 const NAMES = { acker: 'Ackerrichtwert', gruen: 'Grünlandrichtwert', wald: 'Waldrichtwert' };

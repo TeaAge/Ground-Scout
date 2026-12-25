@@ -5,6 +5,7 @@ import {
   questionsFor,
   questionText,
   selectQuestions,
+  knownValues,
 } from '../src/market-questions.mjs';
 import { marketShort } from '../src/market-short.mjs';
 
@@ -94,4 +95,17 @@ test('the file says it is no recommendation, and the short list points to it', (
   );
   assert.match(report, /Ab welcher Antwort lohnt es sich: Amtlicher Richtwert/);
   assert.match(marketShort({ offers: [] }), /\(fragen\.md\)/);
+});
+
+test('another place in the text is a doubt, and a regional value is named as one', () => {
+  const text = 'Grundstück am Ortseingang von Hagenbach';
+  const [near, far] = select([
+    lot({ location: '74366 Kirchheim', text, price_eur: 2000 }),
+    lot({ location: '76767 Hagenbach', text }),
+  ]);
+  assert.equal(near.offer.location, '76767 Hagenbach');
+  assert.match(JSON.stringify(far), /Text nennt Hagenbach statt des Orts der Anzeige/);
+  assert.doesNotMatch(JSON.stringify(near), /Text nennt/);
+  const names = knownValues(lot({ state: 'bw', district: '08235', local_value: undefined }));
+  assert.match(names[0].name, /^Bezirkswert für Acker \(Karlsruhe\)$/);
 });

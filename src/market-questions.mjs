@@ -94,7 +94,10 @@ export function knownValues(o) {
       add(place?.eur_m2, place?.name);
       const level = landLevel(o.state, kind, o.district);
       if (level?.ags)
-        add(level.eur_m2, `${kind === 'gruen' ? 'Grünland' : ''}Kreiswert (${level.area})`);
+        add(
+          level.eur_m2,
+          `${level.ags.length === 3 ? 'Bezirkswert' : 'Kreiswert'} für ${kind === 'gruen' ? 'Grünland' : kind === 'wald' ? 'Wald' : 'Acker'} (${level.area})`,
+        );
     }
   }
   return found;
@@ -163,6 +166,13 @@ export function questionText(o, questions = questionsFor(o)) {
   ].join('\n');
 }
 
+// Mostly a district of the town, sometimes another town altogether: only the seller can tell.
+const otherPlace = (o) => {
+  const name = /(?:Ortseingang|Ortsausgang|Ortsrand) (?:von|in) (\p{Lu}[\p{L}-]+)/u.exec(
+    textOf(o),
+  )?.[1];
+  return name && !(o.location ?? '').includes(name) ? name : null;
+};
 const doubtsOf = (o) => {
   const said = `${textOf(o)} ${(o.faults ?? []).join(' ')} ${(o.reasons ?? []).join(' ')}`;
   return [
@@ -170,6 +180,7 @@ const doubtsOf = (o) => {
     ...(o.faults ?? []),
     o.age > QUESTIONS.old_days && `seit ${o.age} Tagen im Netz`,
     o.stale && 'alter Stand, Anzeige zuletzt nicht gelesen',
+    otherPlace(o) && `Text nennt ${otherPlace(o)} statt des Orts der Anzeige`,
     o.place_conflict && 'Ortsangabe widersprüchlich',
   ].filter(Boolean);
 };

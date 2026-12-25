@@ -1,5 +1,6 @@
 // npm run market [-- --budget 25000 --check 60 --dir ergebnis/markt]
 // Many plot sources in one run, merged and checked as far as the data allows.
+// --stored judges the offers of the last run again, without any request.
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
@@ -19,25 +20,33 @@ const { values } = parseArgs({
     budget: { type: 'string', default: '25000' },
     check: { type: 'string', default: '60' },
     dir: { type: 'string', default: join('ergebnis', 'markt') },
+    stored: { type: 'boolean', default: false },
   },
 });
-const { scanMarket, markNew, marketMarkdown } = await import('../src/market-scan.mjs');
+const { finishOffers, scanMarket, markNew, marketMarkdown } =
+  await import('../src/market-scan.mjs');
 const { marketShort } = await import('../src/market-short.mjs');
 const { marketQuestions, readParking } = await import('../src/market-questions.mjs');
 const data = join(values.dir, 'daten.json');
 const last = existsSync(data) ? JSON.parse(readFileSync(data, 'utf8')) : null;
 const earlier = last?.offers ?? [];
 const earlierCourt = last?.court_above ?? [];
-const found = await scanMarket({
-  budget_eur: Number(values.budget),
-  check: Number(values.check),
-  earlier,
-  earlier_court: earlierCourt,
-  earlier_budget: last?.budget_eur,
-  earlier_at: last ? (last.scanned_at ?? statSync(data).mtime.toISOString().slice(0, 10)) : null,
-  log: (line) => console.error(line),
-});
-found.offers = markNew(found.offers, earlier);
+if (values.stored && !last) throw new Error(`Kein früherer Lauf in ${values.dir}.`);
+if (values.stored) finishOffers(last.offers);
+const found = values.stored
+  ? last
+  : await scanMarket({
+      budget_eur: Number(values.budget),
+      check: Number(values.check),
+      earlier,
+      earlier_court: earlierCourt,
+      earlier_budget: last?.budget_eur,
+      earlier_at: last
+        ? (last.scanned_at ?? statSync(data).mtime.toISOString().slice(0, 10))
+        : null,
+      log: (line) => console.error(line),
+    });
+if (!values.stored) found.offers = markNew(found.offers, earlier);
 // Results of the investment searches beside this report (ergebnis/<search>/daten.json).
 const base = join(values.dir, '..');
 const runs = readdirSync(existsSync(base) ? base : '.', { withFileTypes: true }).flatMap((dir) => {

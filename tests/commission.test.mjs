@@ -88,6 +88,11 @@ test('a place gives the lowest building value and the middle farm value', () => 
     place: 'Gemeinde Musterdorf',
   });
   assert.equal(buildingPlaceValue({ ...offer, text: 'In Kleinau.' }, LIST).eur_m2, 25);
+  // Behind the first 2.000 m² the land is no building land: without a grassland value it is nothing.
+  assert.equal(buildingPlaceValue({ ...offer, area_m2: 1900 }, LIST).eur_m2, 20);
+  const large = buildingPlaceValue({ ...offer, area_m2: 5000 }, LIST);
+  assert.equal(large.eur_m2, 8);
+  assert.match(large.place, /20 €\/m² für 2\.000 m²/);
   assert.equal(farmPlaceValue(offer, 'acker', LIST).eur_m2, 1.1);
   assert.match(farmPlaceValue(offer, 'wald', LIST).name, /Gemeinde Musterdorf/);
   assert.equal(placeOf({ ...offer, location: '12345 Anderswo' }, LIST), null);
