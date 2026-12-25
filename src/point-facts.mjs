@@ -6,6 +6,8 @@ const join = (dir, name) => `${dir}/${name}`;
 
 export const POINT = {
   per_day: 15,
+  // The rest of the day's pages belongs to the offers the market report shows.
+  others_per_day: 5,
   pause_ms: 5000,
   reuse_days: 180,
   // Beside this repository's other results, wherever a command is started.
@@ -18,7 +20,7 @@ export const POINT = {
 export const EXHAUSTED = 'Punktprüfung heute ausgeschöpft.';
 export const DEFERRED = 'Punktprüfung folgt nach den Angebotslisten.';
 
-const defaults = () => ({ dir: POINT.dir, pauseMs: POINT.pause_ms, today: null });
+const defaults = () => ({ dir: POINT.dir, pauseMs: POINT.pause_ms, today: null, per_day: null });
 let settings;
 const current = () => (settings ??= defaults());
 let deferred = 0;
@@ -90,7 +92,10 @@ export function pointFacts(html) {
   };
 }
 
-const today = () => current().today ?? new Date().toISOString().slice(0, 10);
+// The day in Germany: a run shortly after midnight there has its own pages.
+export const germanDay = (at = new Date()) =>
+  at.toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' });
+const today = () => current().today ?? germanDay();
 const keyOf = ({ lat, lon }) => `${lat.toFixed(6)},${lon.toFixed(6)}`;
 const readJSON = (file) => {
   try {
@@ -159,7 +164,7 @@ export async function pointAt(point, fetcher) {
     const file = join(current().dir, 'zaehler.json');
     const old = readJSON(file);
     const count = old?.date === today() ? old.count : 0;
-    if (count >= POINT.per_day) throw refused(EXHAUSTED);
+    if (count >= (current().per_day ?? POINT.per_day)) throw refused(EXHAUSTED);
     const wait = (old?.last_ms ?? 0) + current().pauseMs - Date.now();
     if (wait > 0) await sleep(Math.min(wait, current().pauseMs));
     // Counted before the request: a refused or failed one was a request too.

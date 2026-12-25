@@ -5,8 +5,14 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { applyPoint, exactPlace, passedAtPrice, shownOffers } from '../src/market-scan.mjs';
 import { diiaDetail } from '../src/market-sources.mjs';
-import { configurePoints, pointAt, pointFacts, pointsDeferred } from '../src/point-facts.mjs';
-import { publishedValue } from '../src/plot-finder.mjs';
+import {
+  configurePoints,
+  germanDay,
+  pointAt,
+  pointFacts,
+  pointsDeferred,
+} from '../src/point-facts.mjs';
+import { groundFacts, publishedValue } from '../src/plot-finder.mjs';
 
 const section = (label, colour, said) => `<div><p>${label}</p><p>${colour}</p></div><p>${said}</p>`;
 const PAGE = [
@@ -118,4 +124,38 @@ test('only exact places are asked; the object page pin is one', () => {
   const lot = offer({ map_point, aftersale: '2030-01-01' });
   assert.equal(exactPlace(lot), map_point);
   assert.deepEqual(shownOffers([lot]), [lot]);
+});
+
+test('the day is the German one and side searches leave pages for the report', async () => {
+  assert.equal(germanDay(new Date('2030-01-01T23:12:00Z')), '2030-01-02');
+  assert.equal(germanDay(new Date('2030-07-01T21:59:00Z')), '2030-07-01');
+  const dir = mkdtempSync(join(tmpdir(), 'points-'));
+  const fetcher = async () => ({ text: PAGE });
+  const at = (i) => ({ lat: 52 + i / 1000, lon: 11 });
+  configurePoints({ dir, pauseMs: 0, today: '2030-01-01', per_day: 2 });
+  await pointAt(at(0), fetcher);
+  await pointAt(at(1), fetcher);
+  await assert.rejects(pointAt(at(2), fetcher), { code: 'LIMIT' });
+  configurePoints({ dir, pauseMs: 0, today: '2030-01-01' });
+  assert.equal((await pointAt(at(2), fetcher)).parcel, '938');
+  configurePoints({ dir: null });
+});
+
+test('without a point page the state services still tell about the ground', async () => {
+  const square = [0, 0, 30, 0, 30, 30, 0, 30, 0, 0];
+  const ring = [0, 1, 2, 3, 4].map((i) => [500000 + square[2 * i], 5700000 + square[2 * i + 1]]);
+  const plot = { parcel: { rings: [ring] }, spot: [500015, 5700015] };
+  // A plane that falls 30 m on 100 m towards the west; the flood service is down.
+  const hill = async (url) => {
+    const e = /SUBSET=E\((\d+)/.exec(url)?.[1];
+    if (!e) throw new Error('Dienst nicht erreichbar');
+    return { text: String((Number(e) - 499000) * 0.3) };
+  };
+  const facts = await groundFacts('he', plot, hill);
+  assert.ok(Math.abs(facts.slope_pct - 30) < 2);
+  assert.match(facts.faults.join(' '), /^Steilhang/);
+  const down = async () => {
+    throw new Error('Dienst nicht erreichbar');
+  };
+  assert.deepEqual(await groundFacts('he', plot, down), { slope_pct: null, faults: [] });
 });

@@ -659,6 +659,7 @@ export function applyCheck(o, c, today) {
     ...(m?.slope_pct != null ? { slope_pct: m.slope_pct } : {}),
     ...(c.matches.length === 1 ? { spot: spotOf(o.state, c.matches[0]) } : {}),
     ...(c.spot ? { spot: c.spot } : {}),
+    ...(c.ground_slope_pct != null ? { slope_pct: c.ground_slope_pct } : {}),
   });
   if (o.reasons.some((r) => CLOSED.test(r))) delete o.checked_at;
   return o;

@@ -22,6 +22,8 @@ const { values } = parseArgs({
   },
 });
 const { findPlots, markNew, plotsMarkdown } = await import('../src/plot-finder.mjs');
+const { configurePoints, POINT } = await import('../src/point-facts.mjs');
+configurePoints({ per_day: POINT.others_per_day });
 const found = await findPlots({
   budget_eur: Number(values.budget),
   pages: Number(values.pages),

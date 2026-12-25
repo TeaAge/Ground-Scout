@@ -773,10 +773,7 @@ export function judgePlot({
   const worst = [...matches].sort((a, b) => a.value.eur_m2 - b.value.eur_m2)[0];
   const textCount = faults.length;
   if (matches.length === 1) {
-    if (worst.slope_pct >= PLOT_FINDER.steep_pct)
-      faults.push(
-        `Steilhang: ${worst.slope_pct} % Gefälle. Bauen wird teuer, der Richtwert gilt nicht.`,
-      );
+    if (worst.slope_pct >= PLOT_FINDER.steep_pct) faults.push(steep(worst.slope_pct));
     if (worst.zoned === false)
       faults.push('Im Flächennutzungsplan keine Baufläche: Der Richtwert gilt hier nicht.');
     if (worst.flood?.length) faults.push(`Hochwasserfläche: ${worst.flood.join(', ')}.`);
@@ -1019,6 +1016,25 @@ export function samePlots(cards) {
   });
 }
 
+const steep = (pct) => `Steilhang: ${pct} % Gefälle. Bauen wird teuer, der Richtwert gilt nicht.`;
+
+// What the state's own services say about the one parcel found, even while its value is open.
+export async function groundFacts(state, { parcel, spot }, fetcher) {
+  const facts = { slope_pct: null, faults: [] };
+  const ask = async (job) => {
+    try {
+      return await job();
+    } catch {
+      return null;
+    }
+  };
+  facts.slope_pct = (await ask(() => parcelSlope(state, parcel, fetcher))) ?? null;
+  const flood = await ask(() => floodAt(state, spot, fetcher));
+  if (facts.slope_pct >= PLOT_FINDER.steep_pct) facts.faults.push(steep(facts.slope_pct));
+  if (flood?.length) facts.faults.push(`Hochwasserfläche: ${flood.join(', ')}.`);
+  return facts;
+}
+
 export async function checkPlots(
   all,
   { budget_eur = 30000, fetcher = fetchPublic, pauseMs = 400 } = {},
@@ -1076,7 +1092,7 @@ export async function checkPlots(
           candidates.push({ offer, matches, verdict: 'UNKNOWN', reasons: [reason] });
           return;
         }
-        if (near.length === 1) single = fromUTM(spots[0], zoneOf(offer.state));
+        if (near.length === 1) single = { parcel: near[0][0], spot: spots[0] };
         const value = near.length && (await buildingValue(offer.state, spots[0], fetcher));
         if (value)
           matches.push(
@@ -1086,7 +1102,7 @@ export async function checkPlots(
         for (const parcels of found) {
           const [parcel] = parcels;
           const spot = centre([parcel]);
-          if (found.length === 1) single = fromUTM(spot, zoneOf(offer.state));
+          if (found.length === 1) single = { parcel, spot };
           const value = await buildingValue(offer.state, spot, fetcher);
           if (value) matches.push({ parcel, parcels, spot, value });
         }
@@ -1115,14 +1131,18 @@ export async function checkPlots(
     } catch (e) {
       const closed = e.point ? e.message : closedNote(e, 'Kataster/Richtwert', offer.state);
       if (closed) {
-        const faults = textFaults(offer);
+        const ground = e.point && single && (await groundFacts(offer.state, single, fetcher));
+        const faults = [...textFaults(offer), ...(ground?.faults ?? [])];
         const verdict = faults.length ? 'REJECT' : 'UNKNOWN';
         candidates.push({
           offer,
           matches: [],
           verdict,
           reasons: [closed, ...faults],
-          ...(e.point && single && { spot: single }),
+          ...(ground && {
+            spot: fromUTM(single.spot, zoneOf(offer.state)),
+            ground_slope_pct: ground.slope_pct,
+          }),
         });
       } else errors.push({ url, error: String(e.message || e).slice(0, 200) });
       return;

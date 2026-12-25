@@ -23,6 +23,8 @@ const { values } = parseArgs({
   },
 });
 const { watch, watchMarkdown } = await import('../src/watch.mjs');
+const { configurePoints, POINT } = await import('../src/point-facts.mjs');
+configurePoints({ per_day: POINT.others_per_day });
 const memory = join(values.dir, 'gemeldet.json');
 const known = existsSync(memory) ? JSON.parse(readFileSync(memory, 'utf8')) : [];
 const found = await watch({
