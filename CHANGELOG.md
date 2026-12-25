@@ -4,6 +4,7 @@ Neueste Änderungen zuerst. Ältere Prüfberichte liegen in [docs/archiv](docs/a
 
 ## Investitionssuche für kleine Budgets
 
+- Thüringen: Nennt ein Angebot nur Dorf und Fläche, liest das Werkzeug die Lage des Dorfs aus den Richtwertzonen und sucht dort das passende Flurstück, auch als Paar aus einem geteilten alten Flurstück (`src/village-parcels.mjs`).
 - `market` lehnt Auktionslose ab, deren gedruckter Katalog älter als vier Monate ist: Portale zeigen sie noch ein Jahr mit dem alten Startpreis.
 - Gerichtslose ohne Flurstücksnummer werden in Brandenburg, Sachsen und Mecklenburg-Vorpommern auch 10 km um den Punkt der Quelle gesucht: ab 5.000 m² bei genau gleicher Fläche und passender Nutzung, kleinere nur mit genanntem Ortsteil. Der Punkt liegt oft im falschen Dorf.
 - Unbebaute Gerichtslose ohne bestätigtes Flurstück werden in Thüringen und Brandenburg am niedrigsten Baulandwert des Ortsteils gemessen und erscheinen in der Liste der Gerichtslose.

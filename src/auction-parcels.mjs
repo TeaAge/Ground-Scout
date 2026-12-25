@@ -46,6 +46,7 @@ import {
   textFaults,
   zonedFor,
 } from './plot-finder.mjs';
+import { villageMatch, villageOf, villageParcels } from './village-parcels.mjs';
 import { DEFERRED, EXHAUSTED, FLOOD_NOTE, germanDay, homeValue, pointAt } from './point-facts.mjs';
 
 export const AUCTION_PARCELS = {
@@ -815,8 +816,17 @@ async function facts(o, stated, fetcher, from = null, districts = null) {
       );
       found = parcelBySizeWide(readParcels(wide.text ?? ''), o, spot) ?? found;
     }
+    // The village search reads building zones only, so it says nothing about fields and woods.
+    const village = !found.parcel && !OPEN_LAND[o.kind] && !partOfArea(o) && villageOf(o);
+    const there = village && (await villageParcels(village, fetcher));
+    const hits = there ? villageMatch(there, o) : [];
+    if (hits.length === 1) {
+      const [x, y] = centre(hits[0]);
+      found = { parcel: hits[0][0], more: hits[0].slice(1) };
+      found.by_size_m = Math.round(Math.hypot(x - spot[0], y - spot[1]));
+    }
     if (!found.parcel) return { why: found.why };
-    parcels.push(found.parcel);
+    parcels.push(found.parcel, ...(found.more ?? []));
     ({ by_size_m } = found);
   }
   // Parcels with a size first: they tell the district code where the service names none.

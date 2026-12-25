@@ -33,6 +33,7 @@ import { fetchPublic } from './network.mjs';
 import { withAge, youngerThan } from './offer-age.mjs';
 import { homeValue, pointAt } from './point-facts.mjs';
 import { nameDistricts, zoningStore } from './hesse-zoning.mjs';
+import { villageMatch, villageOf, villageParcels } from './village-parcels.mjs';
 
 export const PLOT_FINDER = {
   // Auctions in the east bring 47 to 80 % of the official value; a private seller does no better.
@@ -653,7 +654,18 @@ async function parcelsOffered(offer, fetcher) {
     const found = await placesAround(offer, spot, said, fetcher);
     if (found.length) return found;
   }
-  // Thuringia does not filter by size, so only the surroundings of the village centre are read.
+  // Thuringia does not filter by size: the village the advert names is read, else only the
+  // surroundings of the postcode's middle.
+  const village = offer.point ? null : villageOf(offer);
+  const there = village && (await villageParcels(village, fetcher));
+  if (there) {
+    const named = there.parcels.filter((p) => namedBy(said, p) && sameSize([p], offer.area_m2));
+    if (named.length) return likelyParcels(named, said).map((p) => [p]);
+    const fits = villageMatch(there, offer).filter((list) => buildable(list, offer.area_m2));
+    const single = fits.filter((list) => list.length === 1).flat();
+    const open = single.filter((p) => !builtOn(said, p));
+    return open.length ? likelyParcels(open, said).map((p) => [p]) : fits.filter((l) => l[1]);
+  }
   const url =
     offer.state === 'th'
       ? parcelsURL(offer.state, spot)

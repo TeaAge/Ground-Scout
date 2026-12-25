@@ -189,6 +189,8 @@ Zusätzlich `fragen.md`: höchstens 15 Angebote, bei denen eine Antwort des Verk
 
 Auktions- und Gerichtslose, die Flur und Flurstück nennen, werden im Kataster gesucht (BB, SN, MV, TH, HE, NW; höchstens 60 Lose und 100 Abrufe je Host, 30 Tage wiederverwendet) und stehen mit Höchstgebot unter „Auktionen und Gericht mit geprüftem Flurstück“ (`src/auction-parcels.mjs`). In Hessen gibt es so nur Bauland-, keine Ackerwerte.
 
+In Thüringen findet `src/village-parcels.mjs` ein Flurstück auch ohne Nummer, wenn der Text das Dorf nennt und die Fläche dort genau einmal vorkommt (`plots`, `market`; keine Städte). Das bleibt ein Flächentreffer: Nummer bestätigen lassen.
+
 „Baulandzone, Baurecht ungeklärt“ (auch in `kurz.md`): Die Richtwertkarte zählt das Flurstück zum Bauland, Text oder Kataster belegen kein Baurecht. Die Karte gibt keines; „Mit Baurecht bis“ gilt nur nach schriftlicher Auskunft des Bauamts.
 
 „Wiederholter Termin ohne Wertgrenzen“ (`src/lapsed-lots.mjs`): Lose ohne Wohnhaus bis 250.000 € Verkehrswert, weil auch ein Gebot im Budget den Zuschlag bekommen kann; „nötig ab … €/m²“ ist kein Höchstgebot, der Orientierungswert kein Beleg. `--stored` beurteilt die gespeicherten Prüfungen nach den aktuellen Regeln neu.
