@@ -1288,8 +1288,9 @@ export const SOURCES = {
       offers.push(...((await read.get(`${LGSA}${list}/`, lgsaCards)) ?? []));
     return offers;
   },
-  // The pages overlap: only two without anything new in a row end the list.
-  hlg: (read) => read.paged((n) => `${HLG}?seite=${n}`, hlgCards, 8, 0, null, 2),
+  // The server answers the last page but one with the first: only two pages without anything new in
+  // a row end the list, and short pages (5, 10 or 25 are offered) lose the fewest plots to it.
+  hlg: (read) => read.paged((n) => `${HLG}?anzperseite=5&seite=${n}`, hlgCards, 20, 0, null, 2),
   async 'zvg-pilot'(read, { fetcher, pauseMs }) {
     const { items, errors } = await courtLots({ fetcher, pauseMs: Math.min(pauseMs, 250) });
     read.errors.push(...errors.map((e) => ({ source: 'zvg-pilot', ...e })));
