@@ -4,6 +4,8 @@ Neueste Änderungen zuerst. Ältere Prüfberichte liegen in [docs/archiv](docs/a
 
 ## Investitionssuche für kleine Budgets
 
+- Grober Hang (25-m-Raster) für Länder ohne Höhendienst, vor allem Gärten in Baden-Württemberg.
+- Behoben: „nicht um ein Baugrundstück“ u. Ä. gilt nicht als bebaubar; Aufgeldsatz folgt dem Gebot (auch bei laufender Pacht); Bruchteilseigentum ohne Höchstgebot; kein Bauland-Ortswert bei bestätigtem Flurstück; Flur/Flurstück-Paare, „1 200 €“ und „165,568“ m² richtig gelesen; „Preis je Grundstück“ macht die Gesamtfläche unsicher.
 - Gärten ohne Hütte und ohne Recht darauf werden nur noch mit Gärten ohne Hütte verglichen.
 - `npm run market`: Auktions- und Gerichtslose mit Flur und Flurstück werden im Kataster gesucht (BB, SN, MV, TH, HE, NW) und bekommen ein Höchstgebot; Baulandwert nur, wenn der Text Bauland sagt; DIIA mit Gebotsschritt („Stand schon zu hoch“).
 - Behoben: zvnow-Werte mit einer Nachkommastelle wurden als 1 bis 9 € gelesen; symbolische Verkehrswerte gelten als „unklar“; versteckte Fehlermeldungen der DIIA-Seite sind kein Hinweis mehr.

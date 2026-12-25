@@ -6,7 +6,7 @@ import {
   leaseRent,
   monumentAt,
   PAID_FARMLAND,
-  premiumPct,
+  bidWithin,
   evaluateLand,
   saxonyValue,
 } from './auction-land.mjs';
@@ -21,6 +21,7 @@ import {
   toUTM,
   zoneOf,
 } from './cadastre.mjs';
+import { coarseNote } from './coarse-slope.mjs';
 import { lessFee, feeOf } from './commission.mjs';
 import { isParkingLot } from './court-details.mjs';
 import { farmPlaceValue } from './land-values.mjs';
@@ -116,10 +117,17 @@ export function statedParcels(o) {
   const p = patterns();
   for (const m of said.matchAll(p.row)) add(m[1], m[2], m[3], sqm(m[4]));
   for (const m of said.matchAll(p.lead)) add(m[3], m[2], m[1]);
-  for (const m of said.matchAll(p.before))
-    for (const n of numbersIn(m[2])) add(place, m[1], n.number, n.area_m2);
-  for (const m of said.matchAll(p.after))
-    for (const n of numbersIn(m[1])) add(place, m.at(-1), n.number, n.area_m2);
+  // "Flur 1, Flurstück 10, Flur 2, …": whichever form starts first owns its words.
+  const paired = [
+    ...[...said.matchAll(p.before)].map((m) => ({ m, list: m[2], section: m[1] })),
+    ...[...said.matchAll(p.after)].map((m) => ({ m, list: m[1], section: m.at(-1) })),
+  ].sort((a, b) => a.m.index - b.m.index);
+  let end = 0;
+  for (const { m, list, section } of paired) {
+    if (m.index < end) continue;
+    end = m.index + m[0].length;
+    for (const n of numbersIn(list)) add(place, section, n.number, n.area_m2);
+  }
   const numbered = new Set([...found.values()].map((x) => x.number));
   for (const m of said.matchAll(p.plain))
     for (const n of numbersIn(m[1]))
@@ -240,14 +248,23 @@ export function landUse(o, parcels) {
 }
 
 const BUILDABLE_WORD = /(?<!\p{L})(?:bauland|baugrundstück|bauplatz|baureif|bebaubar)/giu;
-const NEGATED = /(?<!\p{L})(?:kein\p{L}*|nicht|ohne)\s+(?:\p{L}+\s+){0,2}$/iu;
+// What stands before the word denies it or speaks of the neighbour.
+const NEGATED =
+  /(?<!\p{L})(?:(?:kein\p{L}*|nicht|ohne)\s+(?:\p{L}+\s+){0,2}|nicht\s+(?:um|als)\s+(?:\p{L}+\s+){0,3}|(?:angrenzend|anschließend|grenzt|direkt)\s+an\s+(?:\p{L}+\s+){0,2}|(?:neben|unweit)\s+(?:ein|dem|das|der)\p{L}*\s+(?:\p{L}+\s+)?)$/iu;
+// What follows it in the same clause: "Bauland ist es nicht", "zur Bebaubarkeit keine Angaben".
+const DENIED_AFTER =
+  /^\p{L}*(?:\s+\p{L}+){0,4}?\s+(?:nicht(?=\s*(?:$|[.,;:!?)]))|keine\s+(?:Angaben|Aussagen|Informationen)|zu\s+(?:erfragen|klären)|ungeklärt|unbekannt)(?!\p{L})/iu;
 const NEVER_BUILDABLE =
   /außenbereich|nicht bebaubar|unbebaubar|(?:flächennutzungs|bebauungs)plan[^.]{0,100}(?<!\p{L})wald|(?<!\p{L})wald\p{L}*[^.]{0,60}(?:flächennutzungs|bebauungs)plan/iu;
 // The advert itself has to say that one may build: a value zone alone proves nothing.
 export function saysBuildable(o) {
   const said = `${o.title} ${o.text}`;
   if (NEVER_BUILDABLE.test(said)) return false;
-  return [...said.matchAll(BUILDABLE_WORD)].some((m) => !NEGATED.test(said.slice(0, m.index)));
+  return [...said.matchAll(BUILDABLE_WORD)].some(
+    (m) =>
+      !NEGATED.test(said.slice(0, m.index)) &&
+      !DENIED_AFTER.test(said.slice(m.index + m[0].length)),
+  );
 }
 export const UNPROVEN = 'Liegt in Baulandzone, Bebaubarkeit aber nicht belegt.';
 
@@ -309,14 +326,17 @@ const court = (o) => o.price_kind === 'verkehrswert' || /zvg|zvnow/.test(o.sourc
 const BUILT_SAYS =
   /wohnhaus|wohngebäude|bebaut mit|scheune|stallgebäude|\bstall\b|landwirtschaftliche gebäude|gewerbehalle/i;
 
+// The lot is only a part of the ground: "1/2 Miteigentum", "die Hälfte des Grundstücks".
+const SHARE =
+  /miteigentumsanteil|1\/\d{1,2}[- ]anteil|ideelle[rn]? |(?<![\d/])\d\/\d{1,2}\s*-?\s*(?:mit)?eigentum|hälftige[nrsm]?\s+(?:\p{L}+\s+)?(?:mit)?(?:eigentum|anteil)|hälfte\s+(?:des|eines|an\s+(?:dem|einem))\s+(?:grundstück|flurstück|acker)\p{L}*(?!\s+(?:ist|sind|liegt|besteht|wird\s+als))/iu;
+
 // Reasons against any bid figure that no map can lift.
 function blockers(o) {
   const said = `${o.title} ${o.text}`;
   return [
     ...(o.court?.ko ?? []),
     ...(o.faults ?? []),
-    ...(/miteigentumsanteil|1\/\d{1,2}[- ]anteil|ideelle[rn]? /i.test(said) ||
-    o.court?.warnings?.some((w) => /Miteigentum/.test(w))
+    ...(SHARE.test(said) || o.court?.warnings?.some((w) => /Miteigentum/.test(w))
       ? ['Womöglich nur ein Anteil.']
       : []),
     ...(o.court?.built || BUILT_SAYS.test(said)
@@ -385,7 +405,7 @@ export function judgeLot(o, facts, { budget_eur = 30000 } = {}) {
       budget_eur,
     });
     const net = judged.max_price_eur;
-    max = net && premium !== 0 ? net / (1 + (premium ?? premiumPct(net)) / 100) : net;
+    max = net && premium !== 0 ? (premium ? net / (1 + premium / 100) : bidWithin(net)) : net;
     max = max ? Math.floor(max / 100) * 100 : null;
     const bad = [
       ...textFaults(o),
@@ -519,6 +539,7 @@ async function facts(o, stated, fetcher) {
       ? await ask('Denkmalkarte', () => monumentAt(point, fetcher))
       : null;
   return {
+    point,
     parcels,
     use,
     value,
@@ -552,6 +573,7 @@ export function applyParcelCheck(o, check) {
     delete o.value_source;
   }
   if (check.slope_pct != null) o.slope_pct = check.slope_pct;
+  if (check.spot) o.spot = check.spot;
   return o;
 }
 
@@ -592,7 +614,7 @@ export async function auctionParcelChecks(
       const check = found.why
         ? { status: 'nicht prüfbar', reasons: [found.why], parcels: [], max_bid_eur: null }
         : judgeLot(o, found, { budget_eur });
-      applyParcelCheck(o, { ...check, checked_at: today });
+      applyParcelCheck(o, { ...check, checked_at: today, spot: found.point });
     } catch (e) {
       if (e.code === 'LIMIT') {
         if (!full.has(e.message))
@@ -637,7 +659,7 @@ export function checkedSection(offers, shown = Infinity) {
   const rows = lots.slice(0, shown).map((o) => {
     const c = o.parcel_check;
     const asked = `${euro(o.price_eur)} ${ASKED[o.price_kind] ?? ''}${o.bid_eur ? `, Gebot ${euro(o.bid_eur)}` : ''}`;
-    return `| ${o.status} | [${safe(o.location ?? o.title)}](${o.url}) | ${num(c.area_m2)} m² | ${USE[c.use]} | ${c.value_eur_m2 ? `${num(c.value_eur_m2)} €/m²` : '–'} | ${c.max_bid_eur && o.status !== 'abgelehnt' ? euro(c.max_bid_eur) : '–'} | ${asked} | ${o.deadline ?? '–'} | ${safe(c.reasons.join(' ')).slice(0, 260)} |`;
+    return `| ${o.status} | [${safe(o.location ?? o.title)}](${o.url}) | ${num(c.area_m2)} m² | ${USE[c.use]} | ${c.value_eur_m2 ? `${num(c.value_eur_m2)} €/m²` : '–'} | ${c.max_bid_eur && o.status !== 'abgelehnt' ? euro(c.max_bid_eur) : '–'} | ${asked} | ${o.deadline ?? '–'} | ${safe([coarseNote(o.slope_coarse_pct), ...c.reasons].filter(Boolean).join(' ')).slice(0, 260)} |`;
   });
   return [
     '## Auktionen und Gericht mit geprüftem Flurstück',

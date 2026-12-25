@@ -1,15 +1,16 @@
 // Reads public classified lists and detail pages for the investment hunt.
 // robots.txt is always respected by fetchPublic; blocked pages are reported, not bypassed.
 import { parseHTML } from 'linkedom';
-import { clean, deNumber } from './core.mjs';
+import { AMOUNT, clean, deNumber, wholeNumber } from './core.mjs';
 import { postalLocation } from './geography.mjs';
 import { fetchPublic } from './network.mjs';
 
 const BASE = 'https://www.kleinanzeigen.de';
 
+const PRICE = new RegExp(String.raw`(?<![\d.])(${AMOUNT})\s*€`);
 const priceOf = (text) => {
-  const m = /(\d{1,3}(?:\.\d{3})+|\d+)\s*€/.exec(text || '');
-  return m ? deNumber(m[1]) : null;
+  const m = PRICE.exec(text || '');
+  return m ? wholeNumber(m[1]) || null : null;
 };
 
 export function classifiedURL({ category, code, term, page = 1 }) {
@@ -24,8 +25,8 @@ export function classifiedCards(html) {
     if (!href) return [];
     const parts = [...el.querySelectorAll('h2,h3,p,span')].map((x) => clean(x.textContent));
     const place = parts.find((t) => /^\d{5}\s+\p{L}/u.test(t)) || null;
-    const area = parts.find((t) => /^\d[\d.,]*\s*m²(?:\s*·.*)?$/.test(t));
-    const priceText = parts.find((t) => /^\d[\d.]*\s*€(?:\s*VB)?$/.test(t)) || '';
+    const area = parts.find((t) => /^\d[\d.,\s]*m²(?:\s*·.*)?$/.test(t));
+    const priceText = parts.find((t) => /^\d[\d.\s]*€(?:\s*VB)?$/.test(t)) || '';
     const geo = place ? postalLocation(place) : null;
     return [
       {
@@ -72,9 +73,9 @@ export function portalCards(html) {
         ),
         price_eur: priceOf(data('price').replace(/,\d\d\b/, '')),
         negotiable: false,
-        // "1.043" is one thousand and forty-three.
-        area_m2: /^\d{1,3}(\.\d{3})+$/.test(data('space'))
-          ? Number(data('space').replaceAll('.', ''))
+        // "1.043" and "165,568" group thousands; "82,5" is a decimal.
+        area_m2: /^\d{1,3}([.,]\d{3})+$/.test(data('space'))
+          ? Number(data('space').replace(/[.,]/g, ''))
           : Number(data('space').replace(',', '.')) || null,
         location: location || null,
         state: geo?.state ?? null,

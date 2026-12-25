@@ -502,7 +502,8 @@ async function zoneAtParcel(offer, fetcher, { budget_eur, cache, wide }) {
     );
   const zone = picked.map((p) => p.zone).sort((a, b) => a.eur_m2 - b.eur_m2)[0];
   const sure = found.length ? found.length === 1 && Boolean(found[0].numbered) : true;
-  return { ...result, ...judgeZone({ offer, zone, sure, budget_eur }) };
+  const spot = found.length === 1 ? spotOf(found[0].parcel) : found.length ? null : point;
+  return { ...result, ...judgeZone({ offer, zone, sure, budget_eur }), ...(spot && { spot }) };
 }
 
 const SAXONY = /(?:^|\.)sachsen\.de$/;

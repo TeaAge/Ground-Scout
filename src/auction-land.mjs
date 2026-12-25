@@ -357,6 +357,19 @@ export const PERMIT_FREE_M2 = {
 export const premiumPct = (price) =>
   price < 20000 ? 17.85 : price < 50000 ? 11.9 : price < 100000 ? 9.52 : 7.14;
 
+// The highest bid whose total with premium stays within `net`; the rate follows the bid.
+export function bidWithin(net, other = 0) {
+  for (const [from, rate] of [
+    [100000, 7.14],
+    [50000, 9.52],
+    [20000, 11.9],
+  ]) {
+    const bid = net / (1 + rate / 100 + other);
+    if (bid >= from) return bid;
+  }
+  return Math.min(net / (1.1785 + other), 19999);
+}
+
 // Land with a running lease: foreign garages or huts, allotments, ground leases, masts, adverts.
 // Hammer price over annual rent on lots sold by these houses (December 2026).
 export const LEASE_SALES = {
@@ -393,8 +406,7 @@ export function leaseDeal({ text, limit_eur, state }) {
     );
   // Bearable total cost is a multiple of the rent; premium, tax, notary and register come off.
   const all = rent * LEASE_SALES.bearable;
-  const share = premiumPct(all) / 100 + (TAX[state] ?? 0.065) + 0.02;
-  const max = Math.max(0, Math.floor(all / (1 + share) / 100) * 100);
+  const max = Math.max(0, Math.floor(bidWithin(all, (TAX[state] ?? 0.065) + 0.02) / 100) * 100);
   const sold = foreign ? LEASE_SALES.foreign : LEASE_SALES.own;
   const at = (factor) => Math.max(limit_eur, Math.round((rent * factor) / 100) * 100);
   const users =

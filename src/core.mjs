@@ -223,6 +223,10 @@ export const clean = (s) =>
   String(s ?? '')
     .replace(/\s+/g, ' ')
     .trim();
+// A German whole number, also "1 200"; after "Flurstück" or "Nr." a space parts two numbers.
+export const AMOUNT = String.raw`(?:(?<!(?:Nr\.?|Nummer|Flur|Flurstück|str\.|straße)\s*)\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?!\d)|\d{1,3}(?:\.\d{3})+|\d+)`;
+export const wholeNumber = (s) => Number(String(s).replace(/[.\s]/g, ''));
+
 export function deNumber(s) {
   const m = clean(s).match(/^-?\d[\d.\s]*(?:,\d{0,2})?/);
   if (!m) return null;

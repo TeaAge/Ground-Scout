@@ -140,6 +140,8 @@ Dazu kommen Sparkasse, BLB Brandenburg, das Zentrale Flächenmanagement Sachsen,
 
 Von Kleinanzeigen kommen Wald, Acker, Wiese, Garten und Lagerplatz dazu (höchstens 20 Abrufe, bis `seite:5`, ohne Preisfilter; Flächen und Pacht dort selbst nachlesen). Wald in Sachsen, Thüringen, Brandenburg und Mecklenburg-Vorpommern wird gemessen, wenn der Text Flurstück oder Koordinate nennt, sonst „Lage fehlt“. Verweigert ein Host (401, 403, 429, Captcha), ruft `src/network.mjs` ihn für den Rest des Laufs nicht mehr ab; betroffene Angebote bleiben ungeprüft.
 
+Hang ohne Landesdienst (`src/coarse-slope.mjs`, `market` und `gardens`): europäisches 25-m-Modell über `api.opentopodata.org` (1 Abruf je Sekunde, höchstens 30 je Lauf), nur für bestätigte Flurstücke oder genaue Koordinaten, die gezeigt würden. Ab 15 % Warnung, ab 25 % „Steilhang (grob)“: nicht unter „Zuerst ansehen“, Gärten mit dem vorsichtigen Wert. Nie allein eine Ablehnung.
+
 Aus zvg-pilot werden für Lose bis 50.000 € auch die Objektseiten gelesen (höchstens 120 je Lauf, Garagen, Gewerbe und unbebaute Lose im Budget zuerst, 30 Tage wiederverwendet; nur Fakten, kein Text). „Garagen und Stellplätze vor Gericht“ rechnet das Höchstgebot aus der Gutachtenmiete (Modell `auction-garages.mjs`, jedes Los einzeln); „angesetzt“ heißt nicht vermietet. `kurz.md` zeigt die drei wichtigsten Listen auf einer Seite.
 
 Zusätzlich `fragen.md`: höchstens 15 Angebote, bei denen eine Antwort des Verkäufers viel ändern kann, mit Fragetext zum Kopieren. Keine Empfehlung; das Werkzeug verschickt nichts.

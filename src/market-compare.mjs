@@ -1,5 +1,6 @@
 // Rough yardsticks for offers without a parcel: official values and state means. None of them is
 // a verdict or a highest price; only a rent named in a garage advert leads to one.
+import { coarseNote, steep } from './coarse-slope.mjs';
 import { feeOf } from './commission.mjs';
 import { brandenburgValue, farmlandValue, saxonyValue } from './auction-land.mjs';
 import { evaluateForest, findForestLot, mapBytes, readStand } from './forest.mjs';
@@ -176,6 +177,7 @@ export async function gardenChecks(offers, { budget_eur, fetcher, pauseMs, error
       return;
     }
     const found = await checkGarden(o, ask, budget_eur);
+    if (found.matches?.length === 1) o.spot = found.matches[0].at;
     const verdict = { PASS: 'MAX_BID', MAX_BID: 'MAX_BID', UNKNOWN: 'UNKNOWN', REJECT: 'REJECT' };
     Object.assign(
       o,
@@ -189,6 +191,15 @@ export async function gardenChecks(offers, { budget_eur, fetcher, pauseMs, error
       }),
       { checked_at: today },
     );
+    // The value "on a slope or overgrown", should the coarse heights show one.
+    if (o.max_price_eur)
+      o.max_steep_eur = assess(o, {
+        verdict: 'MAX_BID',
+        reasons: [],
+        max_price_eur: found.max_price_poor_eur,
+        commission_included: true,
+        matches: found.matches,
+      }).max_price_eur;
   });
 }
 
@@ -199,6 +210,7 @@ export function applyZone(o, found, today) {
     max_price_eur: null,
     checked_at: today,
     reasons: [...found.reasons, ...gardenNotes(o)],
+    ...(found.spot ? { spot: found.spot } : {}),
   });
   // Land for recreation homes is no yardstick for a garden.
   if (!found.zone_kind || found.zone_kind === 'erholung') return o;
@@ -384,6 +396,7 @@ export const worthALook = (o) =>
   !o.parcel_doubt &&
   !o.place_conflict &&
   !o.faults?.length &&
+  !steep(o.slope_coarse_pct) &&
   !KNOCKOUT.test(`${o.title} ${o.text} ${o.note ?? ''}`);
 
 // What has to be cleared first and can be read from the advert.
@@ -391,6 +404,7 @@ export function hintsOf(o) {
   const said = `${o.title} ${o.text ?? ''}`;
   return [
     ...courtHints(o),
+    coarseNote(o.slope_coarse_pct),
     o.stale && `alter Stand (zuletzt gelesen ${o.seen_at})`,
     /verpachtet|pachtvertrag|\bpächter/i.test(said) && 'verpachtet: Laufzeit und Kündigung prüfen',
     /teilfläche|teilstück|noch (?:zu )?(?:vermess|abzutrenn|teil)/i.test(said) &&

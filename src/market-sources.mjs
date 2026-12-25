@@ -3,7 +3,7 @@
 import { parseHTML } from 'linkedom';
 import { bimaPage } from './adapters.mjs';
 import REGIONS from './classified-regions.json' with { type: 'json' };
-import { clean, deNumber, withoutNoLeasehold } from './core.mjs';
+import { AMOUNT, clean, deNumber, wholeNumber, withoutNoLeasehold } from './core.mjs';
 import { appraisalOf, isUnitShare } from './court-details.mjs';
 import { courtLots, parseCourtLot } from './court-flats.mjs';
 import { neighbourPostcode, postalLocation, stateAt, stateNear } from './geography.mjs';
@@ -37,13 +37,16 @@ export const LANDS = [
 const STRICT = { robots_policy: 'respect' };
 const ONE_PAGE = { ...STRICT, detail: true };
 const REFUSED = /\b(?:401|403|429)\b|captcha/i;
+const AREA = new RegExp(String.raw`(?<![\d.,])(${AMOUNT})(?:,(\d+))?\s*(?:m²|m2\b|qm\b)`, 'i');
 const area = (text) => {
-  const m = /(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d+))?\s*(?:m²|m2\b|qm\b)/i.exec(text ?? '');
-  return m ? Number(`${m[1].replaceAll('.', '')}.${m[2] ?? 0}`) || null : null;
+  const m = AREA.exec(text ?? '');
+  return m ? Number(`${wholeNumber(m[1])}.${m[2] ?? 0}`) || null : null;
 };
 // A size in running text: m², ha or Ar. Several different sizes, a range or a minimum give none.
-const SIZE_IN_TEXT =
-  /(?<![\d.,])(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d+))?\s*(m²|m2(?![\d\p{L}])|qm(?!\p{L})|Quadratmeter|ha(?!\p{L})|Hektar|Ar(?!\p{L}))/gu;
+const SIZE_IN_TEXT = new RegExp(
+  String.raw`(?<![\d.,])(${AMOUNT})(?:,(\d+))?\s*(m²|m2(?![\d\p{L}])|qm(?!\p{L})|Quadratmeter|ha(?!\p{L})|Hektar|Ar(?!\p{L}))`,
+  'gu',
+);
 const NOT_THE_LAND =
   /(?:wohn|nutz|verkaufs|hallen|dach|geschoss|gewerbe)fläche\W{0,15}(?:\p{L}+\W{1,3}){0,2}$/iu;
 export function freeArea(text) {
@@ -62,16 +65,17 @@ export function freeArea(text) {
       return null;
     const unit = m[3].toLowerCase();
     const factor = unit === 'ha' || unit === 'hektar' ? 10_000 : unit === 'ar' ? 100 : 1;
-    const size = Number(`${m[1].replaceAll('.', '')}.${m[2] ?? 0}`) * factor;
+    const size = Number(`${wholeNumber(m[1])}.${m[2] ?? 0}`) * factor;
     if (size >= 5) sizes.push(size);
   }
   if (!sizes.length || Math.max(...sizes) > Math.min(...sizes) * 1.01) return null;
   return Math.round(Math.max(...sizes));
 }
+// "5.703,8 €" has one decimal; the digits after the comma are never the price.
+const EURO = new RegExp(String.raw`(?<![\d.,])(${AMOUNT})(?:,(?:\d{1,2}|-))?\s*(?:€|EUR)`, 'i');
 export const euro = (text) => {
-  // "5.703,8 €" has one decimal; the digits after the comma are never the price.
-  const m = /(?<![\d.,])(\d{1,3}(?:\.\d{3})+|\d+)(?:,(?:\d{1,2}|-))?\s*(?:€|EUR)/i.exec(text ?? '');
-  return m ? Number(m[1].replaceAll('.', '')) : null;
+  const m = EURO.exec(text ?? '');
+  return m ? wholeNumber(m[1]) : null;
 };
 const dom = (html) => parseHTML(String(html ?? '')).document;
 const postcodeOf = (text) => /\b(?!00000)\d{5}\b/.exec(text ?? '')?.[0] ?? null;

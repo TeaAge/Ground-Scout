@@ -1,6 +1,9 @@
 // Reads many plot sources in one run, merges the offers and checks what the data allows.
 // A start price or a court value is never treated as a price one can buy at.
+import { centre, fromUTM, zoneOf } from './cadastre.mjs';
+import { COARSE, coarseNote, coarseSlopes, steep } from './coarse-slope.mjs';
 import { feeOf, lessFee } from './commission.mjs';
+import { exactPoint } from './zone-gardens.mjs';
 import { neighbourPostcode, postalLocation } from './geography.mjs';
 import {
   addCourtDetails,
@@ -26,6 +29,7 @@ import {
   judgeGarage,
   localValues,
   districtsOf,
+  worthALook,
 } from './market-compare.mjs';
 import {
   AUCTION_PARCELS,
@@ -532,6 +536,44 @@ export function assess(o, result) {
   };
 }
 
+// The middle of a matched parcel, where its border was read.
+function spotOf(state, { parcel, parcels = [parcel] }) {
+  const ringed = parcels.filter((p) => p?.rings?.length);
+  return ringed.length ? fromUTM(centre(ringed), zoneOf(state)) : undefined;
+}
+
+// Heights for the states without a slope service, only where the result would be shown.
+export async function coarseSlopeChecks(offers, { fetcher, pauseMs, errors, log = () => {} }) {
+  const open = offers
+    .map((o) => ({ o, at: o.spot ?? exactPoint(o) }))
+    .filter(
+      ({ o, at }) =>
+        at?.lat &&
+        o.status !== 'abgelehnt' &&
+        o.slope_pct == null &&
+        o.slope_coarse_pct === undefined &&
+        !COARSE.states_with_service.includes(o.state) &&
+        (o.max_price_eur || o.parcel_check?.max_bid_eur || o.zone_kind || worthALook(o)),
+    );
+  log(`Grober Hang für ${open.length} Flächen`);
+  const found = await coarseSlopes(
+    open.map(({ o, at }) => ({ ...at, area_m2: o.area_m2 })),
+    { fetcher, pauseMs, errors },
+  );
+  open.forEach(({ o }, i) => {
+    if (found[i] !== undefined) applyCoarseSlope(o, found[i]);
+  });
+}
+
+// Steep ground takes the cautious garden value; a coarse figure alone never rejects.
+export function applyCoarseSlope(o, pct) {
+  o.slope_coarse_pct = pct;
+  if (!steep(pct) || o.max_steep_eur === undefined || !o.max_price_eur) return o;
+  o.max_price_eur = o.max_steep_eur && Math.min(o.max_price_eur, o.max_steep_eur);
+  if (!o.max_price_eur) Object.assign(o, { status: 'nicht prüfbar', max_price_eur: null });
+  return o;
+}
+
 // Puts the result of a parcel check onto the offer.
 export function applyCheck(o, c, today) {
   const m = c.matches.length === 1 ? c.matches[0] : null;
@@ -545,6 +587,7 @@ export function applyCheck(o, c, today) {
     ...(c.cautious_eur_m2 ? { value_cautious: true } : {}),
     ...(c.value_area_m2 != null ? { value_area_m2: c.value_area_m2 } : {}),
     ...(m?.slope_pct != null ? { slope_pct: m.slope_pct } : {}),
+    ...(c.matches.length === 1 ? { spot: spotOf(o.state, c.matches[0]) } : {}),
   });
   if (o.reasons.some((r) => CLOSED.test(r))) delete o.checked_at;
   return o;
@@ -770,6 +813,7 @@ export async function scanMarket({
   const court_parking = courtParking(all, offers, budget_eur);
   const court_packages = judgeCourtPackages(court_parking, all, { budget_eur });
   finishOffers(offers);
+  if (lookups) await coarseSlopeChecks(offers, { fetcher, pauseMs, errors, log });
   return {
     budget_eur,
     scanned_at: today,
@@ -862,6 +906,8 @@ export function placeValue(o) {
     o.kind !== 'bauplatz' ||
     o.status !== 'nicht prüfbar' ||
     o.value_eur_m2 ||
+    // A confirmed parcel without a value is not set against the building land of the village.
+    o.parcel_check?.parcels.length ||
     o.faults?.length ||
     !PRICED_KINDS.includes(o.price_kind) ||
     !(o.price_eur > 0 && o.area_m2 >= 100) ||
@@ -880,12 +926,29 @@ export function placeValue(o) {
   return o;
 }
 
+// "Festpreis je Grundstück, rund 800 m²" beside a total of 1600 m²: the size is not the price's.
+const PER_PLOT = /(?:preis\s*(?:\/|je|pro)\s*|je\s+)grundstück/i;
+function severalPlots(o) {
+  const said = `${o.title} ${o.text}`;
+  return (
+    PER_PLOT.test(said) &&
+    [...said.matchAll(/(\d{1,3}(?:\.\d{3})+|\d+)\s*(?:m²|m2|qm)/gi)].some(
+      (m) => Number(m[1].replaceAll('.', '')) < o.area_m2 * 0.75,
+    )
+  );
+}
+
 // What follows from the text and the yardsticks alone, without any request.
 export function finishOffers(offers) {
   for (const o of offers) {
     const out = CLAIM_ONLY.test(`${o.title} ${o.text}`) ? NO_TITLE : noAccess(o) ? NO_WAY : null;
     if (out) Object.assign(o, { status: 'abgelehnt', max_price_eur: null, reasons: [out] });
     applyCourt(o);
+    if (o.area_m2 && severalPlots(o)) {
+      o.area_unsure = true;
+      if (/Höchst|knapp|besteht/.test(o.status ?? ''))
+        Object.assign(o, { status: 'nicht prüfbar', max_price_eur: null });
+    }
     if (o.kind === 'garage' && unreadCourt(o) && /Höchst/.test(o.status))
       Object.assign(o, { status: 'nicht prüfbar', max_price_eur: null, reasons: [UNREAD_COURT] });
     const hammer = expectedHammer(o);
@@ -975,6 +1038,9 @@ const KEPT = [
   'value_cautious',
   'value_area_m2',
   'slope_pct',
+  'slope_coarse_pct',
+  'spot',
+  'max_steep_eur',
   'parcel_doubt',
   'local_value',
   'forest_max_eur',
@@ -1132,6 +1198,7 @@ function row(o, median) {
     o.forest_max_eur != null ? `Waldmessung: höchstens ${euro(o.forest_max_eur)}` : null,
     o.value_eur_m2 ? `Richtwert ${o.value_eur_m2} €/m²` : null,
     o.slope_pct != null ? `Hang ${o.slope_pct} %` : null,
+    coarseNote(o.slope_coarse_pct),
     o.deadline ? `Termin ${o.deadline}` : null,
     o.area_unsure ? 'Fläche aus dem Text, unsicher' : null,
     o.compare?.text,

@@ -1,5 +1,6 @@
 // Searches all of Baden-Württemberg for cheap garden plots whose parcel lies in an area where a
 // garden house is allowed, and says what such a plot must be worth for its price to pay.
+import { coarseNote, coarseSlopes, steep } from './coarse-slope.mjs';
 import { fromUTM } from './cadastre.mjs';
 import { paidPrices, parseGarden, valueModel } from './garden-deals.mjs';
 import { buildingsOn, landOf, planned } from './garden-zones.mjs';
@@ -392,6 +393,7 @@ export async function findGardens({
       errors.push({ url, error: String(e.message || e).slice(0, 200) });
     }
   }
+  await coarseGardenSlopes(candidates, zones.out, { fetcher, pauseMs, errors });
   const rank = { PASS: 0, MAX_BID: 1, UNKNOWN: 2, REJECT: 3 };
   const named = (c) => (c.matches.length === 1 && c.matches[0].kind ? 0 : 1);
   candidates.sort(
@@ -406,6 +408,32 @@ export async function findGardens({
     ...(states.length ? { zones: zones.out, zone_wanted: zones.wanted } : {}),
     errors,
   };
+}
+
+// Shown gardens with one confirmed spot get a rough slope; steep ground takes the cautious value.
+export async function coarseGardenSlopes(candidates, zoned, options) {
+  const open = [
+    ...candidates
+      .filter((c) => c.verdict !== 'REJECT' && c.matches.length === 1)
+      .map((c) => ({ c, at: c.matches[0].at, area_m2: c.offer.area_m2 })),
+    ...zoned
+      .filter((c) => c.spot && (c.list || c.max_price_eur))
+      .map((c) => ({ c, at: c.spot, area_m2: c.offer.area_m2 })),
+  ].filter((x) => x.at);
+  const found = await coarseSlopes(
+    open.map(({ at, area_m2 }) => ({ ...at, area_m2 })),
+    options,
+  );
+  open.forEach(({ c }, i) => {
+    const pct = found[i];
+    if (pct === undefined) return;
+    c.slope_coarse_pct = pct;
+    const note = coarseNote(pct);
+    if (note) c.reasons = [...c.reasons, note];
+    if (!steep(pct)) return;
+    if (c.max_price_poor_eur != null) c.max_price_eur = c.max_price_poor_eur;
+    if (c.list === 'Zuerst ansehen') c.list = 'Lohnt eine Rückfrage';
+  });
 }
 
 const NAMES = {
