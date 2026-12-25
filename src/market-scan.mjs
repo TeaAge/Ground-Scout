@@ -5,7 +5,9 @@ import {
   applyCourt,
   courtHints,
   isParkingLot,
+  judgeCourtPackages,
   judgeCourtParking,
+  PACKAGE,
 } from './court-details.mjs';
 import { notForBuilding, plotFaults } from './court-plots.mjs';
 import { SOURCES, reader, zvnowDetail } from './market-sources.mjs';
@@ -286,10 +288,12 @@ const MORE_FAULTS = [
   [/bebauung ist nicht möglich|nicht bebaubar/i, 'Laut Text nicht bebaubar.'],
   [/im außenbereich/i, 'Außenbereich.'],
   [/landschaftsschutzgebiet/i, 'Landschaftsschutzgebiet.'],
-  [/aneignungsrecht|herrenlos/i, 'Nur ein Aneignungsrecht, kein Eigentum.'],
   [/grunddienstbarkeit/i, 'Grunddienstbarkeit genannt: Inhalt prüfen.'],
   [/miteigentumsanteil/i, 'Miteigentumsanteil genannt: Was gehört allein?'],
 ];
+// Who buys this gets no land, only the right to claim it.
+const CLAIM_ONLY = /aneignungsrecht|herrenlos/i;
+const NO_TITLE = 'Nur ein Aneignungsrecht, kein Eigentum.';
 // Land without its own way in is of use to its neighbours only.
 const NO_ACCESS =
   /(?:\bkein(?:en|e)?|\bohne)\s+(?:(?:eigene|direkte|gesicherte|öffentliche|rechtlich)[nr]?\s+)*(?:zufahrt|zuwegung|straßenanbindung|anbindung an (?:das )?öffentliche|zugang(?!\s+(?:zu[mr]?|ins?)\s+(?:haus|gebäude|keller|garage|see|ufer|wasser|strom|netz|internet)))|gefangene[sn]?\s+(?:grundstück|lage)|(?:wegeerschließung|zuwegung|zufahrt)\s+(?:ist\s+|besteht\s+)?nicht\s+(?:vorhanden|gegeben|gesichert)/i;
@@ -377,7 +381,7 @@ export function reopen(o) {
 
 // Cheap against the official value, but the parcel is open: one question to the seller settles it.
 export const askBack = (offers) => {
-  const share = (o) => o.price_eur / (o.value_eur_m2 * o.area_m2);
+  const share = (o) => o.price_eur / (o.value_eur_m2 * (o.value_area_m2 ?? o.area_m2));
   return offers
     .filter(
       (o) =>
@@ -388,6 +392,7 @@ export const askBack = (offers) => {
         o.price_eur &&
         ['fest', 'start', 'mindest', 'verkehrswert'].includes(o.price_kind) &&
         share(o) <= MARKET.ask_share &&
+        !CLAIM_ONLY.test(`${o.title} ${o.text}`) &&
         !textFaults(o).length &&
         !noAccess(o),
     )
@@ -400,11 +405,23 @@ function askSection(offers) {
     const grounds = [
       o.parcel_doubt,
       ...o.reasons.filter(
-        (r) => r !== o.parcel_doubt && (PARCEL_GROUND.test(r) || /Flurstücke dieser Größe/.test(r)),
+        (r) =>
+          r !== o.parcel_doubt &&
+          (PARCEL_GROUND.test(r) ||
+            /Flurstücke dieser Größe|Treffern liegen im|nur Gefahrenkarte|^Überschwemmungsgebiet/.test(
+              r,
+            )),
       ),
       ...(o.faults ?? []),
     ];
-    return `| [${safe(o.title).slice(0, 70)}](${o.url}) | ${safe(o.location)} | ${euro(o.price_eur)} ${PRICE[o.price_kind]} | ${num(o.area_m2)} | ${num(o.value_eur_m2)} €/m² | ${safe([...new Set(grounds)].join(' '))} |`;
+    const value = [
+      `${num(o.value_eur_m2)} €/m²`,
+      o.value_cautious ? '(vorsichtig: niedrigster Wert im Ort)' : null,
+      o.value_area_m2 != null ? `auf ${num(o.value_area_m2)} m² ohne Wasser und Gehölz` : null,
+    ]
+      .filter(Boolean)
+      .join(' ');
+    return `| [${safe(o.title).slice(0, 70)}](${o.url}) | ${safe(o.location)} | ${euro(o.price_eur)} ${PRICE[o.price_kind]} | ${num(o.area_m2)} | ${value} | ${safe([...new Set(grounds)].join(' '))} |`;
   });
   return [
     '## Lohnt eine Rückfrage',
@@ -467,6 +484,21 @@ export function assess(o, result) {
     reasons: [...(flaws.length && status === 'nicht prüfbar' ? flaws : []), ...doubt, ...reasons],
     ...(doubt.length ? { parcel_doubt: doubt[0] } : {}),
   };
+}
+
+// Puts the result of a parcel check onto the offer.
+export function applyCheck(o, c, today) {
+  const m = c.matches.length === 1 ? c.matches[0] : null;
+  Object.assign(o, assess(o, c), {
+    checked_at: today,
+    ...(c.matches.length
+      ? { value_eur_m2: c.cautious_eur_m2 ?? Math.min(...c.matches.map((x) => x.value.eur_m2)) }
+      : {}),
+    ...(c.cautious_eur_m2 ? { value_cautious: true } : {}),
+    ...(c.value_area_m2 != null ? { value_area_m2: c.value_area_m2 } : {}),
+    ...(m?.slope_pct != null ? { slope_pct: m.slope_pct } : {}),
+  });
+  return o;
 }
 
 async function addAreas(offers, read, budget_eur) {
@@ -608,17 +640,7 @@ export async function scanMarket({
   );
   errors.push(...checked.errors.map((e) => ({ source: 'Richtwertprüfung', ...e })));
   const byURL = new Map(offers.map((o) => [o.url, o]));
-  for (const c of checked.candidates) {
-    const o = byURL.get(c.offer.url);
-    const m = c.matches.length === 1 ? c.matches[0] : null;
-    Object.assign(o, assess(o, c), {
-      checked_at: today,
-      ...(c.matches.length
-        ? { value_eur_m2: Math.min(...c.matches.map((x) => x.value.eur_m2)) }
-        : {}),
-      ...(m?.slope_pct != null ? { slope_pct: m.slope_pct } : {}),
-    });
-  }
+  for (const c of checked.candidates) applyCheck(byURL.get(c.offer.url), c, today);
   for (const o of todo.map((t) => byURL.get(t.url)))
     if (!o.checked_at && !checked.errors.some((e) => e.url === o.url))
       o.reasons = ['Von der Bauplatzprüfung nicht erfasst (Titel, Größe oder Verkaufsart).'];
@@ -630,6 +652,7 @@ export async function scanMarket({
     await forestChecks(offers, { budget_eur, fetcher, pauseMs, errors, today, log });
   }
   const court_parking = courtParking(all, offers, budget_eur);
+  const court_packages = judgeCourtPackages(court_parking, all, { budget_eur });
   finishOffers(offers);
   return {
     budget_eur,
@@ -639,6 +662,7 @@ export async function scanMarket({
     offers,
     court_above: courtAbove(all, budget_eur).map(applyCourt),
     court_parking,
+    court_packages,
     errors,
   };
 }
@@ -677,25 +701,38 @@ export const parkingRow = (r) =>
 export const PARKING_HEAD =
   '| Urteil | Ort | Verkehrswert | Miete je Monat | brutto/Jahr | Restnutzung | Höchstgebot | 5/10 / 7/10 | Termin | Link | Hinweis |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |';
 
-function parkingSection(rows) {
+export function packageLines(packages) {
+  if (!packages.length) return [];
+  const rows = packages.map((p) => {
+    const lots = p.urls.map((u, i) => `[${i + 1}](${u})`).join(' ');
+    return `| ${p.verdict} | ${safe(p.location)} | ${p.units} | ${euro(p.valuation_eur)} | ${p.max_bid_eur ? euro(p.max_bid_eur) : '–'} | ${p.deadline} | ${lots} | ${safe(p.notes.join(' '))} |`;
+  });
+  return [
+    `Zusätzlich als Paket (gleiches Gericht, Ort und Termin; feste Arbeitszeit und Fahrten einmal, je weiterem Los ${num(PACKAGE.extra_lot_hours)} Stunden). Gilt nur, wenn alle Lose zugeschlagen werden.`,
+    [
+      '| Urteil | Ort | Lose | Verkehrswert zusammen | Höchstgebot zusammen | Termin | Links | Hinweis |',
+      '| --- | --- | --- | --- | --- | --- | --- | --- |',
+      ...rows,
+    ].join('\n'),
+  ];
+}
+
+function parkingSection(rows, packages = []) {
   if (!rows.length) return [];
   const priced = rows.filter((r) => r.rent_running_eur_month || r.rent_appraised_eur_month);
   return [
     '## Garagen und Stellplätze vor Gericht',
     `${rows.length} Lose, ${priced.length} mit Miete (${rows.length - priced.length} ohne, in daten.json). Höchstgebot nach der strengen Regel mit der Miete aus dem Gutachten; Hausgeld unbekannt, 20 € im Monat angesetzt. „Angesetzt“ ist keine laufende Miete. Unter 5/10 gibt es im ersten Termin keinen Zuschlag (§ 85a ZVG), unter 7/10 kann ein Gläubiger ihn verhindern (§ 74a ZVG). Gutachten, Grundbuch und Hausgeld vor jedem Gebot lesen. Feste Arbeitszeit und Fahrten frisst bei einer einzelnen Garage einen großen Teil der Miete; mehrere am selben Ort verteilen sie (hier ist jedes Los einzeln gerechnet).`,
     ...(priced.length ? [[PARKING_HEAD, ...priced.map(parkingRow)].join('\n')] : []),
+    ...packageLines(packages),
   ];
 }
 
 // What follows from the text and the yardsticks alone, without any request.
 export function finishOffers(offers) {
   for (const o of offers) {
-    if (noAccess(o))
-      Object.assign(o, {
-        status: 'abgelehnt',
-        max_price_eur: null,
-        reasons: [NO_WAY],
-      });
+    const out = CLAIM_ONLY.test(`${o.title} ${o.text}`) ? NO_TITLE : noAccess(o) ? NO_WAY : null;
+    if (out) Object.assign(o, { status: 'abgelehnt', max_price_eur: null, reasons: [out] });
     applyCourt(o);
     const hammer = expectedHammer(o);
     delete o.compare;
@@ -752,6 +789,8 @@ const KEPT = [
   'max_price_eur',
   'reasons',
   'value_eur_m2',
+  'value_cautious',
+  'value_area_m2',
   'slope_pct',
   'parcel_doubt',
   'local_value',
@@ -840,7 +879,16 @@ function row(o, median) {
 const table = (list, medians) => [HEAD, ...list.map((o) => row(o, medians[o.kind]))].join('\n');
 
 export function marketMarkdown(
-  { budget_eur, stats, medians, offers, court_above = [], court_parking = [], errors },
+  {
+    budget_eur,
+    stats,
+    medians,
+    offers,
+    court_above = [],
+    court_parking = [],
+    court_packages = [],
+    errors,
+  },
   runs = [],
 ) {
   const today = new Date().toISOString().slice(0, 10);
@@ -894,7 +942,7 @@ export function marketMarkdown(
     'Scheitern knapp an der Regel; das Urteil bleibt.',
     near.join('\n') || 'Keines.',
     ...askSection(offers),
-    ...parkingSection(court_parking),
+    ...parkingSection(court_parking, court_packages),
     '| Quelle | gelesen | Grundstücke | im Budget | davon eigene | Fehler |\n| --- | --- | --- | --- | --- | --- |\n' +
       Object.entries(stats)
         .map(

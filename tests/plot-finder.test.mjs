@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { saxonyZones } from '../src/auction-land.mjs';
 import { readParcels } from '../src/cadastre.mjs';
 import {
+  wetArea,
+  buildingValue,
   checkPlots,
   exactSize,
   findParcels,
@@ -106,7 +109,7 @@ test('flood maps: names of the hits, and an unreadable answer is an error', asyn
   const hit = JSON.stringify({ results: [{ layerName: 'HQ100', attributes: { Klasse: '1' } }] });
   assert.deepEqual(await floodAt('sn', [1, 2], answer(hit)), ['HQ100']);
   assert.deepEqual(await floodAt('sn', [1, 2], answer('{"results":[]}')), []);
-  assert.equal(await floodAt('th', [1, 2], answer('')), null);
+  assert.equal(await floodAt('ni', [1, 2], answer('')), null);
   await assert.rejects(floodAt('sn', [1, 2], answer('{"error":{}}')));
   // Hesse: a small river missing from the hazard map still counts when it is fixed by decree.
   const asked = [];
@@ -405,4 +408,94 @@ test('another district of the named municipality is not another place', () => {
     '<ave:Flurstueck id="1"><ave:gemarkung>Oberweischlitz</ave:gemarkung><ave:gemeinde>Weischlitz</ave:gemeinde></ave:Flurstueck>',
   );
   assert.equal(read.municipality, 'Weischlitz');
+});
+
+test('areas fixed by decree are asked in every state with a service', async () => {
+  const esri = (layerName) => JSON.stringify({ results: [{ layerName, attributes: { id: '1' } }] });
+  const sn = async (url) => ({
+    text: url.includes('ueg_uegef')
+      ? esri('festgesetzte_Ueberschwemmungsgebiete')
+      : '{"results":[]}',
+  });
+  assert.match((await floodAt('sn', [1, 2], sn))[0], /Bauen verboten/);
+  const down = async (url) => {
+    if (url.includes('ueg_uegef')) throw new Error('down');
+    return { text: esri('HQ100') };
+  };
+  const names = await floodAt('sn', [1, 2], down);
+  assert.deepEqual([...names], ['HQ100']);
+  assert.match(names.unread, /nur Gefahrenkarte geprüft/);
+  const hit = {
+    br: '<FeatureInfoResponse><FIELDS OBJECTID="1"></FIELDS></FeatureInfoResponse>',
+    mv: "GetFeatureInfo results: Layer 'uesg' Feature 10",
+    th: '<wfs:FeatureCollection numberMatched="1"/>',
+  };
+  const none = {
+    br: '<FeatureInfoResponse></FeatureInfoResponse>',
+    mv: 'GetFeatureInfo results: Search returned no results.',
+    th: '<wfs:FeatureCollection numberMatched="0"/>',
+  };
+  for (const state of ['br', 'mv', 'th']) {
+    assert.match((await floodAt(state, [1, 2], answer(hit[state])))[0], /Bauen verboten/);
+    assert.deepEqual([...(await floodAt(state, [1, 2], answer(none[state])))], []);
+    assert.match((await floodAt(state, [1, 2], answer('<html/>'))).unread, /nicht geprüft/);
+  }
+});
+
+test('a zone for farmsteads outside every village is no value for open land', async () => {
+  const zone = (value, code, use) =>
+    `  Feature 1: \n    BODENRICHTWERT_TEXT = '${value}'\n    ENTWICKLUNGSZUSTAND_TEXT = 'Baureifes Land'\n    NUTZUNG = '${code}'\n    NUTZUNG_TEXT = '${use}'\n`;
+  const text = zone(5, 'ASB', 'bebaute Flächen im Außenbereich') + zone(40, 'W', 'Wohnbaufläche');
+  assert.deepEqual(
+    saxonyZones(text, 'building').map((z) => z.eur_m2),
+    [40],
+  );
+  // Mecklenburg-Vorpommern: the state's own layer overrules the public page.
+  const asked = [];
+  const mv = async (url) => {
+    asked.push(url);
+    return { text: "Layer 'bebaute_flaeche_im_aussenbereich' Feature 47182:" };
+  };
+  assert.equal(await buildingValue('mv', [386000, 6046000], mv), null);
+  assert.equal(asked.length, 1);
+});
+
+test('unconfirmed parcel: the lowest value in the place counts, water and woodland do not', () => {
+  const low = judgePlot({
+    offer: offer(),
+    matches: [match(80)],
+    budget_eur: 30000,
+    floor: { eur_m2: 11 },
+  });
+  assert.equal(low.cautious_eur_m2, 11);
+  // The caution alone rejects nothing: the parcel is still open.
+  assert.equal(low.verdict, 'UNKNOWN');
+  assert.ok(low.reasons.some((r) => /niedrigster Wert im Ort, 11 €/.test(r)));
+  const named = judgePlot({
+    offer: offer({ text: 'Flurstück 120/1' }),
+    matches: [match(80)],
+    budget_eur: 30000,
+    floor: { eur_m2: 11 },
+  });
+  assert.equal(named.cautious_eur_m2, undefined);
+  const uses = [
+    { use: 'Stehendes Gewässer', area_m2: 1474 },
+    { use: 'Gehölz', area_m2: 2757 },
+    { use: 'Wohnbaufläche', area_m2: 651 },
+  ];
+  assert.equal(wetArea({ area_m2: 4882 }, [{ uses }]), 4231);
+  assert.equal(wetArea({ area_m2: 900 }, [{ uses }]), 0);
+});
+
+test('a parcel with a house number is no hit for a plot found by its size', async () => {
+  const xml = (number, name, x) =>
+    `<ave:Flurstueck id="${number}"><ave:flstnrzae>${number}</ave:flstnrzae><ave:gemarkung>Ziegra</ave:gemarkung><ave:gemeinde>Stadt Musterdorf</ave:gemeinde><ave:flaeche>919</ave:flaeche><ave:lagebeztxt>${name}</ave:lagebeztxt><ave:tntxt>Wohnbaufläche;919</ave:tntxt><gml:posList>${x} 0 ${x + 30} 0 ${x + 30} 31 ${x} 31 ${x} 0</gml:posList></ave:Flurstueck>`;
+  const found = await findParcels(
+    { ...offer({ text: '', title: 'Bauplatz' }), location: '04720 Musterdorf' },
+    answer(xml('565', 'Am Weinberg 8', 0) + xml('281', 'Dorfstraße', 100)),
+  );
+  assert.deepEqual(
+    found.map(([p]) => p.number),
+    ['281'],
+  );
 });

@@ -1,7 +1,7 @@
 // The three lists worth acting on, on one page.
 import { courtHints } from './court-details.mjs';
 import { firstLookList, hintsOf } from './market-compare.mjs';
-import { askBack, PARKING_HEAD, parkingRow } from './market-scan.mjs';
+import { askBack, packageLines, PARKING_HEAD, parkingRow } from './market-scan.mjs';
 import { investSection, nearMisses } from './near-miss.mjs';
 
 const safe = (s) =>
@@ -36,7 +36,10 @@ function parkingShort(rows) {
     : 'Keine.';
 }
 
-export function marketShort({ scanned_at, offers, court_parking = [] }, runs = []) {
+export function marketShort(
+  { scanned_at, offers, court_parking = [], court_packages = [] },
+  runs = [],
+) {
   const invest = investSection(runs, { today: new Date().toISOString().slice(0, 10) });
   const near = [
     ...invest.near_list,
@@ -62,9 +65,19 @@ export function marketShort({ scanned_at, offers, court_parking = [] }, runs = [
       'Lohnt eine Rückfrage',
       askBack(offers)
         .slice(0, 10)
-        .map((o) => row(o, [o.parcel_doubt, ...courtHints(o)])),
+        .map((o) =>
+          row(
+            o,
+            [
+              o.value_cautious ? 'Vorsichtig: niedrigster Wert im Ort.' : null,
+              o.parcel_doubt,
+              ...courtHints(o),
+            ].filter(Boolean),
+          ),
+        ),
     ),
     '## Garagen und Stellplätze vor Gericht',
     parkingShort(court_parking),
+    ...packageLines(court_packages),
   ].join('\n\n');
 }

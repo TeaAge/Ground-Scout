@@ -196,7 +196,7 @@ export async function brandenburgValue({ lat, lon }, fetcher, kind, year = 2026)
   const wanted = kind === 'building' ? /Baureifes Land/ : /Landwirtschaftliche Fläche/i;
   const zones = text(answer)
     .split('Bodenrichtwertanzeige')
-    .filter((x) => wanted.test(x))
+    .filter((x) => wanted.test(x) && !(kind === 'building' && OUTSIDE.test(x)))
     .map((x) => ({
       eur_m2: number(/([\d.,]+) €\/m²/.exec(x)?.[1]),
       date: /Stichtag (\d\d\.\d\d\.\d{4})/.exec(x)?.[1] ?? null,
@@ -207,6 +207,9 @@ export async function brandenburgValue({ lat, lon }, fetcher, kind, year = 2026)
     .sort((a, b) => a.eur_m2 - b.eur_m2);
   return zones[0] ?? null;
 }
+
+// Zones for built-up spots outside every settlement (farmsteads) say nothing about open land.
+export const OUTSIDE = /(?<!\p{L})ASB(?!\p{L})|(?:Au(?:ß|ss)en)bereich/u;
 
 // Saxony answers per kind of land with plain text, one line per attribute.
 const SAXONY_VALUES = 'https://www.landesvermessung.sachsen.de/fp/httpproxy/svcdep/wms/boris_';
@@ -231,22 +234,63 @@ export async function saxonyValue({ lat, lon }, fetcher, kind, year = 2026) {
     FEATURE_COUNT: '10',
   });
   const { text: answer } = await fetcher(`${SAXONY_VALUES}${year}?${query}`);
-  if (/ServiceException/.test(answer ?? '')) throw new Error('Richtwerte nicht lesbar');
-  const zones = String(answer ?? '')
-    .split(/(?=^\s*Feature \d)/m)
-    .map((zone) => {
-      const get = (name) => new RegExp(`^\\s*${name} = '([^']*)'`, 'm').exec(zone)?.[1] || null;
-      return {
-        eur_m2: number(get('BODENRICHTWERT_TEXT') ?? ''),
-        date: get('STICHTAG_TXT'),
-        use: get('NUTZUNG_TEXT'),
-        state: get('ENTWICKLUNGSZUSTAND_TEXT'),
-      };
-    })
-    // Land that is only expected to become a building plot must not count as one.
-    .filter((z) => z.eur_m2 > 0 && (kind !== 'building' || /baureif/i.test(z.state ?? '')))
-    .sort((a, b) => a.eur_m2 - b.eur_m2);
+  const zones = saxonyZones(answer, kind);
   return zones[0] ?? null;
+}
+
+// The zones of one answer, cheapest first.
+export function saxonyZones(answer, kind) {
+  if (/ServiceException/.test(answer ?? '')) throw new Error('Richtwerte nicht lesbar');
+  return (
+    String(answer ?? '')
+      .split(/(?=^\s*Feature \d)/m)
+      .map((zone) => {
+        const get = (name) => new RegExp(`^\\s*${name} = '([^']*)'`, 'm').exec(zone)?.[1] || null;
+        return {
+          eur_m2: number(get('BODENRICHTWERT_TEXT') ?? ''),
+          date: get('STICHTAG_TXT'),
+          use: get('NUTZUNG_TEXT'),
+          state: get('ENTWICKLUNGSZUSTAND_TEXT'),
+          code: get('NUTZUNG'),
+        };
+      })
+      // Land that is only expected to become a building plot must not count as one.
+      .filter(
+        (z) =>
+          z.eur_m2 > 0 &&
+          (kind !== 'building' ||
+            (/baureif/i.test(z.state ?? '') && !OUTSIDE.test(`${z.code} ${z.use}`))),
+      )
+      .map(({ code: _, ...z }) => z)
+      .sort((a, b) => a.eur_m2 - b.eur_m2)
+  );
+}
+
+// All zones for building land that reach into a square of this half width around a spot.
+export async function saxonyZonesAround([x, y], fetcher, half = 1000, year = 2026) {
+  const layer = `brw_bauland_${year}`;
+  // One metre per pixel: the layer is hidden at small scales. RADIUS takes the whole square.
+  const pixels = String(half * 2);
+  const query = new URLSearchParams({
+    SERVICE: 'WMS',
+    VERSION: '1.3.0',
+    REQUEST: 'GetFeatureInfo',
+    LAYERS: layer,
+    QUERY_LAYERS: layer,
+    STYLES: '',
+    CRS: 'EPSG:25833',
+    BBOX: [x - half, y - half, x + half, y + half].map((n) => n.toFixed(0)).join(','),
+    WIDTH: pixels,
+    HEIGHT: pixels,
+    I: String(half),
+    J: String(half),
+    RADIUS: 'bbox',
+    FORMAT: 'image/png',
+    INFO_FORMAT: 'text/plain',
+    FEATURE_COUNT: '300',
+  });
+  const { text: answer } = await fetcher(`${SAXONY_VALUES}${year}?${query}`);
+  return saxonyZones(answer, 'building');
 }
 
 // Registered archaeological areas in Brandenburg. Digging there needs a permit and the builder

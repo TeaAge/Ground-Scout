@@ -4,6 +4,9 @@ Neueste Änderungen zuerst. Ältere Prüfberichte liegen in [docs/archiv](docs/a
 
 ## Investitionssuche für kleine Budgets
 
+- Bauplatzprüfung vorsichtiger: keine Außenbereichs-Zonen (ASB) für unbebaute Flächen; laut Kataster bebaute Flurstücke sind keine Treffer; bei unbestätigtem Flurstück in Sachsen der niedrigste Wert im Umkreis; ab 1.500 m² zählen Wasser, Gehölz und Wald nicht als Bauland; „Stadt“ im Gemeindenamen verwirft keine Ortsteile mehr.
+- Festgesetzte Überschwemmungsgebiete zusätzlich für Sachsen, Brandenburg, Thüringen und Mecklenburg-Vorpommern.
+- `npm run market`: ein bloßes Aneignungsrecht (herrenlos) wird abgelehnt; Garagen desselben Verfahrensorts und Termins werden auch als Paket gerechnet.
 - `npm run market`: neuer Abschnitt „Garagen und Stellplätze vor Gericht“ mit Höchstgebot; laufende und im Gutachten angesetzte Miete getrennt; bei Grundstücken mit Gebäude zählt die Miete nicht zur Fläche; verschiedene Aktenzeichen werden nicht mehr zusammengelegt; Gewerbe- und Lagerflächen aus zvg-pilot werden mitgelesen; ein Teileigentum gilt nicht mehr als bloßer Anteil.
 - `npm run market` liest für Lose bis 50.000 € den Gerichtstext aus der Objektseite von zvg-pilot (Fläche, Flurstück, Baulast, Erbbaurecht, Miteigentum, Teilungsversteigerung, Miete oder Pacht) und schreibt die drei wichtigsten Listen nach `kurz.md`.
 - Gemischt oder unklar genutzte Agrarflächen werden nur mit Grünland- oder Waldwert verglichen; fehlt er, gibt es keinen Vergleich.

@@ -645,3 +645,21 @@ test('zvnow counts real requests and names the states it did not read', async ()
   assert.match(read.errors.at(-1).error, /Nicht vollständig gelesen: .*thueringen/);
   assert.ok(read.errors.every((e) => e.limit));
 });
+
+test('a mere right to claim ownerless land is rejected on the text alone', () => {
+  const [o] = finishOffers([
+    {
+      url: 'https://example.org/1',
+      title: 'herrenlose Liegenschaft',
+      text: 'Angeboten wird das Aneignungsrecht.',
+      price_eur: 9500,
+      price_kind: 'fest',
+      area_m2: 2260,
+      status: 'nicht prüfbar',
+      reasons: [],
+      faults: [],
+    },
+  ]);
+  assert.equal(o.status, 'abgelehnt');
+  assert.match(o.reasons[0], /Aneignungsrecht/);
+});

@@ -8,7 +8,9 @@ import {
   courtFacts,
   courtHints,
   isParkingLot,
+  judgeCourtPackages,
   judgeCourtParking,
+  PACKAGE,
   KO,
   pilotDetail,
 } from '../src/court-details.mjs';
@@ -265,4 +267,50 @@ test('different file numbers of one source are never merged', () => {
   assert.equal(mergeOffers([at(1), at(1)]).length, 1);
   const short = { ...at(1), url: 'https://www.zvg-pilot.de/objekt/1K107-2016-x' };
   assert.equal(mergeOffers([at(1), short]).length, 1);
+});
+
+test('garages of one court, place and date are also judged as one package', () => {
+  const lot = (no, extra = {}) => ({
+    url: `https://www.zvg-pilot.de/objekt/000${no}-2016-amtsgericht-musterstadt`,
+    title: `Garage: Garage Nr. ${no}`,
+    location: '12345 Musterstadt',
+    deadline: '2027-02-04',
+    valuation_eur: 4500,
+    rent_running_eur_month: 40,
+    rent_appraised_eur_month: null,
+    remaining_life_years: 32,
+    limits_lapsed: true,
+    verdict: 'abgelehnt',
+    notes: [],
+    ...extra,
+  });
+  const lots = [lot(1), lot(2), lot(3)];
+  const offers = lots.map((r) => ({ url: r.url, state: 'he' }));
+  const [pack] = judgeCourtPackages(lots, offers, { budget_eur: 25000 });
+  assert.equal(PACKAGE.extra_lot_hours, 1.5);
+  assert.equal(pack.units, 3);
+  assert.equal(pack.valuation_eur, 13500);
+  // Fixed hours once: the package carries a higher bid per lot than a single garage.
+  const rented = lots.map((r) => ({ ...r, rent_running_eur_month: 90 }));
+  const [better] = judgeCourtPackages(rented, offers, { budget_eur: 25000 });
+  const single = judgeCourtParking(
+    {
+      ...rented[0],
+      price_eur: 4500,
+      state: 'he',
+      appraisal: { rent_eur_month: 90, let_now: true },
+    },
+    { budget_eur: 25000 },
+  );
+  assert.ok(better.max_bid_eur / 3 > (single.max_bid_eur ?? 0));
+  // The control case with 40 € rent carries no bid under the unchanged rule, not even together.
+  assert.equal(pack.max_bid_eur, null);
+  assert.equal(pack.verdict, 'abgelehnt');
+  assert.equal(judgeCourtPackages([lot(1)], offers, { budget_eur: 25000 }).length, 0);
+  assert.equal(
+    judgeCourtPackages([lot(1), lot(2, { deadline: '2027-03-01' })], offers, {
+      budget_eur: 25000,
+    }).length,
+    0,
+  );
 });

@@ -152,6 +152,12 @@ export const AUCTION_GARAGE_SCHEMA = {
     exit_value_pct: n(0, 200, 100, 'Wert am Ende in Prozent des Kaufpreises.'),
     preparation_eur: n(0, 10000, 150, 'Schloss, Dichtung, Farbe je Einheit.'),
     preparation_hours: n(0, 200, 6),
+    extra_unit_hours: n(
+      0,
+      50,
+      null,
+      'Als Paket: feste Stunden einmal, je weiterer Einheit diese Stunden statt der Vorbereitung.',
+    ),
     search_hours: n(0, 200, 20, 'Akteneinsicht, Ortstermin, Gerichtstermine für das ganze Paket.'),
     admin_hours_year: n(0, 100, 1, 'Je Einheit, dazu zwei Stunden für das Paket.'),
     hourly_rate_eur: n(0, 500, 25),
@@ -185,7 +191,11 @@ function run(o, bid, s) {
   const tax = o.leased_land || (bid <= 2500 && o.units === 1) ? 0 : (TAX[o.state] ?? 0.065);
   const acquisition = o.units * (bid * (1 + tax + o.commission_pct / 100) + o.court_registry_eur);
   const preparation = o.units * o.preparation_eur * s.prepare;
-  const hours = o.units * o.preparation_hours + o.search_hours;
+  // In a package the fixed hours and the trips are spent once.
+  const hours =
+    o.extra_unit_hours == null
+      ? o.units * o.preparation_hours + o.search_hours
+      : o.preparation_hours + o.search_hours + (o.units - 1) * o.extra_unit_hours;
   const capital = acquisition + preparation;
   const cash = [{ t: 0, amount: -round2(capital) }];
   const paid = [{ t: 0, amount: -round2(capital + hours * o.hourly_rate_eur) }];

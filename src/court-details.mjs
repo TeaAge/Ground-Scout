@@ -255,6 +255,60 @@ export function courtHints(o) {
 
 const LIMITS_GONE = /Wertgrenzen laut Quelle weggefallen/;
 
+// Lots of one court, place and date are bought together: fixed hours and trips count once.
+export const PACKAGE = { extra_lot_hours: 1.5 };
+
+const courtOf = (url) => /-\d{4}-([a-z-]+)$/.exec(url)?.[1] ?? null;
+
+export function judgeCourtPackages(rows, offers, { budget_eur }) {
+  const state = new Map(offers.map((o) => [o.url, o.state]));
+  const usable = rows.filter(
+    (r) => (r.rent_running_eur_month || r.rent_appraised_eur_month) && r.deadline && courtOf(r.url),
+  );
+  const groups = Map.groupBy(usable, (r) => `${courtOf(r.url)}|${r.location}|${r.deadline}`);
+  return [...groups.values()]
+    .filter((lots) => lots.length > 1)
+    .map((lots) => {
+      const units = lots.length;
+      const sum = (f) => lots.reduce((total, r) => total + f(r), 0);
+      const valuation = sum((r) => r.valuation_eur) / units;
+      const rent = sum((r) => r.rent_running_eur_month ?? r.rent_appraised_eur_month) / units;
+      const lives = lots.map((r) => r.remaining_life_years).filter((y) => y != null);
+      const { holding_years, building_share_pct } = AUCTION_GARAGE_SCHEMA.properties;
+      const worn = lives.length && Math.min(...lives) <= holding_years.default;
+      const model = evaluateAuctionGarage({
+        valuation_eur: Math.min(200_000, Math.max(100, valuation)),
+        rent_eur_month: Math.max(1, rent),
+        state: state.get(lots[0].url) ?? 'unknown',
+        budget_eur,
+        units,
+        extra_unit_hours: PACKAGE.extra_lot_hours,
+        ...(worn ? { exit_value_pct: 100 - building_share_pct.default } : {}),
+      });
+      const open = [
+        ...new Set(lots.filter((r) => r.verdict === 'nicht prüfbar').flatMap((r) => r.notes)),
+      ];
+      const max = model.max_bid_eur;
+      const low = !lots.some((r) => r.limits_lapsed) && max < valuation * 0.5;
+      return {
+        location: lots[0].location,
+        deadline: lots[0].deadline,
+        units,
+        urls: lots.map((r) => r.url),
+        valuation_eur: valuation * units,
+        max_bid_eur: max ? max * units : null,
+        verdict: open.length ? 'nicht prüfbar' : max && !low ? 'nur bis Höchstgebot' : 'abgelehnt',
+        notes: open.length
+          ? open
+          : !max
+            ? ['Auch als Paket erfüllt kein Gebot die Regel.']
+            : low
+              ? ['Höchstgebot unter der 5/10-Grenze.']
+              : [],
+      };
+    });
+}
+
 // Highest bid on a court garage with the existing model for garages from auctions.
 export function judgeCourtParking(o, { budget_eur }) {
   const { running, appraised } = courtRent(o);

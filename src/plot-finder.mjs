@@ -1,7 +1,7 @@
 // Building plots sold against a minimum bid or for little money. The advert rarely says more than
 // a size and a village. The size to the square metre finds the parcel in the land register, and at
 // that spot the state's own services tell the land value, the slope and the flood zone.
-import { brandenburgValue, saxonyValue } from './auction-land.mjs';
+import { OUTSIDE, brandenburgValue, saxonyValue, saxonyZonesAround } from './auction-land.mjs';
 import { plotWarnings, valueJump } from './plot-warnings.mjs';
 import {
   CADASTRE,
@@ -37,6 +37,12 @@ export const PLOT_FINDER = {
   tight_m: 15,
   sloping_pct: 8,
   radius_m: 4000,
+  // From this size on, water and woodland in the parcel are not worth the building land value.
+  split_area_m2: 1500,
+  // Half width of the square searched for the lowest value around a parcel found by size only.
+  floor_radius_m: 1000,
+  // With more places than this, their flood areas are not asked one by one.
+  flood_places: 6,
 };
 const STATES = {
   he: ['hessen', 4279],
@@ -126,7 +132,9 @@ const at = ([x, y], half, extra) =>
     ...extra,
   });
 const lowest = (zones) =>
-  zones.filter((z) => z.eur_m2 > 0).sort((a, b) => a.eur_m2 - b.eur_m2)[0] ?? null;
+  zones
+    .filter((z) => z.eur_m2 > 0 && !OUTSIDE.test(z.use ?? ''))
+    .sort((a, b) => a.eur_m2 - b.eur_m2)[0] ?? null;
 
 export async function hesseValue(spot, fetcher) {
   const { text } = await fetcher(
@@ -192,12 +200,41 @@ export async function publishedValue({ lat, lon }, fetcher) {
   return m && /Wohn|Misch/.test(m[2]) ? { eur_m2: number(m[1]), date: m[3], use: m[2] } : null;
 }
 
+async function outsideZone(spot, fetcher) {
+  const layer = 'bebaute_flaeche_im_aussenbereich';
+  const { text } = await fetcher(
+    `https://www.geodaten-mv.de/dienste/bodenrichtwerte_wms?${at(spot, 20, {
+      LAYERS: layer,
+      QUERY_LAYERS: layer,
+      SRS: 'EPSG:25833',
+      INFO_FORMAT: 'text/plain',
+    })}`,
+  );
+  if (/ServiceException/.test(text ?? '')) throw new Error('Richtwerte nicht lesbar');
+  return /Feature \d/.test(text ?? '');
+}
+
+// The lowest value for homes or mixed use around the parcels; null where no service lists zones.
+export async function lowestAround(state, spots, fetcher) {
+  if (state !== 'sn') return null;
+  const asked = [];
+  const zones = [];
+  for (const spot of spots) {
+    if (asked.length >= 3) break;
+    if (asked.some(([x, y]) => Math.hypot(spot[0] - x, spot[1] - y) < 500)) continue;
+    asked.push(spot);
+    zones.push(...(await saxonyZonesAround(spot, fetcher, PLOT_FINDER.floor_radius_m)));
+  }
+  return lowest(zones.filter((z) => /wohn|misch|dorf/i.test(z.use ?? '')));
+}
+
 export async function buildingValue(state, spot, fetcher) {
   if (state === 'he') return hesseValue(spot, fetcher);
   if (state === 'th') return thuringiaValue(spot, fetcher);
   const point = fromUTM(spot, zoneOf(state));
   if (state === 'ni')
     return officialLandValue({ state, latitude: point.lat, longitude: point.lon }, fetcher);
+  if (state === 'mv' && (await outsideZone(spot, fetcher))) return null;
   if (['rp', 'mv', 'nw'].includes(state)) return publishedValue(point, fetcher);
   return state === 'sn'
     ? saxonyValue(point, fetcher, 'building')
@@ -290,8 +327,10 @@ export function widthOf(parcel) {
   return Math.round(((half - Math.sqrt(Math.max(0, root))) / 2) * 10) / 10;
 }
 
-// Each state's flood services with the layers that count. A hazard map alone is not enough: it
-// skips small rivers, while building is already banned in the areas fixed by decree.
+// Each state's flood services. A hazard map alone is not enough: it skips small rivers, while
+// building is already banned in the areas fixed by decree.
+const BANNED = 'Bauen verboten (§ 78 WHG)';
+const DECREE = `festgesetztes Überschwemmungsgebiet, ${BANNED}`;
 const FLOOD = {
   he: {
     sr: 25832,
@@ -300,15 +339,86 @@ const FLOOD = {
       ['https://geodienste-umwelt.hessen.de/arcgis/rest/services/hwrm/hwrm', 'all:1,2,3,25'],
     ],
   },
-  // Areas fixed by decree have no complete open service in Saxony.
   sn: {
     sr: 25833,
     services: [
       ['https://luis.sachsen.de/arcgis/rest/services/wasser/hochwassergefaehrdung', 'all'],
     ],
+    decree: async (spot, fetcher) => {
+      const hits = await identify(
+        'https://luis.sachsen.de/arcgis/rest/services/wasser/ueg_uegef',
+        'all:1',
+        25833,
+        spot,
+        fetcher,
+      );
+      return hits.some((r) => /festgesetzt/i.test(r.layerName)) ? DECREE : null;
+    },
+  },
+  br: {
+    decree: async (spot, fetcher) => {
+      const layer = 'Festgesetzte_Ueberschwemmungsgebiete';
+      const { text } = await fetcher(
+        `https://maps.brandenburg.de/services/wms/uesg?${new URLSearchParams({
+          SERVICE: 'WMS',
+          VERSION: '1.3.0',
+          REQUEST: 'GetFeatureInfo',
+          LAYERS: layer,
+          QUERY_LAYERS: layer,
+          STYLES: '',
+          CRS: 'EPSG:25833',
+          BBOX: square(spot, 10),
+          WIDTH: '101',
+          HEIGHT: '101',
+          I: '50',
+          J: '50',
+          FORMAT: 'image/png',
+          INFO_FORMAT: 'text/xml',
+        })}`,
+      );
+      if (!/<FeatureInfoResponse/.test(text ?? ''))
+        throw new Error('Überschwemmungsgebiete nicht lesbar');
+      return /<FIELDS\b/.test(text) ? DECREE : null;
+    },
+  },
+  mv: {
+    decree: async (spot, fetcher) => {
+      const { text } = await fetcher(
+        `https://umweltkarten.lung-mv.de/dienste/wg_schutzgebiete?${at(spot, 10, {
+          LAYERS: 'uesg',
+          QUERY_LAYERS: 'uesg',
+          SRS: 'EPSG:25833',
+          INFO_FORMAT: 'text/plain',
+        })}`,
+      );
+      if (!/GetFeatureInfo results|no results/i.test(text ?? ''))
+        throw new Error('Überschwemmungsgebiete nicht lesbar');
+      return /Feature \d/.test(text) ? DECREE : null;
+    },
+  },
+  th: {
+    // This layer also holds areas that are only secured for the time being; the ban is the same.
+    decree: async ([x, y], fetcher) => {
+      const { text } = await fetcher(
+        `https://www.geoproxy.geoportal-th.de/geoproxy/services/uesg_wfs?${new URLSearchParams({
+          SERVICE: 'WFS',
+          VERSION: '2.0.0',
+          REQUEST: 'GetFeature',
+          TYPENAMES: 'tmlnu:UEBERSCHWEMMUNGSGEBIETE',
+          NAMESPACES: 'xmlns(tmlnu,http://www.geoproxy.geoportal-th.de/tmlnu)',
+          resultType: 'hits',
+          BBOX: `${square([x, y], 1)},urn:ogc:def:crs:EPSG::25832`,
+        })}`,
+      );
+      const hits = /numberMatched="(\d+)"/.exec(text ?? '')?.[1];
+      if (hits === undefined) throw new Error('Überschwemmungsgebiete nicht lesbar');
+      return Number(hits) ? `Überschwemmungsgebiet (festgesetzt oder gesichert), ${BANNED}` : null;
+    },
   },
 };
-// Names of the flood maps that show water at this spot; null where no service is known.
+const square = ([x, y], half) =>
+  [x - half, y - half, x + half, y + half].map((n) => n.toFixed(0)).join(',');
+
 // Effective zoning plan of northern Rhineland-Palatinate: building use such as "M" or "W",
 // false outside every settlement area. The value map alone also covers vineyards and meadows.
 const ZONING = {
@@ -349,38 +459,51 @@ export async function zonedFor(state, [x, y], fetcher) {
   throw new Error('Flächennutzungsplan nicht lesbar');
 }
 
-export async function floodAt(state, [x, y], fetcher) {
+async function identify(service, layers, sr, [x, y], fetcher) {
+  const { text } = await fetcher(
+    `${service}/MapServer/identify?${new URLSearchParams({
+      geometry: `${x.toFixed(1)},${y.toFixed(1)}`,
+      geometryType: 'esriGeometryPoint',
+      sr: String(sr),
+      layers,
+      tolerance: '2',
+      mapExtent: square([x, y], 100),
+      imageDisplay: '800,800,96',
+      returnGeometry: 'false',
+      f: 'json',
+    })}`,
+  );
+  const answer = JSON.parse(text);
+  if (!Array.isArray(answer.results)) throw new Error('Hochwasserkarte nicht lesbar');
+  return answer.results;
+}
+
+export const NOT_DECREE = 'Überschwemmungsgebiet nicht geprüft, nur Gefahrenkarte geprüft.';
+export const NO_DECREE = 'Überschwemmungsgebiet nicht geprüft: amtlicher Dienst nicht lesbar.';
+
+// Names of the flood maps that show water at this spot; null where no service is known. `unread`
+// says that the areas fixed by decree could not be asked.
+export async function floodAt(state, spot, fetcher, { decreeOnly = false } = {}) {
   if (!FLOOD[state]) return null;
-  const { sr, services } = FLOOD[state];
+  const { sr, services = [], decree } = FLOOD[state];
   const names = [];
-  for (const [service, layers] of services) {
-    const { text } = await fetcher(
-      `${service}/MapServer/identify?${new URLSearchParams({
-        geometry: `${x.toFixed(1)},${y.toFixed(1)}`,
-        geometryType: 'esriGeometryPoint',
-        sr: String(sr),
-        layers,
-        tolerance: '2',
-        mapExtent: [x - 100, y - 100, x + 100, y + 100].map((n) => n.toFixed(0)).join(','),
-        imageDisplay: '800,800,96',
-        returnGeometry: 'false',
-        f: 'json',
-      })}`,
-    );
-    const answer = JSON.parse(text);
-    if (!Array.isArray(answer.results)) throw new Error('Hochwasserkarte nicht lesbar');
+  for (const [service, layers] of decreeOnly && decree ? [] : services)
     names.push(
-      ...answer.results
+      ...(await identify(service, layers, sr, spot, fetcher))
         .filter((r) => /HQ|überschwemm|^ÜG|abfluss/i.test(r.layerName))
         .filter((r) => !/^NoData$/i.test(Object.values(r.attributes ?? {})[0] ?? ''))
-        .map((r) =>
-          /^ÜG festgesetzt/i.test(r.layerName)
-            ? 'festgesetztes Überschwemmungsgebiet, Bauen verboten (§ 78 WHG)'
-            : r.layerName,
-        ),
+        .map((r) => (/^ÜG festgesetzt/i.test(r.layerName) ? DECREE : r.layerName)),
     );
-  }
-  return [...new Set(names)];
+  let unread = null;
+  if (decree)
+    try {
+      const hit = await decree(spot, fetcher);
+      if (hit) names.push(hit);
+    } catch {
+      unread = services.length ? NOT_DECREE : NO_DECREE;
+    }
+  const found = [...new Set(names)];
+  return unread ? Object.assign(found, { unread }) : found;
 }
 
 const NEVER_BUILT = /wald|laubholz|nadelholz|verkehr|weingarten|gewässer|graben|friedhof/i;
@@ -428,6 +551,19 @@ export async function housesOnBoundary(state, parcels, fetcher) {
     .map((f) => f.properties.lagebeztxt);
 }
 
+// A house number alone can sit on a park; built-up land in the register tells the two apart.
+const looksBuilt = (p) =>
+  /\d/.test(p.name) &&
+  (!p.uses?.length || p.uses.some((u) => /wohnbau|gemischt|industrie|gewerbe/i.test(u.use)));
+const builtOn = (said, p) => {
+  const street = streetOf(p.name);
+  return (
+    looksBuilt(p) &&
+    !namedBy(said, p) &&
+    !(street.length > 3 && said.toLowerCase().includes(street.toLowerCase()))
+  );
+};
+
 export async function findParcels(offer, fetcher) {
   const zone = zoneOf(offer.state);
   const spot = toUTM(offer.point ?? { lat: offer.latitude, lon: offer.longitude }, zone);
@@ -447,7 +583,10 @@ export async function findParcels(offer, fetcher) {
   const named = parcels.filter((p) => namedBy(said, p) && sameSize([p], offer.area_m2));
   if (named.length) return likelyParcels(named, said).map((p) => [p]);
   const fits = parcels.filter((p) => buildable([p], offer.area_m2));
-  return likelyParcels(fits, said).map((p) => [p]);
+  // A house number in the register means the parcel is built on: not the plot on offer.
+  const open = fits.filter((p) => !builtOn(said, p));
+  const here = open.filter((p) => offer.point || !otherPlace(offer, [p]));
+  return likelyParcels(here.length ? here : open, said).map((p) => [p]);
 }
 
 async function placesAround(offer, spot, said, fetcher) {
@@ -505,7 +644,7 @@ export function otherPlace(offer, parcels) {
   if (street.length > 3 && said.toLowerCase().includes(street.toLowerCase())) return null;
   const places = words(said);
   // Another part of the named municipality is not another place.
-  const town = words(municipality ?? '');
+  const town = words(municipality ?? '').filter((w) => !/^(?:stadt|gemeinde|markt)$/.test(w));
   if (town.length && town.every((w) => places.includes(w))) return null;
   return district && !words(district).some((w) => places.includes(w)) ? district : null;
 }
@@ -515,7 +654,8 @@ export function wrongParcel(offer, parcels) {
   const said = saidOf(offer);
   const numbers = namedParcels(said);
   if (offer.point || parcels.some((p) => numbers.has(p.number))) return null;
-  const [{ name, number }] = parcels;
+  const [parcel] = parcels;
+  const { name, number } = parcel;
   if (numbers.size)
     return `Die Anzeige nennt Flurstück ${[...numbers].join(', ')}, gefunden wurde ${number}.`;
   const street = streetOf(name);
@@ -523,7 +663,7 @@ export function wrongParcel(offer, parcels) {
   const district = otherPlace(offer, parcels);
   if (district)
     return `Das gefundene Flurstück liegt in ${district}, die Anzeige nennt ${offer.location}.`;
-  return /\d/.test(name)
+  return looksBuilt(parcel)
     ? `Das gefundene Flurstück hat schon eine Hausnummer (${name}) und ist wohl bebaut.`
     : null;
 }
@@ -549,7 +689,24 @@ export function oldCatalogue(said, today = new Date()) {
   return age_days > 120 ? `${hit[1]}.${hit[2]}.${hit[3]}` : null;
 }
 
-export function judgePlot({ offer, matches, budget_eur, income_tax_percent = 35, today }) {
+// Square metres of water and woodland in a large parcel.
+export function wetArea(offer, parcels) {
+  if (!(offer.area_m2 >= PLOT_FINDER.split_area_m2)) return 0;
+  const sum = parcels
+    .flatMap((p) => p.uses ?? [])
+    .filter((u) => /gewässer|gehölz|wald|sumpf|moor/i.test(u.use))
+    .reduce((total, u) => total + u.area_m2, 0);
+  return Math.min(sum, offer.area_m2);
+}
+
+export function judgePlot({
+  offer,
+  matches,
+  budget_eur,
+  income_tax_percent = 35,
+  today,
+  floor = null,
+}) {
   const said = `${offer.title} ${offer.text}`;
   const stale = oldCatalogue(said, today);
   const sold = stale
@@ -597,15 +754,25 @@ export function judgePlot({ offer, matches, budget_eur, income_tax_percent = 35,
       faults.push('Im Flächennutzungsplan keine Baufläche: Der Richtwert gilt hier nicht.');
     if (worst.flood?.length) faults.push(`Hochwasserfläche: ${worst.flood.join(', ')}.`);
   }
+  // A parcel found by size alone may be the wrong one: the cheapest zone around counts.
+  const named = namedParcels(said);
+  const sure =
+    Boolean(offer.point) ||
+    matches.some((m) => (m.parcels ?? [m.parcel]).some((p) => named.has(p.number)));
+  const cautious = !sure && floor && floor.eur_m2 < worst.value.eur_m2 ? floor : null;
+  const value = cautious ?? worst.value;
+  const wet = wetArea(offer, worst.parcels ?? [worst.parcel]);
+  const area = offer.area_m2 - wet;
+  if (matches.length === 1 && worst.flood?.unread) faults.unread = worst.flood.unread;
   // What the plot was offered for before, unsold, is the most a resale can bring.
   const resale = (eur_m2) =>
     Math.min(
-      Math.round(eur_m2 * offer.area_m2 * PLOT_FINDER.resale_share),
+      Math.round(eur_m2 * area * PLOT_FINDER.resale_share),
       offer.old_price_eur > offer.price_eur ? offer.old_price_eur : Infinity,
     );
   const model = evaluatePlot({
     price_eur: offer.price_eur,
-    resale_eur: resale(worst.value.eur_m2),
+    resale_eur: resale(value.eur_m2),
     state: offer.state,
     purchase_fee_pct: 2,
     income_tax_percent,
@@ -622,14 +789,34 @@ export function judgePlot({ offer, matches, budget_eur, income_tax_percent = 35,
   const good = !faults.length && max >= offer.price_eur;
   const wrong = matches.length === 1 ? wrongParcel(offer, worst.parcels ?? [worst.parcel]) : null;
   const top = Math.max(...matches.map((m) => m.value.eur_m2));
+  const wetPlaces = matches.filter((m) => m.flood?.some((n) => /§ 78/.test(n)));
+  if (matches.length > 1 && wetPlaces.length === matches.length)
+    faults.push(
+      `Hochwasserfläche: alle ${matches.length} Treffer im ${wetPlaces[0].flood.at(-1)}.`,
+    );
   // Several places fit and only the better ones would carry the price: worth a question.
   const open =
     !faults.length &&
     !good &&
+    !cautious &&
     top > worst.value.eur_m2 &&
     evaluatePlot({
       price_eur: offer.price_eur,
       resale_eur: resale(top),
+      state: offer.state,
+      purchase_fee_pct: 2,
+      income_tax_percent,
+      budget_eur,
+    }).max_purchase_price_eur >= offer.price_eur;
+  // Where only the caution about an unconfirmed parcel fails the price, nothing is decided.
+  const only_caution =
+    !faults.length &&
+    !good &&
+    !sure &&
+    Boolean(cautious || wet) &&
+    evaluatePlot({
+      price_eur: offer.price_eur,
+      resale_eur: Math.round(worst.value.eur_m2 * offer.area_m2 * PLOT_FINDER.resale_share),
       state: offer.state,
       purchase_fee_pct: 2,
       income_tax_percent,
@@ -656,11 +843,13 @@ export function judgePlot({ offer, matches, budget_eur, income_tax_percent = 35,
             : matches.length === 1 && !openLand && !tight && !worst.walls?.length && !offer.brief
               ? 'MAX_BID'
               : 'MARGINAL'
-          : open
+          : open || only_caution
             ? 'UNKNOWN'
             : 'REJECT',
     max_price_eur: max,
     model,
+    ...(cautious && { cautious_eur_m2: cautious.eur_m2 }),
+    ...(wet && { value_area_m2: area }),
     reasons: [
       ...dropped,
       ...sold,
@@ -669,7 +858,21 @@ export function judgePlot({ offer, matches, budget_eur, income_tax_percent = 35,
       ...(suspect
         ? ['Verdacht am nur nach Größe gefundenen Flurstück, kein Urteil: Flurstück erfragen.']
         : []),
-      `Amtlicher Richtwert ${worst.value.eur_m2} €/m² (${worst.value.use ?? 'Bauland'}, ${worst.value.date ?? 'ohne Datum'}), zusammen ${euro(worst.value.eur_m2 * offer.area_m2)}. Geplant wird ein Verkauf für ${Math.round(PLOT_FINDER.resale_share * 100)} % davon.`,
+      `Amtlicher Richtwert ${worst.value.eur_m2} €/m² (${worst.value.use ?? 'Bauland'}, ${worst.value.date ?? 'ohne Datum'}), zusammen ${euro(value.eur_m2 * area)}. Geplant wird ein Verkauf für ${Math.round(PLOT_FINDER.resale_share * 100)} % davon.`,
+      ...(cautious
+        ? [
+            `Gerechnet vorsichtig: niedrigster Wert im Ort, ${cautious.eur_m2} €/m² (Umkreis ${PLOT_FINDER.floor_radius_m / 1000} km).`,
+          ]
+        : []),
+      ...(wet
+        ? [
+            `Laut Kataster ${wet.toLocaleString('de-DE')} m² Wasser, Gehölz oder Wald: als Bauland zählen nur ${area.toLocaleString('de-DE')} m².`,
+          ]
+        : []),
+      ...(faults.unread ? [faults.unread] : []),
+      ...(matches.length > 1 && wetPlaces.length && wetPlaces.length < matches.length
+        ? [`${wetPlaces.length} von ${matches.length} Treffern liegen im Überschwemmungsgebiet.`]
+        : []),
       matches.length > 1
         ? `${matches.length} Flurstücke dieser Größe in Bauland-Zonen (${worst.value.eur_m2} bis ${top} €/m²): Lage beim Verkäufer erfragen. Gerechnet mit dem niedrigsten Richtwert.`
         : `Flurstück ${(worst.parcels ?? [worst.parcel]).map((p) => p.number).join(' und ')}, Gemarkung ${worst.parcel.district}, über die Fläche gefunden: beim Verkäufer bestätigen lassen.`,
@@ -815,6 +1018,7 @@ export async function checkPlots(
       old_price_eur: Math.max(card.old_price_eur ?? 0, value.old_price_eur ?? 0) || null,
     };
     const matches = [];
+    let floor = null;
     try {
       for (const parcels of (await findParcels(offer, fetcher)).slice(0, 12)) {
         const [parcel] = parcels;
@@ -830,12 +1034,25 @@ export async function checkPlots(
         m.zoned = await zonedFor(offer.state, m.spot, fetcher);
         m.walls = await housesOnBoundary(offer.state, m.parcels, fetcher);
         m.picture = pictureURL(offer.state, m.parcels).url;
-      }
+      } else if (here.length > 1 && here.length <= PLOT_FINDER.flood_places)
+        for (const m of here)
+          m.flood = await floodAt(offer.state, m.spot, fetcher, { decreeOnly: true });
+      const named = namedParcels(saidOf(offer));
+      if (
+        here.length &&
+        !offer.point &&
+        !here.some((m) => m.parcels.some((p) => named.has(p.number)))
+      )
+        floor = await lowestAround(
+          offer.state,
+          here.map((m) => m.spot),
+          fetcher,
+        );
     } catch (e) {
       errors.push({ url, error: String(e.message || e).slice(0, 200) });
       return;
     }
-    candidates.push({ offer, matches, ...judgePlot({ offer, matches, budget_eur }) });
+    candidates.push({ offer, matches, ...judgePlot({ offer, matches, budget_eur, floor }) });
   };
   // Three at a time: every plot asks several state services in turn.
   const queue = [...details.pages];
