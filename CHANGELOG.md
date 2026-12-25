@@ -6,6 +6,7 @@ Neueste Änderungen zuerst. Ältere Prüfberichte liegen in [docs/archiv](docs/a
 
 - Vergleichswerte: Grünland im Kreis Kulmbach ergänzt. Eine falsche Postleitzahl ordnet ein Los nicht mehr dem Kreis eines anderen Landes zu.
 - Anzeigen mit der Gerichtsüberschrift „… genutzte Grundstücke:“ gelten als Verkehrswert, nicht als Festpreis.
+- Bauplätze: Das Werkzeug sieht im Kataster nach, ob eine Straße an das Flurstück grenzt (Brandenburg, Mecklenburg-Vorpommern, Nordrhein-Westfalen, Rheinland-Pfalz, Sachsen, Thüringen). Ohne Straße gibt es höchstens „knapp“; offene Erschließung oder Wegerecht im Text wird gemeldet.
 - Nach der Prüfrunde: Bodenrichtwerte aus Auszügen gelten nicht für Gärten und gemischte Flächen, Ar-Angaben und mehrere Verkehrswerte ergeben keine Fläche, Festpreise mit Flurstücksnummer werden im Kataster geprüft, und knapp zu teure Bauplätze mit unsicherem Flurstück stehen unter „Lohnt eine Rückfrage“.
 - Marktlauf: Gerichtslosen ohne Fläche sucht das Werkzeug über Postleitzahl und Aktenzeichen (oder Verkehrswert) die passende Seite im Verzeichnis von zvnow (`src/court-index.mjs`, höchstens 40 neue Seiten je Lauf); Flurstücke und Größen kommen notfalls aus dem vollen Gerichtstext.
 - `gaps`: In Thüringen, Sachsen und Brandenburg kommt der Bodenwert vom amtlichen Dienst statt von der knappen Punktseite; Waldflächen gelten nicht als Bauland.

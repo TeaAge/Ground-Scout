@@ -9,6 +9,7 @@ import {
   CADASTRE,
   centre,
   fromUTM,
+  describeLot,
   geoJSONParcelsURL,
   parcelsURL,
   pictureURL,
@@ -1104,6 +1105,32 @@ export async function groundFacts(state, { parcel, spot }, fetcher) {
   return facts;
 }
 
+// Registers that name the use of the ground, so that a road beside the plot can be seen.
+const ROAD_STATES = new Set(['br', 'mv', 'nw', 'rp', 'sn', 'th']);
+export const NO_ROAD =
+  'Laut Kataster grenzt keine Straße an: ohne gesichertes Wegerecht kein Bauland.';
+
+// Does a road touch the parcels? Null where the register names no use at all.
+export async function roadAt(state, { parcels, spot }, fetcher) {
+  const url = state === 'nw' ? geoJSONParcelsURL(state, spot, 120) : parcelsURL(state, spot, 120);
+  const around = readParcels((await fetcher(url, { maxBytes: 12_000_000 })).text);
+  const id = (p) => `${p.district}|${p.section}|${p.number}`;
+  const mine = new Set(parcels.map(id));
+  const own = around.filter((p) => mine.has(id(p)));
+  return own.length === parcels.length ? describeLot(own, around).road_access : null;
+}
+
+// No road at any parcel that may be the one offered: never a plain pass.
+export function roadless(judged, offer, matches) {
+  const here = matches.filter((m) => !otherPlace(offer, m.parcels ?? [m.parcel]));
+  if (!here.length || !here.every((m) => m.road_access === false)) return judged;
+  return {
+    ...judged,
+    verdict: judged.verdict === 'MAX_BID' ? 'MARGINAL' : judged.verdict,
+    reasons: [...judged.reasons, NO_ROAD],
+  };
+}
+
 export async function checkPlots(
   all,
   { budget_eur = 30000, fetcher = fetchPublic, pauseMs = 400 } = {},
@@ -1203,6 +1230,9 @@ export async function checkPlots(
           m.flood = await side(m, 'Hochwasser', () =>
             floodAt(offer.state, m.spot, fetcher, { decreeOnly: true }),
           );
+      if (here.length && here.length <= 3 && ROAD_STATES.has(offer.state))
+        for (const m of here)
+          m.road_access = await side(m, 'Zufahrt', () => roadAt(offer.state, m, fetcher));
       const named = namedParcels(saidOf(offer));
       if (
         here.length &&
@@ -1233,7 +1263,7 @@ export async function checkPlots(
       } else errors.push({ url, error: String(e.message || e).slice(0, 200) });
       return;
     }
-    const judged = judgePlot({ offer, matches, budget_eur, floor });
+    const judged = roadless(judgePlot({ offer, matches, budget_eur, floor }), offer, matches);
     if (matches.some((m) => m.value.source))
       judged.reasons = [
         ...judged.reasons,

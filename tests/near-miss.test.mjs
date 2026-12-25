@@ -138,6 +138,8 @@ test('warnings for plots and adverts', () => {
   assert.equal(all.length, 3);
   assert.deepEqual(plotWarnings({ text: 'voll erschlossen, Installation' }), []);
   assert.match(plotWarnings({ text: 'nicht erschlossen' })[0], /Kanal fehlt/);
+  const garden = 'Private Erschließung noch erforderlich, für Freizeit kein Wegerecht nötig';
+  assert.match(plotWarnings({ text: garden })[0], /Wegerecht laut Text offen/);
   assert.match(valueJump(32, { eur_m2: 10, date: '31.12.2020' }), /10 €\/m².*32 €\/m²/);
   assert.equal(valueJump(32, { eur_m2: 30 }), null);
   assert.deepEqual(hintsOf({ title: 'Acker', text: 'verpachtet, Zufahrt am Weg', kind: 'acker' }), [

@@ -22,6 +22,8 @@ import {
   plotsMarkdown,
   portalPages,
   publishedValue,
+  roadAt,
+  roadless,
   saleFaults,
   samePlots,
   slopeOf,
@@ -540,4 +542,25 @@ test('refuses sales that are over and prices that are none', () => {
     /Auktion vorbei/,
   );
   assert.deepEqual(saleFaults('Ebener Bauplatz im Dorf.', now), []);
+});
+
+test('a plot no road touches is never a plain pass', async () => {
+  const part = (no, x0, use) =>
+    `<ave:Flurstueck gml:id="${no}"><ave:flaeche>900</ave:flaeche><ave:flstnrzae>${no}</ave:flstnrzae><ave:gemarkung>Musterdorf</ave:gemarkung><ave:tntxt>${use};900</ave:tntxt><gml:posList>${x0} 5600000 ${x0 + 30} 5600000 ${x0 + 30} 5600030 ${x0} 5600030 ${x0} 5600000</gml:posList></ave:Flurstueck>`;
+  const asked = async (use) => {
+    const xml = part(1, 500000, 'Grünanlage') + part(2, 500030, use);
+    const own = readParcels(xml).filter((p) => p.number === '1');
+    const fetcher = async () => ({ text: xml });
+    return roadAt('sn', { parcels: own, spot: [500015, 5600015] }, fetcher);
+  };
+  assert.equal(await asked('Straßenverkehr'), true);
+  assert.equal(await asked('Wohnbaufläche'), false);
+  const judged = { verdict: 'MAX_BID', reasons: ['Höchstens 9.000 € zahlen.'] };
+  const hit = (road_access) => ({ parcels: [parcel('1', 'Im Bruch')], road_access });
+  const alone = roadless(judged, offer(), [hit(false)]);
+  assert.equal(alone.verdict, 'MARGINAL');
+  assert.match(alone.reasons[1], /keine Straße/);
+  // One of two possible parcels lies on a road, or the register says nothing: no claim.
+  assert.equal(roadless(judged, offer(), [hit(false), hit(true)]), judged);
+  assert.equal(roadless(judged, offer(), [hit(null)]), judged);
 });

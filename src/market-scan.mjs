@@ -617,7 +617,7 @@ function askSection(offers) {
         (r) =>
           r !== o.parcel_doubt &&
           (PARCEL_GROUND.test(r) ||
-            /Flurstücke dieser Größe|Treffern liegen im|nur Gefahrenkarte|^Überschwemmungsgebiet/.test(
+            /Flurstücke dieser Größe|grenzt keine Straße|Treffern liegen im|nur Gefahrenkarte|^Überschwemmungsgebiet/.test(
               r,
             )),
       ),
