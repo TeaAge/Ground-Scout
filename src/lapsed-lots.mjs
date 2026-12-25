@@ -141,6 +141,10 @@ const useOf = (o) =>
   { acker: 'acker', gruen: 'gruen', wald: 'wald', garten: 'garten', landforst: 'acker' }[o.kind] ??
   (saysBuildable(o) ? 'bau' : 'acker');
 
+// A court lot valued above the budget still counts where the smallest bid of a first date, 5/10 of
+// its value, fits the budget with all costs.
+export const halfFits = (o, budget_eur) => budgetBid(o, budget_eur, useOf(o)) >= o.price_eur / 2;
+
 export function lapsedHints(o) {
   const court = o.court;
   const said = `${o.title} ${o.text ?? ''} ${o.note ?? ''}`;

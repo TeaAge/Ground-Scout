@@ -1,5 +1,5 @@
 // The three lists worth acting on, on one page.
-import { checkedSection } from './auction-parcels.mjs';
+import { checkedSection, withCheckedAbove } from './auction-parcels.mjs';
 import { feeOf } from './commission.mjs';
 import { courtHints } from './court-details.mjs';
 import { lapsedSection } from './lapsed-lots.mjs';
@@ -78,7 +78,7 @@ export function marketShort(found, runs = []) {
       'Fast bestanden',
       near.map((o) => row(o, [o.missing, ...courtHints(o)])),
     ),
-    ...checkedSection(offers, 15),
+    ...checkedSection(withCheckedAbove(found), 15),
     ...courtGapSection(found, { shown: 8 }),
     ...lapsedSection(found),
     ...table(

@@ -28,6 +28,8 @@ import {
 import { coarseNote } from './coarse-slope.mjs';
 import { districtByName, flurOf, zoningStore } from './hesse-zoning.mjs';
 import { lessFee, feeOf } from './commission.mjs';
+import { halfFits } from './lapsed-lots.mjs';
+import { turnedDown } from './lot-reviews.mjs';
 import { isLapsedLot } from './market-sources.mjs';
 import { allSharesSold, isParkingLot, shareOnly } from './court-details.mjs';
 import { farmPlaceValue } from './land-values.mjs';
@@ -180,7 +182,11 @@ export const isCandidate = (o, budget_eur = Infinity) =>
     AUCTION_PARCELS.kinds.includes(o.price_kind) ||
     // A fixed price too, where the other checks came to nothing.
     (o.price_kind === 'fest' && o.status === 'nicht prüfbar')) &&
-  (openPrice(o) || (o.price_eur > 0 && o.price_eur <= budget_eur)) &&
+  // For a court lot the smallest bid counts, not the value the court put on it.
+  (openPrice(o) ||
+    (o.price_eur > 0 &&
+      (o.price_eur <= budget_eur ||
+        (o.price_kind === 'verkehrswert' && halfFits(o, budget_eur))))) &&
   AUCTION_PARCELS.states.includes(o.state) &&
   (o.kind !== 'garage' || ownLand(o)) &&
   (!isParkingLot(o) || ownLand(o)) &&
@@ -937,17 +943,21 @@ export async function auctionParcelChecks(
     }
   const read = limited(fetcher, { pauseMs });
   const rate = (o) => (o.area_m2 ? o.price_eur / o.area_m2 : Infinity);
+  // Valued above the budget: only a date to come can still be won, and these come last.
+  const above = (o) => o.price_eur > budget_eur && !isLapsedLot(o);
   const open = offers
     .filter(
       (o) =>
         // Without value limits a bid within the budget may win whatever the valuation.
         isCandidate(o, isLapsedLot(o) ? Infinity : budget_eur) &&
+        !(above(o) && !(o.deadline >= today)) &&
         !fresh(o, today) &&
         (o.latitude != null || from.has(o)),
     )
     .sort(
       (a, b) =>
-        // Requests are few: lots with a price come first.
+        // Requests are few: lots in the budget, and of those the ones with a price, come first.
+        above(a) - above(b) ||
         openPrice(a) - openPrice(b) ||
         sizedOnly(a) - sizedOnly(b) ||
         isLapsedLot(b) - isLapsedLot(a) ||
@@ -1108,6 +1118,15 @@ const safe = (s) =>
     .trim();
 const USE = { bau: 'Bauland', acker: 'Acker/Grünland', wald: 'Wald', garten: 'Garten' };
 const ASKED = { start: 'Start', mindest: 'Mindestgebot', verkehrswert: 'Verkehrswert' };
+
+// Lots valued above the budget whose parcel was checked belong to the same list.
+export function withCheckedAbove({ offers, court_above = [], court_lapsed = [] }) {
+  const known = new Set([...offers, ...court_lapsed].map((o) => o.url));
+  return [
+    ...offers,
+    ...court_above.filter((o) => o.parcel_check && !known.has(o.url) && !turnedDown(o)),
+  ];
+}
 
 // With a limit (the short report) turned-down lots are only counted.
 export function checkedSection(offers, shown = Infinity) {

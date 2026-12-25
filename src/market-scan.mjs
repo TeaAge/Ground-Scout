@@ -34,7 +34,7 @@ import {
   thinLease,
   leaseLines,
 } from './auction-land.mjs';
-import { lapsedSection } from './lapsed-lots.mjs';
+import { halfFits, lapsedSection, neededAt } from './lapsed-lots.mjs';
 import { applyReviews, reviewLine, turnedDown } from './lot-reviews.mjs';
 import { buildingPlaceValue, PLACE_SOURCE } from './land-values.mjs';
 import { notForBuilding, plotFaults } from './court-plots.mjs';
@@ -63,6 +63,7 @@ import {
 import {
   AUCTION_PARCELS,
   auctionParcelChecks,
+  withCheckedAbove,
   checkedLots,
   checkedSection,
   fillPointValue,
@@ -170,8 +171,9 @@ export function isHouse({ title: full, text }) {
 export const WANTED = /^\s*suche\b|gesucht|\bgesuch\b|zu mieten|zur miete|mietgesuch/i;
 
 // These words in a title say a house may be built, whatever else the title praises.
+// "ohne Baugenehmigung" says the opposite.
 const PLOT_SAID =
-  /bauplatz|baugrundst|(?<!miet)wohngrundst|baulandgrundst|bauplanung|baugenehmigung|zur wohnbebauung/i;
+  /bauplatz|baugrundst|(?<!miet)wohngrundst|baulandgrundst|bauplanung|(?<!(?:ohne|keine[r]?|fehlende[rn]?)\s+(?:(?:eine[r]?|jede)\s+)?)baugenehmigung|zur wohnbebauung/i;
 const KINDS = [
   // "Gartenhaus und Garage" is land with a garage on it, not a parking offer.
   ['garage', /(?<!(?:und|mit|&)\s+(?:einer\s+)?)(?:garage|carport)|stellpl|parkplatz/i],
@@ -1284,9 +1286,16 @@ export async function scanMarket({
   const beside = court_lapsed.filter((o) => !offers.includes(o));
   applyReviews(beside, reviews);
   takeOver(beside, earlier_lapsed, { earlier_at, today, earlier_budget, budget_eur });
+  // Valued above the budget, yet a bid within it may win: the parcel is checked too.
+  const court_above = courtAbove(all, budget_eur).map(applyCourt);
+  applyReviews(court_above, reviews);
+  takeOver(court_above, earlier_court, { earlier_at, today, earlier_budget, budget_eur });
+  const later = court_above.filter(
+    (o) => o.deadline >= today && !court_lapsed.some((l) => l.url === o.url),
+  );
   if (lookups)
     await pointsDeferred(() =>
-      auctionParcelChecks(worth([...offers, ...beside]), {
+      auctionParcelChecks(worth([...offers, ...beside, ...later]), {
         budget_eur,
         fetcher,
         errors,
@@ -1354,11 +1363,12 @@ export async function scanMarket({
   finishOffers(offers, measured);
   finishOffers(beside, measured);
   if (lookups) {
-    keptPoints([...offers, ...beside], today, budget_eur);
+    keptPoints([...offers, ...beside, ...later], today, budget_eur);
     finishOffers(offers, measured);
     finishOffers(beside, measured);
     await pointChecks(worth(offers), {
       beside: worth(beside),
+      later: worth(later),
       budget_eur,
       fetcher,
       errors,
@@ -1377,7 +1387,7 @@ export async function scanMarket({
     stats,
     medians,
     offers,
-    court_above: courtAbove(all, budget_eur).map(applyCourt),
+    court_above,
     court_lapsed,
     court_parking,
     court_packages,
@@ -1612,6 +1622,15 @@ export function courtAbove(all, budget_eur) {
     .sort((a, b) => (a.deadline ?? '9999').localeCompare(b.deadline ?? '9999'));
 }
 
+// The land value from which a bid of 5/10 meets the rule; building land only where the advert says so.
+function halfWorth(o, budget_eur) {
+  if (o.kind === 'garage' || !(o.area_m2 >= 100)) return '–';
+  if (!halfFits(o, budget_eur)) return 'über Budget';
+  const use = saysBuildable(o) ? 'bau' : 'acker';
+  const needed = neededAt(o, o.price_eur / 2, budget_eur, use);
+  return needed ? `${num(needed)} €/m²${use === 'bau' ? ' (Bauland)' : ''}` : 'trägt nicht';
+}
+
 function courtSection(list, budget_eur) {
   if (!list.length) return [];
   const rows = list.slice(0, MARKET.court_shown).map((o) => {
@@ -1626,14 +1645,14 @@ function courtSection(list, budget_eur) {
     ]
       .filter(Boolean)
       .join(' ');
-    return `| ${o.deadline ?? '–'} | [${safe(o.title).slice(0, 80)}](${o.url}) | ${safe(o.location)} | ${euro(o.price_eur)} | ${o.area_m2 ? num(o.area_m2) : '–'} | ${limit(0.5)} | ${limit(0.7)} | ${safe(hints)} |`;
+    return `| ${o.deadline ?? '–'} | [${safe(o.title).slice(0, 80)}](${o.url}) | ${safe(o.location)} | ${euro(o.price_eur)} | ${o.area_m2 ? num(o.area_m2) : '–'} | ${limit(0.5)} | ${lapsed ? '–' : halfWorth(o, budget_eur)} | ${limit(0.7)} | ${safe(hints)} |`;
   });
   return [
     `## Zwangsversteigerungen mit Verkehrswert ${courtRange(budget_eur).map(euro).join(' bis ')}: Zuschlag darunter möglich`,
-    `${list.length} Termine${list.length > rows.length ? `, gezeigt ${rows.length} (alle in daten.json)` : ''}. Kein Höchstpreis: Der Wert des Loses ist ungeprüft. Im ersten Termin gibt es unter 5/10 keinen Zuschlag (§ 85a ZVG), unter 7/10 kann ein Gläubiger ihn verhindern (§ 74a ZVG). Gezählt wird das Bargebot samt bestehen bleibender Rechte. Ob es ein wiederholter Termin ohne diese Grenzen ist, steht hier nur, wenn die Quelle es nennt.`,
+    `${list.length} Termine${list.length > rows.length ? `, gezeigt ${rows.length} (alle in daten.json)` : ''}. Kein Höchstpreis: Der Wert des Loses ist ungeprüft. Im ersten Termin gibt es unter 5/10 keinen Zuschlag (§ 85a ZVG), unter 7/10 kann ein Gläubiger ihn verhindern (§ 74a ZVG). Gezählt wird das Bargebot samt bestehen bleibender Rechte. Ob es ein wiederholter Termin ohne diese Grenzen ist, steht hier nur, wenn die Quelle es nennt. „Lohnt beim 5/10-Gebot ab Bodenwert“: So viel je m² muss das Land wert sein, damit dieses Gebot die Regel erfüllt; mit geprüftem Flurstück steht das Höchstgebot unter „Auktionen und Gericht mit geprüftem Flurstück“.`,
     [
-      '| Termin | Angebot | Ort | Verkehrswert | m² | 5/10 | 7/10 | Hinweis |',
-      '| --- | --- | --- | --- | --- | --- | --- | --- |',
+      '| Termin | Angebot | Ort | Verkehrswert | m² | 5/10 | Lohnt beim 5/10-Gebot ab Bodenwert | 7/10 | Hinweis |',
+      '| --- | --- | --- | --- | --- | --- | --- | --- | --- |',
       ...rows,
     ].join('\n'),
   ];
@@ -1834,7 +1853,7 @@ const pinned = (o) => {
 // in Hesse and Lower Saxony without a value, at their own coordinates.
 export async function pointChecks(
   offers,
-  { beside = [], budget_eur, fetcher, errors, today, log = () => {} },
+  { beside = [], later = [], budget_eur, fetcher, errors, today, log = () => {} },
 ) {
   const first = shownOffers(offers, beside)
     .map((o) => ({ o, at: exactPlace(o) }))
@@ -1852,7 +1871,7 @@ export async function pointChecks(
     .map((o) => ({ o, at: pinned(o) }))
     .filter(({ at }) => at);
   // Parcel checks that stopped for want of a value: the next run finishes them from the kept point.
-  const waiting = offers
+  const waiting = [...offers, ...later]
     .filter((o) => o.reasons?.some((r) => r === DEFERRED || r === EXHAUSTED))
     .map((o) => ({ o, at: exactPlace(o) }))
     .filter(({ o, at }) => at && ![...first, ...rest].some((x) => x.o === o));
@@ -2160,7 +2179,7 @@ export function marketMarkdown(
     '## Fast bestanden',
     'Scheitern knapp an der Regel; das Urteil bleibt.',
     near.join('\n') || 'Keines.',
-    ...checkedSection(offers),
+    ...checkedSection(withCheckedAbove({ offers, court_above, court_lapsed })),
     ...courtGapSection({ offers, budget_eur }),
     ...lapsedSection({ budget_eur, offers, court_above, court_lapsed, court_parking }),
     ...askSection(offers),

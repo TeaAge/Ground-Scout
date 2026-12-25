@@ -19,6 +19,7 @@ import {
   askBack,
   noAccess,
 } from '../src/market-scan.mjs';
+import { auctionParcelChecks, isCandidate, saysBuildable } from '../src/auction-parcels.mjs';
 import {
   LANDS,
   KLEINANZEIGEN,
@@ -543,8 +544,8 @@ test('court values above the budget are listed apart, without a highest price', 
     errors: [],
   });
   assert.match(report, /Zuschlag darunter möglich/);
-  assert.match(report, /15\.000 € \| 21\.000 €/);
-  assert.match(report, /entfallen \| entfallen/);
+  assert.match(report, /15\.000 € \| [^|]+ \| 21\.000 €/);
+  assert.match(report, /entfallen \| – \| entfallen/);
 });
 
 test('auction lots show what sold lots paid above the limit', () => {
@@ -863,4 +864,70 @@ test('a price cut at the thousands dot is read from the text', () => {
 test('a former garage site is land, a garage stays a garage', () => {
   assert.notEqual(kindOf({ title: 'Ehemaliges Garagengrundstück, Musterweg', text: '' }), 'garage');
   assert.equal(kindOf({ title: 'Garage im ehemaligen Garagenhof', text: '' }), 'garage');
+});
+
+test('a lot valued above the budget is checked where a bid of 5/10 fits it', async () => {
+  const lot = (price_eur, deadline) => ({
+    ...make('zvg-pilot', `https://a.test/${price_eur}-${deadline}`, { price_eur, area_m2: 5000 }),
+    price_kind: 'verkehrswert',
+    state: 'th',
+    title: 'land- und forstwirtschaftlich genutztes Grundstück',
+    text: 'Gemarkung Musterfeld, Flur 1, Flurstück 7',
+    latitude: 51,
+    longitude: 11,
+    deadline,
+  });
+  const fits = lot(30000, '2027-03-01');
+  assert.ok(isCandidate(fits, 25000));
+  // Half of the value and its costs exceed the budget.
+  assert.equal(isCandidate(lot(49000, '2027-03-01'), 25000), false);
+  const asked = [];
+  const run = (o) =>
+    auctionParcelChecks([o], {
+      fetcher: async (url) => (asked.push(url), { text: '' }),
+      pauseMs: 0,
+      today: '2027-01-01',
+    });
+  await run(lot(30000, '2026-12-01'));
+  assert.equal(asked.length, 0);
+  await run(fits);
+  assert.ok(asked.length > 0);
+
+  const report = marketMarkdown({
+    budget_eur: 25000,
+    stats: {},
+    medians: {},
+    offers: [],
+    court_above: [fits, lot(49000, '2027-03-02')],
+    errors: [],
+  });
+  assert.match(report, /Lohnt beim 5\/10-Gebot ab Bodenwert/);
+  assert.match(report, /15\.000 € \| \d+(,\d+)? €\/m² \| 21\.000 €/);
+  assert.match(report, /24\.500 € \| über Budget/);
+});
+
+test('"ohne Baugenehmigung" says nothing about building land', () => {
+  const o = {
+    title: 'land- und forstwirtschaftlich genutztes Grundstück',
+    text: 'Grünland mit Pferdeunterstand ohne Baugenehmigung',
+  };
+  assert.equal(kindOf(o), 'gruen');
+  assert.equal(saysBuildable(o), false);
+  assert.equal(kindOf({ ...o, text: 'Baugenehmigung liegt vor.' }), 'bauplatz');
+});
+
+test('a court copy under a wrong town is joined above the budget too', () => {
+  const lot = (source, url, location, area_m2) => ({
+    ...make(source, url, { price_eur: 44000, area_m2, location }),
+    price_kind: 'verkehrswert',
+    deadline: '2027-01-18',
+  });
+  const list = courtAbove(
+    [
+      lot('zvg-pilot', 'https://a.test/objekt/1', '53332 Musterröd', 9000),
+      lot('zvnow', 'https://b.test/wiese-00000-musterrod.abc', 'Anderswo', null),
+    ],
+    25000,
+  );
+  assert.equal(list.length, 1);
 });

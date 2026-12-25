@@ -64,6 +64,9 @@ if (values.stored) {
   // Lots whose text says a house stands there are no offers any more.
   last.offers = mergeOffers(last.offers.filter((o) => !houseStands(o.text)));
   namedFailures(last.offers, last.errors ?? []);
+  // Court lots above the budget: copies are joined and their parcel checks judged again.
+  last.court_above = mergeOffers(last.court_above ?? []);
+  for (const o of last.court_above) rejudge(o, { budget_eur: last.budget_eur });
   for (const list of [last.offers, last.court_lapsed ?? []]) {
     for (const o of list) {
       refitKind(o);
@@ -108,7 +111,8 @@ const runs = readdirSync(existsSync(base) ? base : '.', { withFileTypes: true })
     : [];
 });
 // Lots turned down by hand leave the lists; the data keeps them.
-for (const list of [found.offers, found.court_lapsed ?? []]) applyReviews(list, reviews);
+for (const list of [found.offers, found.court_lapsed ?? [], found.court_above ?? []])
+  applyReviews(list, reviews);
 const open = {
   ...found,
   offers: found.offers.filter((o) => !turnedDown(o)),
