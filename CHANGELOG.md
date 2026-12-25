@@ -17,6 +17,7 @@ Neueste Änderungen zuerst. Ältere Prüfberichte liegen in [docs/archiv](docs/a
 - Sachsen: Die Flur steht im Gemarkungsnamen („Knappenrode Flur 2“); Lose mit genannter Flur wurden deshalb nie gefunden. Behoben.
 - Gemeinden: Zwickau, Calbe, Ilmenau und Westliche Börde neu, mehrere Listenseiten je Stadt; Nebenkosten und Richtwerte zählen nicht mehr als Preis.
 - Sachsen: Flurstücke mit Buchstaben („173 d“) werden im Kataster richtig gesucht.
+- Flächen aus dem Text: Gesamtfläche mehrerer Flurstücke und Preislisten von Baugebieten werden gelesen.
 - Gegengeprüfte Lose nennen die Zuschlagschance (`npm run reviewed -- … --chance 20`); fast aussichtslose Gebote stehen hinten.
 - Garagen mit eigenem Grundstück ab 300 m² werden auch am Bodenwert gemessen, nicht nur an der Miete.
 - Verstreute Lose: Hochwasser und Weg werden an bis zu vier Stellen geprüft statt in der Mitte aller Flurstücke, Hang und Richtwert am größten Stück; bei langen Streifen reicht der Blick bis zum Ende.

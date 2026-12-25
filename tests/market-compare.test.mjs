@@ -18,6 +18,17 @@ test('sizes in running text: ha and Ar; several sizes, ranges and rates give non
   assert.equal(freeArea('Grundstücke zwischen 420 m² und 1.198 m²'), null);
   assert.equal(freeArea('420 - 1.198 m² je Platz'), null);
   assert.equal(freeArea('Acker 2 ha und Wiese 500 m²'), null);
+  // A stated total counts only when it is the sum of its parts.
+  assert.equal(
+    freeArea('Flurstück 264: ca. 1.471 m², 265: ca. 765 m², Gesamtfläche: ca. 2.236 m²'),
+    2236,
+  );
+  assert.equal(freeArea('Gesamtfläche des Gebiets 20 ha, dieser Platz 500 m²'), null);
+  assert.equal(freeArea('Gesamtfläche 20.000 m², dieser Platz 500 m²'), null);
+  // The price list of an estate names the size sold at the asked price.
+  const list = 'Platz 1 mit ca. 1640 m² = Preis 33.000 € Platz 2 mit ca. 1080 m² = Preis 22.000 €';
+  assert.equal(freeArea(list, 22000), 1080);
+  assert.equal(freeArea(list, 25000), null);
   assert.equal(freeArea('Wohnfläche 80 m²'), null);
   assert.equal(freeArea('Preis 5 €/m², 3 Jahre alt'), null);
   const o = offer({ source: 'x', url: 'https://a.test/1', title: 'Wald 2 ha', price_eur: 9000 });

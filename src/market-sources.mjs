@@ -46,19 +46,28 @@ export const sqm = (text) => {
   const m = AREA.exec(text ?? '');
   return m ? Number(`${wholeNumber(m[1])}.${m[2] ?? 0}`) || null : null;
 };
-// A size in running text: m², ha or Ar. Several different sizes, a range or a minimum give none.
+// A size in running text: m², ha or Ar. A range or a minimum gives none, several different sizes
+// only when one of them is the stated total of the others or stands at the asked price.
 const SIZE_IN_TEXT = new RegExp(
   String.raw`(?<![\d.,])(${AMOUNT})(?:,(\d+))?\s*(m²|m2(?![\d\p{L}])|qm(?!\p{L})|Quadratmeter|ha(?!\p{L})|Hektar|Ar(?!\p{L}))`,
   'gu',
 );
+const TOTAL =
+  /(?:gesamt(?:fläche|größe)?|insgesamt|zusammen)\W{0,4}(?:von\s*)?(?:(?:ca|rd|rund)\.?\s*)?$/iu;
+const LIST_PRICE = new RegExp(
+  String.raw`^\s*(?:[=:–-]|für)\s*(?:(?:kauf)?preis:?\s*)?(${AMOUNT})(?:,(?:\d{2}|-+))?\s*(?:€|EUR)`,
+  'i',
+);
 const NOT_THE_LAND =
   /(?:wohn|nutz|verkaufs|hallen|dach|geschoss|gewerbe)fläche\W{0,15}(?:\p{L}+\W{1,3}){0,2}$/iu;
-export function freeArea(text) {
+export function freeArea(text, price_eur = null) {
   const said = String(text ?? '');
   const sizes = [];
+  const totals = [];
+  const priced = [];
   for (const m of said.matchAll(SIZE_IN_TEXT)) {
     const before = said.slice(Math.max(0, m.index - 40), m.index);
-    const after = said.slice(m.index + m[0].length, m.index + m[0].length + 20);
+    const after = said.slice(m.index + m[0].length, m.index + m[0].length + 40);
     if (/(?:€|eur|euro)\s*(?:\/|je|pro)\s*$/i.test(before) || NOT_THE_LAND.test(before)) continue;
     if (/^\s*(?:wohnfläche|nutzfläche)/i.test(after)) continue;
     if (
@@ -70,10 +79,20 @@ export function freeArea(text) {
     const unit = m[3].toLowerCase();
     const factor = unit === 'ha' || unit === 'hektar' ? 10_000 : unit === 'ar' ? 100 : 1;
     const size = Number(`${wholeNumber(m[1])}.${m[2] ?? 0}`) * factor;
-    if (size >= 5) sizes.push(size);
+    if (size < 5) continue;
+    sizes.push(size);
+    if (TOTAL.test(before)) totals.push(size);
+    // "Grundstück 5 mit ca. 1080 m² = Preis 22.000 €" in the price list of an estate.
+    const at = LIST_PRICE.exec(after);
+    if (at && wholeNumber(at[1]) === price_eur) priced.push(size);
   }
-  if (!sizes.length || Math.max(...sizes) > Math.min(...sizes) * 1.01) return null;
-  return Math.round(Math.max(...sizes));
+  const same = (list) => list.length > 0 && Math.max(...list) <= Math.min(...list) * 1.01;
+  if (same(sizes)) return Math.round(Math.max(...sizes));
+  if (same(priced)) return Math.round(Math.max(...priced));
+  const parts = sizes.filter((size) => !totals.includes(size)).reduce((sum, size) => sum + size, 0);
+  return same(totals) && Math.abs(parts - totals[0]) <= totals[0] * 0.01
+    ? Math.round(totals[0])
+    : null;
 }
 // "5.703,8 €" has one decimal; the digits after the comma are never the price.
 const EURO = new RegExp(String.raw`(?<![\d.,])(${AMOUNT})(?:,(?:\d{1,2}|-))?\s*(?:€|EUR)`, 'i');
@@ -152,7 +171,10 @@ export function offer(fields) {
   const free =
     fields.area_m2 >= 5
       ? null
-      : freeArea(`${clean(fields.title)}. ${clean(fields.text)}. ${clean(fields.more)}`);
+      : freeArea(
+          `${clean(fields.title)}. ${clean(fields.text)}. ${clean(fields.more)}`,
+          fields.price_eur,
+        );
   const area_m2 = fields.area_m2 >= 5 ? fields.area_m2 : free;
   const said = `${clean(fields.title)} ${clean(fields.text)}`;
   const note = [
