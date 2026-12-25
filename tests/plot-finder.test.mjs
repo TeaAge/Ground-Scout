@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readParcels } from '../src/cadastre.mjs';
 import {
   checkPlots,
   exactSize,
@@ -9,6 +10,7 @@ import {
   hesseValue,
   housesOnBoundary,
   judgePlot,
+  otherPlace,
   likelyParcels,
   markNew,
   parcelSlope,
@@ -141,8 +143,16 @@ test('the rule decides: value, slope, flood and unclear location', () => {
   assert.ok(good.max_price_eur >= 20000 && good.max_price_eur < 25000);
   assert.ok(good.reasons.some((r) => /nur die Untergrenze/.test(r)));
   assert.equal(judge([match(20)]).verdict, 'REJECT');
-  assert.equal(judge([match(80, { slope_pct: 28 })]).verdict, 'REJECT');
-  assert.equal(judge([match(80, { flood: ['HQ100'] })]).verdict, 'REJECT');
+  // A parcel the advert names is confirmed; one found by its size alone only raises a suspicion.
+  const named = { text: 'Flurstück 120/1' };
+  assert.equal(judge([match(80, { slope_pct: 28 })], named).verdict, 'REJECT');
+  assert.equal(judge([match(80, { flood: ['HQ100'] })], named).verdict, 'REJECT');
+  for (const fault of [{ slope_pct: 28 }, { flood: ['HQ100'] }]) {
+    const open = judge([match(80, fault)]);
+    assert.equal(open.verdict, 'UNKNOWN');
+    assert.match(open.suspicion[0], /Steilhang|Hochwasserfläche/);
+    assert.match(open.reasons.join(' '), /nur nach Größe/);
+  }
   assert.equal(judge([match(80), match(90)]).verdict, 'MARGINAL');
   assert.equal(judge([match(80), match(20)]).verdict, 'UNKNOWN');
   const meadow = { parcel: parcel('1', 'Im Bruch', { uses: [{ use: 'Grünland', area_m2: 919 }] }) };
@@ -277,13 +287,10 @@ test('gardens and rock faces listed as plots are rejected', () => {
     'steil, ohne klassische Bau- oder Landwirtschaftsnutzung',
   ])
     assert.equal(judgePlot({ offer: offer({ text }), matches }).verdict, 'REJECT');
-  assert.equal(
-    judgePlot({
-      offer: offer({ text: '' }),
-      matches: [{ ...matches[0], zoned: false }],
-    }).verdict,
-    'REJECT',
-  );
+  const unzoned = (text) =>
+    judgePlot({ offer: offer({ text }), matches: [{ ...matches[0], zoned: false }] }).verdict;
+  assert.equal(unzoned('Flurstück 8'), 'REJECT');
+  assert.equal(unzoned(''), 'UNKNOWN');
 });
 
 test('the zoning plan separates building land from vineyards', async () => {
@@ -385,4 +392,17 @@ test('adverts that were not there in the last run are marked', () => {
   const text = report(markNew(now, [now[0]]));
   assert.match(text, /Neu seit dem letzten Lauf: 1, davon zuerst ansehen: 1/);
   assert.equal(text.match(/NEU, /g).length, 1);
+});
+
+test('another district of the named municipality is not another place', () => {
+  const at = (extra) =>
+    otherPlace(offer({ text: '', location: '36391 Sinntal' }), [
+      parcel('5', '', { district: 'Breunings', ...extra }),
+    ]);
+  assert.equal(at({ municipality: 'Sinntal' }), null);
+  assert.equal(at({ municipality: 'Schlüchtern' }), 'Breunings');
+  const [read] = readParcels(
+    '<ave:Flurstueck id="1"><ave:gemarkung>Oberweischlitz</ave:gemarkung><ave:gemeinde>Weischlitz</ave:gemeinde></ave:Flurstueck>',
+  );
+  assert.equal(read.municipality, 'Weischlitz');
 });

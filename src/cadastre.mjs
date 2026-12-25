@@ -102,6 +102,7 @@ function readGeoJSON(text) {
   return features.map(({ properties: p, geometry }) => ({
     number: String(p.flstnrzae) + (p.flstnrnen ? `/${p.flstnrnen}` : ''),
     district: p.gemarkung ?? '',
+    municipality: p.gemeinde ?? '',
     section: String(p.flur ?? '').replace(/^0*(?=\d)/, ''),
     area_m2: Math.round(Number(p.flaeche)) || 0,
     name: p.lagebeztxt ?? '',
@@ -124,6 +125,7 @@ export function readParcels(xml) {
         // Thuringia gives the number in one piece and calls the section "Flur 1".
         number: get('flurstnr') || get('flstnrzae') + (below ? `/${below}` : ''),
         district: get('gemarkung'),
+        municipality: get('gemeinde'),
         section: get('flur').replace(/^(?:Flur )?0*(?=\d)/, ''),
         area_m2: Number(get('flaeche')) || 0,
         name: get('lagebeztxt'),

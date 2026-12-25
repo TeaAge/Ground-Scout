@@ -140,6 +140,8 @@ Dazu kommen Sparkasse, BLB Brandenburg, das Zentrale Flächenmanagement Sachsen,
 
 Von Kleinanzeigen kommen Wald, Acker, Wiese, Garten und Lagerplatz dazu (höchstens 20 Abrufe, bis `seite:5`, ohne Preisfilter; Flächen und Pacht dort selbst nachlesen). Wald in Sachsen, Thüringen, Brandenburg und Mecklenburg-Vorpommern wird gemessen, wenn der Text Flurstück oder Koordinate nennt, sonst „Lage fehlt“. Verweigert ein Host (401, 403, 429, Captcha), ruft `src/network.mjs` ihn für den Rest des Laufs nicht mehr ab; betroffene Angebote bleiben ungeprüft.
 
+Aus zvg-pilot werden für Lose bis 50.000 € auch die Objektseiten gelesen (höchstens 120 je Lauf, 30 Tage wiederverwendet; nur Fakten, kein Text). `kurz.md` zeigt die drei wichtigsten Listen auf einer Seite.
+
 Ergebnis in `ergebnis/markt/`; oben steht „Zuerst ansehen“ (höchstens 15 feste Preise mit sicherer Fläche, mindestens 20 % unter dem Vergleichswert). Darunter die Ergebnisse der Investitionssuche der letzten 7 Tage und „Fast bestanden“. Vergleichswerte ohne Flurstück (Ackerwert am Ort; Kreis- und Bezirkswerte für BY, BW, HE, NI, sonst Landesmittel, aus `src/land-price-levels.json`) sind nur grobe Einordnungen, kein „besteht“ und kein Höchstpreis. Garagen bekommen eine Rendite nur mit Miete im Text. Flächen aus Freitext gelten als unsicher. Prüfergebnisse der letzten `daten.json` gelten 30 Tage weiter. „Lohnt eine Rückfrage“: billig gegen den Richtwert, aber Flurstück unbestätigt; erst die Nummer erfragen. „Erreichte Grenzen“ nennt, was nicht gelesen oder geprüft wurde. Start-, Mindest- und Gerichtswerte sind keine Kaufpreise. Von immowelt wird je Land nur die erste Seite der Grundstücke und der Land- und Forstwirtschaft gelesen (weiter blättert die Seite nur per Skript), ihre Exposés sind gesperrt (403). Kleinanzeigen: je Land und Suchwort eine Seite, höchstens 80 Abrufe. Zwangsversteigerungen mit 25.000 bis 50.000 € Verkehrswert stehen getrennt, ohne Höchstpreis. „Erwarteter Zuschlag“ bei Auktionslosen ist ein Faktor aus verkauften Losen (`AUCTION_RESULTS`), eher zu hoch. Ein niedriger Preis je m² ist nur ein Anlass zum Nachsehen.
 
 Jede Suche schreibt in ihren eigenen Ordner. Unabhängige Suchen können gleichzeitig laufen.
@@ -220,6 +222,9 @@ Bestanden heißt: am Angebotspreis NICHT SCHLECHT oder GUT.
 - Gewächshaus: Land kaufen und Folientunnel aufstellen galt einem Prüfer in allen Fassungen als `SCHLECHTES INVESTMENT` (82 bis 93 %): im Außenbereich nur für lebensfähige Betriebe zulässig, rund 6 € je Stunde; nur Miete eines vorhandenen Gewächshauses bis 1.500 € `NICHT SCHLECHT` (53 %).
 - Pächter in der Zwangsversteigerung: § 57a ZVG erlaubt die Kündigung nur zum ersten möglichen Termin und gilt bei Teilungsversteigerungen nicht (§ 183 ZVG).
 - Portale zeigen Auktionslose noch ein Jahr nach dem Verkauf mit dem alten Mindestgebot: Zwei Dorfgrundstücke in Mecklenburg-Vorpommern mit 1.500 und 2.000 € Limit brachten in Wahrheit 7.000 und 6.500 €. Ergebnislisten der Häuser zuerst ansehen.
+
+- Stellplatz- oder Parkflächen aus der Zwangsversteigerung: zuerst das Baulastenverzeichnis. In einem Fall waren alle Plätze jederzeit für Nachbargebäude freizuhalten, der Käufer hätte nichts vermieten können. Der volle Gerichtstext steht im Quelltext der Objektseite von zvg-pilot; `npm run market` liest ihn mit.
+- Der Verkehrswert gemischter Flächen (Acker, Wiese, Gehölz) entspricht oft dem Wiesenwert. „Unter dem Ackerwert“ ist dann kein Abschlag.
 
 ## Regeln
 

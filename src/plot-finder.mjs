@@ -500,10 +500,13 @@ export function otherPlace(offer, parcels) {
   const said = saidOf(offer);
   const numbers = namedParcels(said);
   if (offer.point || parcels.some((p) => numbers.has(p.number))) return null;
-  const [{ name, district }] = parcels;
+  const [{ name, district, municipality }] = parcels;
   const street = streetOf(name);
   if (street.length > 3 && said.toLowerCase().includes(street.toLowerCase())) return null;
   const places = words(said);
+  // Another part of the named municipality is not another place.
+  const town = words(municipality ?? '');
+  if (town.length && town.every((w) => places.includes(w))) return null;
   return district && !words(district).some((w) => places.includes(w)) ? district : null;
 }
 
@@ -634,21 +637,28 @@ export function judgePlot({ offer, matches, budget_eur, income_tax_percent = 35,
     }).max_purchase_price_eur >= offer.price_eur;
   // A parcel that is probably not the offered one decides nothing.
   const doubted = wrong && !inText.length;
+  // Nor may slope, flood or zoning of a parcel that only the size points to reject the offer.
+  const suspect =
+    !inText.length &&
+    faults.length > textCount &&
+    !(worst.parcels ?? [worst.parcel]).some((p) => namedBy(said, p));
   const judged = {
     ...(away.length && { matches }),
     ...(wrong && { wrong_parcel: true }),
     ...(!inText.length && faults.length > textCount && { parcel_only: true }),
-    verdict: doubted
-      ? 'UNKNOWN'
-      : good
-        ? wrong
-          ? 'UNKNOWN'
-          : matches.length === 1 && !openLand && !tight && !worst.walls?.length && !offer.brief
-            ? 'MAX_BID'
-            : 'MARGINAL'
-        : open
-          ? 'UNKNOWN'
-          : 'REJECT',
+    ...(suspect && { suspicion: faults.slice(textCount) }),
+    verdict:
+      doubted || suspect
+        ? 'UNKNOWN'
+        : good
+          ? wrong
+            ? 'UNKNOWN'
+            : matches.length === 1 && !openLand && !tight && !worst.walls?.length && !offer.brief
+              ? 'MAX_BID'
+              : 'MARGINAL'
+          : open
+            ? 'UNKNOWN'
+            : 'REJECT',
     max_price_eur: max,
     model,
     reasons: [
@@ -656,6 +666,9 @@ export function judgePlot({ offer, matches, budget_eur, income_tax_percent = 35,
       ...sold,
       ...faults,
       ...(wrong ? [`${wrong} Der Richtwert gilt dann nicht: Flurstück erfragen.`] : []),
+      ...(suspect
+        ? ['Verdacht am nur nach Größe gefundenen Flurstück, kein Urteil: Flurstück erfragen.']
+        : []),
       `Amtlicher Richtwert ${worst.value.eur_m2} €/m² (${worst.value.use ?? 'Bauland'}, ${worst.value.date ?? 'ohne Datum'}), zusammen ${euro(worst.value.eur_m2 * offer.area_m2)}. Geplant wird ein Verkauf für ${Math.round(PLOT_FINDER.resale_share * 100)} % davon.`,
       matches.length > 1
         ? `${matches.length} Flurstücke dieser Größe in Bauland-Zonen (${worst.value.eur_m2} bis ${top} €/m²): Lage beim Verkäufer erfragen. Gerechnet mit dem niedrigsten Richtwert.`
@@ -888,6 +901,12 @@ export function plotsMarkdown({ cards, candidates, errors }) {
       '- Vor dem Kauf: Bauvoranfrage oder Auskunft der Gemeinde (Bebauungsplan, Bauzwang, Beiträge, Kanal), Baulasten, Grundbuch, Bodendenkmal, Ortstermin.',
       '',
     ]),
+    ...candidates
+      .filter((c) => c.suspicion)
+      .flatMap((c) => [
+        `- Verdacht, Flurstück erfragen: ${c.offer.url}: ${c.suspicion.join(' ')}`,
+        '',
+      ]),
     ...(best.length ? [] : ['Kein Angebot trägt seinen Preis.', '']),
     '- Der Richtwert ist kein Verkaufspreis. Ein billiger Platz hat fast immer einen Grund: ihn vor dem Notar finden.',
     '- Ohne unabhängige Gegenprüfung nach AGENTS.md keine Empfehlung.',

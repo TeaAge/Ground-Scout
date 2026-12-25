@@ -1,5 +1,6 @@
 // Reads many plot sources in one run, merges the offers and checks what the data allows.
 // A start price or a court value is never treated as a price one can buy at.
+import { addCourtDetails, applyCourt, courtHints } from './court-details.mjs';
 import { notForBuilding, plotFaults } from './court-plots.mjs';
 import { SOURCES, reader, zvnowDetail } from './market-sources.mjs';
 import { fetchPublic } from './network.mjs';
@@ -86,7 +87,7 @@ const KINDS = [
   ],
 ];
 // Surroundings, street names and the official phrase for any land outside say nothing about the kind.
-const NO_KIND = [
+export const NO_KIND = [
   /(?:land|forst)-?\s*(?:und|oder|\/|&)\s*(?:forst|land)wirtschaft\p{L}*/giu,
   /(?<!\p{L})(?:(?:wald|feld|wiesen|orts|garten)-?\s*(?:und|&|\/|,)\s*)*(?:wald|feld|wiesen)-?\s?rand\p{L}*/giu,
   /\p{L}*(?:wald|forst|garten|wiesen|acker|weiden)(?:stra(?:ß|ss)e|str\.|weg(?!e?grundst)|gasse|allee|ring|platz|siedlung|viertel|blick|nähe|park|reich)\p{L}*/giu,
@@ -479,6 +480,7 @@ export async function scanMarket({
   // State services for gardens and farmland values; off when other sources are passed in.
   lookups = sources === SOURCES,
   earlier = [],
+  earlier_court = [],
   earlier_at = null,
   today = new Date().toISOString().slice(0, 10),
   log = () => {},
@@ -535,6 +537,15 @@ export async function scanMarket({
     s.unique = offers.filter((o) => o.source === name).length;
     s.errors = errors.filter((e) => e.source === name).length;
   }
+  if (lookups)
+    await addCourtDetails(
+      [
+        ...offers,
+        ...courtAbove(all, budget_eur).flatMap((a) => all.filter((o) => o.url === a.url)),
+      ],
+      { budget_eur, earlier: [...earlier, ...earlier_court], fetcher, today, errors, log },
+    );
+  for (const o of all) applyCourt(o);
   // The middle price per square metre of every kind, including offers above the budget.
   const medians = {};
   for (const kind of new Set(all.map((o) => o.kind))) {
@@ -608,7 +619,7 @@ export async function scanMarket({
     stats,
     medians,
     offers,
-    court_above: courtAbove(all, budget_eur),
+    court_above: courtAbove(all, budget_eur).map(applyCourt),
     errors,
   };
 }
@@ -622,7 +633,9 @@ export function finishOffers(offers) {
         max_price_eur: null,
         reasons: [NO_WAY],
       });
+    applyCourt(o);
     const hammer = expectedHammer(o);
+    delete o.compare;
     if (hammer) o.expected_hammer = hammer;
     const compare = comparisonOf(o);
     if (compare) o.compare = compare;
@@ -650,7 +663,14 @@ function courtSection(list) {
   const rows = list.slice(0, MARKET.court_shown).map((o) => {
     const lapsed = /Wertgrenzen laut Quelle weggefallen/.test(o.note ?? '');
     const limit = (share) => (lapsed ? 'entfallen' : euro(o.price_eur * share));
-    const hints = [o.note, ...(o.faults ?? [])].filter(Boolean).join(' ');
+    const hints = [
+      ...(o.court?.ko ?? []).map((k) => `K.-o.: ${k}`),
+      o.note,
+      ...(o.faults ?? []),
+      ...courtHints(o.court),
+    ]
+      .filter(Boolean)
+      .join(' ');
     return `| ${o.deadline ?? '–'} | [${safe(o.title).slice(0, 80)}](${o.url}) | ${safe(o.location)} | ${euro(o.price_eur)} | ${o.area_m2 ? num(o.area_m2) : '–'} | ${limit(0.5)} | ${limit(0.7)} | ${safe(hints)} |`;
   });
   return [
@@ -746,6 +766,7 @@ function row(o, median) {
       : null,
     o.note,
     o.parcel_doubt,
+    ...courtHints(o.court),
     ...(o.faults ?? []),
     (o.status === 'nicht prüfbar' || o.kind === 'garage') && !o.faults?.includes(o.reasons[0])
       ? o.reasons[0]

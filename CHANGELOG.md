@@ -4,6 +4,9 @@ Neueste Änderungen zuerst. Ältere Prüfberichte liegen in [docs/archiv](docs/a
 
 ## Investitionssuche für kleine Budgets
 
+- `npm run market` liest für Lose bis 50.000 € den Gerichtstext aus der Objektseite von zvg-pilot (Fläche, Flurstück, Baulast, Erbbaurecht, Miteigentum, Teilungsversteigerung, Miete oder Pacht) und schreibt die drei wichtigsten Listen nach `kurz.md`.
+- Gemischt oder unklar genutzte Agrarflächen werden nur mit Grünland- oder Waldwert verglichen; fehlt er, gibt es keinen Vergleich.
+- `npm run plots`: Hang, Hochwasser oder Flächennutzungsplan eines nur nach Größe gefundenen Flurstücks führen zu „nicht prüfbar“; ein anderer Ortsteil derselben Gemeinde gilt nicht als anderer Ort.
 - Ein unbestätigtes Flurstück lehnt kein Angebot mehr ab („nicht prüfbar“, Flurstück erfragen), Treffer in einem anderen Ort werden verworfen, alte Urteile neu gerechnet; neuer Berichtsabschnitt „Lohnt eine Rückfrage“.
 - `npm run market`: zvnow zählt echte Abrufe; erreichte Grenzen aller Quellen stehen im Bericht. Eine herstellbare Zufahrt oder öffentliche Straße am Grundstück gilt nicht mehr als fehlender Zugang.
 - `npm run market`: immowelt zusätzlich Land- und Forstwirtschaft (Mehrfachkarten zusammengelegt); Kleinanzeigen je Land und Suchwort (höchstens 80 Abrufe); Zwangsversteigerungen mit 25.000 bis 50.000 € Verkehrswert getrennt mit 5/10- und 7/10-Grenze; erwarteter Zuschlag bei Auktionslosen; Flächen ohne Zugang abgelehnt, Grunddienstbarkeit und Miteigentum gemeldet; Mietangebote zählen wie Pacht.

@@ -4,7 +4,8 @@ import { brandenburgValue, farmlandValue, saxonyValue } from './auction-land.mjs
 import { evaluateForest, findForestLot, mapBytes, readStand } from './forest.mjs';
 import { checkGarden } from './garden-finder.mjs';
 import LEVELS from './land-price-levels.json' with { type: 'json' };
-import { assess, MARKET } from './market-scan.mjs';
+import { courtHints } from './court-details.mjs';
+import { assess, MARKET, NO_KIND } from './market-scan.mjs';
 import { judgeParking, parkingTerms } from './parking-finder.mjs';
 import { exactSize, namedParcels } from './plot-finder.mjs';
 import { plotWarnings } from './plot-warnings.mjs';
@@ -97,6 +98,30 @@ const SERVICES = {
   sn: { acker: (p, f) => saxonyValue(p, f, 'farm') },
   mv: { acker: (p, f) => farmlandValue(p, f), gruen: (p, f) => farmlandValue(p, f, 'gruenland') },
 };
+// Land named for several uses, or only as "Landwirtschaft", is worth what its cheapest use is
+// worth: courts and appraisers often value such lots like meadow.
+export function mixedUse(o) {
+  if (!['acker', 'gruen'].includes(o.kind)) return null;
+  // The last pattern of NO_KIND drops partial uses, which count here.
+  let said = NO_KIND.slice(0, -1).reduce(
+    (left, p) => left.replace(p, ' '),
+    `${o.title ?? ''} ${o.text ?? ''}`,
+  );
+  for (const word of String(o.location ?? '').split(/[^\p{L}]+/u))
+    if (word.length > 3) said = said.replaceAll(word, ' ');
+  const court = o.court?.uses ?? [];
+  const acker = /acker/i.test(said) || court.includes('Acker');
+  const gruen = /wiese|grünland|weide(?!n)|streuobst/i.test(said) || court.includes('Grünland');
+  const wald =
+    /(?<!\p{L})(?:wald|forstfläche)|waldfläche|gehölz|unland/iu.test(said) ||
+    court.includes('Wald');
+  // The court's object type "land- und forstwirtschaftlich" says nothing about the use either.
+  const unclear =
+    !acker && /landwirtschaft|land- und forst|agrar/i.test(`${o.title ?? ''} ${o.text ?? ''}`);
+  if (!wald && !(o.kind === 'acker' ? gruen || unclear : acker)) return null;
+  return { gruen: gruen || !wald, wald };
+}
+
 // Official farmland values at the centre of the place: the parcel itself is not known.
 export async function localValues(offers, { fetcher, pauseMs, errors, today, log }) {
   const open = offers.filter(
@@ -104,9 +129,12 @@ export async function localValues(offers, { fetcher, pauseMs, errors, today, log
   );
   log(`Ackerwerte für ${open.length} Angebote`);
   await perState(open, MARKET.values_per_state, pauseMs, errors, 'Ackerwerte', async (o) => {
-    const found = await SERVICES[o.state][o.kind]({ lat: o.latitude, lon: o.longitude }, fetcher);
+    const kind = o.state === 'mv' && mixedUse(o) ? 'gruen' : o.kind;
+    const found = await SERVICES[o.state][kind]({ lat: o.latitude, lon: o.longitude }, fetcher);
     o.value_asked_at = today;
-    if (found) o.local_value = { eur_m2: found.eur_m2, date: found.date ?? null };
+    const use = o.state === 'mv' && kind === 'gruen' ? 'Grünland' : found?.use;
+    if (found)
+      o.local_value = { eur_m2: found.eur_m2, date: found.date ?? null, ...(use && { use }) };
   });
 }
 
@@ -233,6 +261,8 @@ export function judgeGarage(o, budget_eur) {
   return Object.assign(o, assess(o, { verdict, reasons, max_price_eur: got.max_price_eur }));
 }
 
+const named = (level, name) => level && { eur_m2: level.eur_m2, name };
+
 // How far the price lies from the best yardstick that exists for this offer.
 export function comparisonOf(o) {
   if (!forSale(o) || !(o.price_eur > 0)) return null;
@@ -254,6 +284,26 @@ export function comparisonOf(o) {
       o.value_eur_m2,
       `dem Richtwert ${num(o.value_eur_m2)} €/m² (${o.parcel_doubt ? 'Flurstück unsicher' : 'Flurstück'})`,
     );
+  const mixed = mixedUse(o);
+  if (mixed) {
+    // Without a value for a cheaper use nothing is said: the arable value would flatter.
+    const local = /grün/i.test(o.local_value?.use ?? '') && o.local_value;
+    const low = [
+      mixed.gruen &&
+        (local
+          ? { eur_m2: local.eur_m2, name: 'Grünlandwert im Ortsgebiet' }
+          : named(landLevel(o.state, 'gruen', o.district), 'Grünlandwert')),
+      mixed.wald && named(landLevel(o.state, 'wald', o.district), 'Waldwert'),
+    ]
+      .filter(Boolean)
+      .sort((a, b) => a.eur_m2 - b.eur_m2)[0];
+    return low
+      ? against(
+          low.eur_m2,
+          `dem ${low.name} ${num(low.eur_m2)} €/m² (gemischte oder unklare Nutzung, grobe Einordnung)`,
+        )
+      : null;
+  }
   if (o.local_value && ['acker', 'gruen'].includes(o.kind))
     return against(
       o.local_value.eur_m2,
@@ -284,6 +334,7 @@ export const worthALook = (o) =>
 export function hintsOf(o) {
   const said = `${o.title} ${o.text ?? ''}`;
   return [
+    ...courtHints(o.court),
     /verpachtet|pachtvertrag|\bpächter/i.test(said) && 'verpachtet: Laufzeit und Kündigung prüfen',
     /teilfläche|teilstück|noch (?:zu )?(?:vermess|abzutrenn|teil)/i.test(said) &&
       'Teilfläche: Teilung offen',
@@ -294,11 +345,14 @@ export function hintsOf(o) {
   ].filter(Boolean);
 }
 
-export function firstLook(offers, limit = 15) {
-  const list = offers
+export const firstLookList = (offers, limit = 15) =>
+  offers
     .filter(worthALook)
     .sort((a, b) => a.compare.diff_pct - b.compare.diff_pct)
     .slice(0, limit);
+
+export function firstLook(offers, limit = 15) {
+  const list = firstLookList(offers, limit);
   return list.length
     ? list
         .map(

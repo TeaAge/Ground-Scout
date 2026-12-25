@@ -1,0 +1,59 @@
+// The three lists worth acting on, on one page.
+import { courtHints } from './court-details.mjs';
+import { firstLookList, hintsOf } from './market-compare.mjs';
+import { askBack } from './market-scan.mjs';
+import { investSection, nearMisses } from './near-miss.mjs';
+
+const safe = (s) =>
+  String(s ?? '')
+    .replace(/[|[\]\r\n]+/g, ' ')
+    .trim();
+const euro = (n) => `${Math.round(n).toLocaleString('de-DE', { useGrouping: 'always' })} €`;
+const num = (n) => n.toLocaleString('de-DE');
+const cut = (s, n) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+
+const value = (o) =>
+  o.compare?.text ?? (o.value_eur_m2 ? `Richtwert ${num(o.value_eur_m2)} €/m²` : '–');
+const row = (o, doubt) =>
+  `| ${safe(o.location ?? o.title) || '–'} | ${o.price_eur ? euro(o.price_eur) : '–'} | ${o.area_m2 ? `${num(o.area_m2)} m²` : '–'} | ${cut(value(o), 70)} | ${cut(safe(doubt.join(' ')), 160) || '–'} | ${o.deadline ?? o.offer?.deadline ?? '–'} | [ansehen](${o.url}) |`;
+const table = (title, rows) => [
+  `## ${title}`,
+  rows.length
+    ? [
+        '| Ort | Preis | Fläche | Vergleichswert | Verdacht | Frist | Link |',
+        '| --- | --- | --- | --- | --- | --- | --- |',
+        ...rows,
+      ].join('\n')
+    : 'Keine.',
+];
+
+export function marketShort({ scanned_at, offers }, runs = []) {
+  const invest = investSection(runs, { today: new Date().toISOString().slice(0, 10) });
+  const near = [
+    ...invest.near_list,
+    ...nearMisses(
+      offers
+        .filter((o) => !invest.urls.has(o.url) && o.max_price_eur)
+        .map((o) => ({ ...o, verdict: /Höchst/.test(o.status) ? 'BID_LIMIT' : 'REJECT' })),
+    ),
+  ].slice(0, 8);
+  const first = firstLookList(offers.filter((o) => !invest.urls.has(o.url)));
+  return [
+    `# Kurzliste${scanned_at ? ` (Stand ${scanned_at})` : ''}`,
+    'Keine Empfehlung: Zufahrt, Zustand, Baurecht und Verkaufsstand sind ungeprüft. Verkehrs- und Startwerte sind keine Kaufpreise.',
+    ...table(
+      'Zuerst ansehen',
+      first.map((o) => row(o, hintsOf(o))),
+    ),
+    ...table(
+      'Fast bestanden',
+      near.map((o) => row(o, [o.missing, ...courtHints(o.court)])),
+    ),
+    ...table(
+      'Lohnt eine Rückfrage',
+      askBack(offers)
+        .slice(0, 10)
+        .map((o) => row(o, [o.parcel_doubt, ...courtHints(o.court)])),
+    ),
+  ].join('\n\n');
+}

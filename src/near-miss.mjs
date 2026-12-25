@@ -35,6 +35,12 @@ function deadline(c) {
   return c.strategy === 'auction_land' ? 'Nachverkauf, meist 2 Monate ab Auktion' : 'keine genannt';
 }
 
+export const nearMisses = (candidates) =>
+  candidates.flatMap((c) => {
+    const near = nearMiss(c);
+    return near ? [{ ...c, missing: near.missing }] : [];
+  });
+
 export function nearMissLines(candidates) {
   return candidates.flatMap((c) => {
     const near = nearMiss(c);
@@ -70,5 +76,6 @@ export function investSection(runs, { today, days = 7 } = {}) {
     urls: seen,
     lines,
     near: nearMissLines(found.filter((c) => !good.includes(c))),
+    near_list: nearMisses(found.filter((c) => !good.includes(c))),
   };
 }

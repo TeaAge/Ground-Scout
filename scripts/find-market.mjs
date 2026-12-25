@@ -22,13 +22,16 @@ const { values } = parseArgs({
   },
 });
 const { scanMarket, markNew, marketMarkdown } = await import('../src/market-scan.mjs');
+const { marketShort } = await import('../src/market-short.mjs');
 const data = join(values.dir, 'daten.json');
 const last = existsSync(data) ? JSON.parse(readFileSync(data, 'utf8')) : null;
 const earlier = last?.offers ?? [];
+const earlierCourt = last?.court_above ?? [];
 const found = await scanMarket({
   budget_eur: Number(values.budget),
   check: Number(values.check),
   earlier,
+  earlier_court: earlierCourt,
   earlier_at: last ? (last.scanned_at ?? statSync(data).mtime.toISOString().slice(0, 10)) : null,
   log: (line) => console.error(line),
 });
@@ -46,6 +49,7 @@ const runs = readdirSync(existsSync(base) ? base : '.', { withFileTypes: true })
 const report = marketMarkdown(found, runs);
 mkdirSync(values.dir, { recursive: true });
 writeFileSync(join(values.dir, 'bericht.md'), report);
+writeFileSync(join(values.dir, 'kurz.md'), marketShort(found, runs));
 writeFileSync(data, JSON.stringify(found, null, 2));
 console.log(report.split('\n## ')[0]);
 console.log(`\nBericht: ${join(values.dir, 'bericht.md')}`);
