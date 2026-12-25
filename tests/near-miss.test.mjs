@@ -210,4 +210,12 @@ test('the land value named by the court or its appraiser is a yardstick of its o
   assert.ok(hintsOf({ ...lot, facts }).some((h) => /Gutachtenauszug: Wegerecht/.test(h)));
   // The value of the houses next door is none for a field.
   assert.equal(appraiserValue({ ...lot, facts: { land_value_eur_m2: 85 } }), null);
+  // Nor is one value for house ground and field, or a building value for a garden.
+  const village = { land_value_eur_m2: 18 };
+  assert.equal(appraiserValue({ ...lot, facts: village }), null);
+  const both = { ...lot, text: 'Gebäude- und Freifläche, Ackerland', facts };
+  assert.equal(appraiserValue(both), null);
+  assert.equal(appraiserValue({ ...lot, kind: 'garten', facts: { land_value_eur_m2: 90 } }), null);
+  const plot = { ...lot, kind: 'bauplatz', title: 'Bauplatz', text: '' };
+  assert.equal(appraiserValue({ ...plot, facts: { land_value_eur_m2: 90 } }).eur_m2, 90);
 });

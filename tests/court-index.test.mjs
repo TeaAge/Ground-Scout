@@ -101,4 +101,10 @@ test("the court's notice gives parcels and sizes, or nothing", () => {
   assert.equal(noticeParcels('Flurstück 7, Waldfläche. Flurstück 8, Größe: 500 m²'), null);
   assert.equal(noticeParcels('1/8 Miteigentumsanteil an Flurstück 7, Größe: 500 m²'), null);
   assert.equal(noticeParcels(''), null);
+  // Ares, spaced thousands and lots with values of their own are not summed up.
+  assert.equal(noticeParcels('Flurstück 7, Größe: 23 a 45 m²'), null);
+  assert.equal(noticeParcels('Flurstück 7, Größe: 12 345 m²'), null);
+  const two = `Flurstück 7, 500 m² Verkehrswert: 9.000 €
+    Flurstück 8, 20.000 m² Verkehrswert: 21.000 €`;
+  assert.equal(noticeParcels(two), null);
 });

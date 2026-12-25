@@ -388,9 +388,18 @@ export function appraiserValue(o) {
       `${o.title ?? ''} ${o.text ?? ''}`,
     )?.[1];
   const eur_m2 = o.facts?.land_value_eur_m2 ?? (text && Number(text.replace(',', '.')));
-  // A two-figure value beside a field or a wood is that of the next houses.
-  const farm = ['acker', 'gruen', 'wald', 'landforst'].includes(o.kind);
-  if (!(eur_m2 > 0) || (farm && eur_m2 > 20)) return null;
+  if (!(eur_m2 > 0)) return null;
+  const said = `${o.title ?? ''} ${o.text ?? ''}`;
+  if (['acker', 'gruen', 'wald', 'landforst'].includes(o.kind)) {
+    // A value far above the usual one beside a field or a wood is that of the next houses.
+    const usual = landLevel(o.state, o.kind === 'landforst' ? 'acker' : o.kind, o.district)?.eur_m2;
+    if (eur_m2 > Math.min(20, usual ? 4 * usual : 20)) return null;
+    // One value cannot stand for house ground and field together.
+    if (/gebäude- und freifläche|bauland|bauplatz/i.test(said)) return null;
+  }
+  // For gardens and the rest nothing says which use the value belongs to.
+  else if (o.kind !== 'bauplatz' || /acker|grünland|landwirtschaftsfläche|wald(?!e)/i.test(said))
+    return null;
   return { eur_m2, of: o.facts?.land_value_eur_m2 ? 'laut Gutachtenauszug' : 'laut Gerichtstext' };
 }
 

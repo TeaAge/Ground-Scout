@@ -107,6 +107,11 @@ test('judges a highest bid and never takes the start price as paid', () => {
   assert.ok(good.max_bid_eur > 800);
   assert.equal(judgeLot({ ...lot, price_eur: 25000 }, facts).status, 'abgelehnt');
   assert.equal(judgeLot({ ...lot, area_m2: 30000 }, facts).status, 'nicht prüfbar');
+  // A fixed price carries no premium of an auction house.
+  const fixed = judgeLot({ ...lot, price_kind: 'fest' }, facts);
+  assert.ok(fixed.max_bid_eur > good.max_bid_eur);
+  const dear = judgeLot({ ...lot, price_kind: 'fest', price_eur: 25000 }, facts);
+  assert.match(dear.reasons[0], /^Preis zu hoch/);
   assert.equal(judgeLot(lot, { ...facts, value: null }).max_bid_eur, null);
   const court = { ...lot, source: 'zvg-pilot', price_kind: 'verkehrswert', price_eur: 24000 };
   assert.ok(judgeLot(court, { ...facts, road_access: false }).status === 'knapp');

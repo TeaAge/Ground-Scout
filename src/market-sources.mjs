@@ -91,7 +91,8 @@ const BIDS =
   /mindestgebot|mindestpreis|bieterverfahren|gebotsverfahren|gegen gebot|höchstgebot|höchste gebot|nachverkauf/i;
 // A title that offers to rent is no sale; "vermietet" names the running rent of a sale.
 const RENTAL = /vermiet(?!et|bar)|zu\s?mieten|zur\s+miete|(?<![\p{L}-])miete(?![\p{L}-])/iu;
-const SALE = /verkauf|zu\s?kaufen|kaufpreis|(?<!un)vermietet|kapitalanlage|rendite|mieteinnahmen/i;
+const SALE =
+  /verkauf|zu\s?kaufen|erwerben|zum erwerb|kaufpreis|(?<!un)vermietet|kapitalanlage|rendite|mieteinnahmen/i;
 // "Ideal zur Vermietung" praises the use, "keine Versteigerung" denies the sale by bids.
 const RENTAL_PRAISE =
   /(?:ideal|geeignet|perfekt|optimal)\s+(?:auch\s+)?(?:zur|zum|für die|als)\s+\p{L}*(?:vermiet\p{L}*|miete)|(?:zur|zum)\s+\p{L}*(?:vermiet\p{L}*|miete)\s+(?:(?:sehr\s+)?(?:ideal|geeignet)|(?:möglich\s+)?gewesen)/giu;
@@ -576,9 +577,10 @@ function noticeOf(said) {
 // Detail page of a forced sale: size, parcel, and the appraiser's words up to the land register.
 export function zvnowDetail(html) {
   const page = parseAppraisalPage(html);
-  const facts = page && {
-    ...(page.land_value_eur_m2 && { land_value_eur_m2: page.land_value_eur_m2 }),
-    burdens: burdenKinds(page.encumbrances),
+  // Always set: a stored page without it was read before these facts were kept.
+  const facts = {
+    ...(page?.land_value_eur_m2 && { land_value_eur_m2: page.land_value_eur_m2 }),
+    burdens: burdenKinds(page?.encumbrances),
   };
   const detail = registerDetail(html);
   const parcels = !detail.area_m2 && noticeParcels(page?.court_text);
@@ -593,7 +595,7 @@ export function zvnowDetail(html) {
       .join(' ')
       .slice(0, 1500);
   }
-  return { ...detail, ...(facts && { facts }) };
+  return { ...detail, facts };
 }
 function registerDetail(html) {
   const document = dom(html);

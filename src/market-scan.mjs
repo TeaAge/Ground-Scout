@@ -83,6 +83,7 @@ import {
   namedParcels,
   textFaults,
   hedgeLimit,
+  IF_PARCEL,
   PLOT_FINDER,
 } from './plot-finder.mjs';
 import {
@@ -576,6 +577,13 @@ export function reopen(o) {
   return o;
 }
 
+// Refused at its price, but close to what it could carry if the guessed parcel is the right one.
+const nearMissIfParcel = (o) => {
+  const line = o.status === 'abgelehnt' && o.reasons.find((r) => r.startsWith(IF_PARCEL));
+  const max = line && Number(/höchstens ([\d.]+) €/.exec(line)?.[1].replaceAll('.', ''));
+  return Boolean(max) && max >= 0.8 * o.price_eur;
+};
+
 // Cheap against the official value, but the parcel is open: one question to the seller settles it.
 export const askBack = (offers) => {
   const share = (o) =>
@@ -583,7 +591,7 @@ export const askBack = (offers) => {
   return offers
     .filter(
       (o) =>
-        o.status === 'nicht prüfbar' &&
+        (o.status === 'nicht prüfbar' || nearMissIfParcel(o)) &&
         o.parcel_doubt &&
         o.value_eur_m2 &&
         // An allotment garden is not sold freely.
@@ -870,7 +878,12 @@ export async function copyDetails(
   const age = (d) => (Date.parse(today) - Date.parse(d)) / 86_400_000;
   const known = new Map(
     earlier
-      .filter((o) => o.zvnow_read?.basis && age(o.zvnow_read.read_at) <= MARKET.reuse_days)
+      .filter(
+        (o) =>
+          o.zvnow_read?.basis &&
+          o.zvnow_read.facts &&
+          age(o.zvnow_read.read_at) <= MARKET.reuse_days,
+      )
       .map((o) => [o.zvnow_read.url, o.zvnow_read]),
   );
   const wanted = [...new Set(offers)]
@@ -932,12 +945,12 @@ export function keptPages(pages, earlier, today, earlier_at) {
   const fresh = (d) => (Date.parse(today) - Date.parse(d)) / 86_400_000 <= MARKET.reuse_days;
   const kept = Object.fromEntries(
     // Without size and facts the court's own notice was not read yet.
-    Object.entries(pages).filter(([, p]) => p.basis && (p.area_m2 || p.facts) && fresh(p.read_at)),
+    Object.entries(pages).filter(([, p]) => p.basis && p.facts && fresh(p.read_at)),
   );
   for (const o of earlier)
-    if (o.source === 'zvnow' && o.area_basis && o.area_m2 && fresh(earlier_at)) {
-      const { url, text, area_m2, area_basis: basis, notice } = o;
-      kept[url] ??= { url, text, area_m2, basis, notice, read_at: earlier_at };
+    if (o.source === 'zvnow' && o.area_basis && o.area_m2 && o.facts && fresh(earlier_at)) {
+      const { url, text, area_m2, area_basis: basis, notice, facts } = o;
+      kept[url] ??= { url, text, area_m2, basis, notice, facts, read_at: earlier_at };
     }
   return kept;
 }

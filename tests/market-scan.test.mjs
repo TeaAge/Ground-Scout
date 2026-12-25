@@ -619,6 +619,15 @@ test('cheap offers with an open parcel are listed for a question to the seller',
     askBack([lot(15000), lot(11000), lot(5000)]).map((o) => o.price_eur),
     [5000, 11000],
   );
+  // Refused by a small margin on a guessed parcel: still worth the question.
+  const refused = (max) => ({
+    ...lot(10000),
+    status: 'abgelehnt',
+    reasons: [`Nur falls das Flurstück stimmt: höchstens ${max} €.`],
+  });
+  assert.equal(askBack([refused('8.700')]).length, 1);
+  assert.equal(askBack([refused('1.000')]).length, 0);
+  assert.equal(askBack([{ ...lot(10000), status: 'abgelehnt' }]).length, 0);
 });
 
 test('a driveway that may be built or a public road at the land is access', () => {

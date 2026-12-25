@@ -92,6 +92,14 @@ const SIZE = /(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d+))?\s*(m²|m2|qm|ha\b)/g;
 export function noticeParcels(text) {
   const said = String(text ?? '').replace(/\s+/g, ' ');
   if (/anteil|bruchteil|wohnfläche|nutzfläche|teileigentum|sondereigentum/i.test(said)) return null;
+  // Several court values: lots of their own, no sum. "23 a 45 m²" and "12 345 m²" are not read.
+  const values = new Set(
+    [...said.matchAll(/Verkehrswert\D{0,40}?([\d.]+(?:,\d+)?)\s*(?:€|EUR|Euro)/gi)].map(
+      (m) => m[1],
+    ),
+  );
+  if (values.size > 1 || /\d\s*a\s+\d+\s*(?:m²|m2|qm)|\d \d{3}\s*(?:m²|m2|qm)/i.test(said))
+    return null;
   const heads = [...said.matchAll(PARCEL)];
   if (!heads.length) return null;
   let place = {};

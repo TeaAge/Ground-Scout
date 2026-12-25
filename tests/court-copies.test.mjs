@@ -159,7 +159,13 @@ test('a detail page read once is not read again, and copies keep their share of 
     limit: (line) => limits.push(line),
   };
   const last = [
-    { ...lots[0], text: 'Flur 3 Flurstück 4', area_m2: 700, area_basis: 'bestandsverzeichnis' },
+    {
+      ...lots[0],
+      text: 'Flur 3 Flurstück 4',
+      area_m2: 700,
+      area_basis: 'bestandsverzeichnis',
+      facts: { burdens: [] },
+    },
     { ...lots[1], text: 'Flur 3 Flurstück 5' },
     // Read before the register was taken: the list of the site's AI.
     { ...lots[3], text: 'Musterdorf, Flur 2 - 36 2.035 m² Flur 7 - 17 4.486 m²', area_m2: 2639 },

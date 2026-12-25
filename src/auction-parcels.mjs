@@ -154,7 +154,9 @@ const lotStated = (o) => {
 };
 
 export const isCandidate = (o, budget_eur = Infinity) =>
-  AUCTION_PARCELS.kinds.includes(o.price_kind) &&
+  (AUCTION_PARCELS.kinds.includes(o.price_kind) ||
+    // A fixed price too, where the other checks came to nothing.
+    (o.price_kind === 'fest' && o.status === 'nicht prüfbar')) &&
   o.price_eur > 0 &&
   o.price_eur <= budget_eur &&
   AUCTION_PARCELS.states.includes(o.state) &&
@@ -415,7 +417,7 @@ export function judgeLot(o, facts, { budget_eur = 30000 } = {}) {
   if (area < 100) return result('nicht prüfbar', 'Unter 100 m²: keine Rechnung.');
   const fee = feeOf(o);
   // DIIA's conditions of 2023 step the premium by the price like the other houses.
-  const premium = court(o) ? 0 : null;
+  const premium = court(o) || o.price_kind === 'fest' ? 0 : null;
   const floor = nextBid(o);
   let max;
   let status = 'nur bis Höchstgebot';
@@ -459,7 +461,9 @@ export function judgeLot(o, facts, { budget_eur = 30000 } = {}) {
   if (o.price_kind !== 'verkehrswert' && max < floor)
     return result(
       'abgelehnt',
-      `Stand schon zu hoch: nächstes Gebot ${euro(floor)}, höchstens ${euro(max)}.`,
+      o.price_kind === 'fest'
+        ? `Preis zu hoch: ${euro(o.price_eur)}, höchstens ${euro(max)}.`
+        : `Stand schon zu hoch: nächstes Gebot ${euro(floor)}, höchstens ${euro(max)}.`,
     );
   if (o.price_kind === 'verkehrswert' && max < o.price_eur / 2 && !isLapsedLot(o)) {
     status = 'knapp';
