@@ -13,7 +13,9 @@ import {
 } from '../src/market-scan.mjs';
 import {
   LANDS,
+  KLEINANZEIGEN,
   SOURCES,
+  classifiedPlots,
   bimaOffers,
   blbCards,
   lmbvDetail,
@@ -277,7 +279,7 @@ test('one failing source stays visible and does not stop the run; a refusal ends
 
 test('every source reader is wired to a state list', () => {
   assert.equal(LANDS.length, 16);
-  assert.equal(Object.keys(SOURCES).length, 15);
+  assert.equal(Object.keys(SOURCES).length, 16);
   assert.equal(typeof reader('x').get, 'function');
 });
 
@@ -404,4 +406,61 @@ test('no building-land value where the advert rules out a house', () => {
       }),
       /kein Bauland-Richtwert/,
     );
+});
+
+const kaCard = (id, title, price, size, extra = '') =>
+  `<article data-adid="${id}" data-href="/s-anzeige/x/${id}"><h2>${title}</h2><p>04109 Leipzig</p><p>${extra}</p><p>${price}</p><span>${size}</span></article>`;
+
+test('classified land: hectares in the square-metre field, leases and paging limits', async () => {
+  const html =
+    kaCard(1, 'Wald zu verkaufen', '9.000 €', '1,85 m²', 'Mischwald, 1,85 ha') +
+    kaCard(2, 'Wiese', '3.000 €', '5,5 m²', 'schöne Wiese') +
+    kaCard(3, 'Gartenparzelle im Kleingartenverein', '2.000 € VB', '300 m²', 'Ablöse') +
+    kaCard(4, 'Acker', '4.000 €', '2.500 m²', 'derzeit verpachtet, Verkauf mit Grundbuch');
+  const [wood, meadow, plot, field] = classifiedPlots(html, 'wald');
+  assert.equal(wood.area_m2, 18500);
+  assert.equal(meadow.area_m2, null);
+  assert.equal(plot.land, false);
+  assert.equal(field.land, undefined);
+  assert.equal(field.area_m2, 2500);
+  const asked = [];
+  const full = Array.from({ length: 25 }, (_, i) => i);
+  const fetcher = async (url, options) => {
+    asked.push([url, options.robots_policy]);
+    const page = asked.length;
+    return { text: full.map((i) => kaCard(`${page}${i}`, 'Wiese', '1.000 €', '900 m²')).join('') };
+  };
+  await SOURCES.kleinanzeigen(reader('kleinanzeigen', { fetcher, pauseMs: 0 }), {
+    fetcher,
+    pauseMs: 0,
+  });
+  assert.equal(asked.length, KLEINANZEIGEN.terms.length * KLEINANZEIGEN.pages);
+  assert.ok(asked.length <= 20);
+  assert.ok(asked.every(([url]) => !/preis:|seite:(?:[6-9]|\d\d)/.test(url)));
+});
+
+test('surroundings, street names and the official phrase do not name the kind', () => {
+  const kind = (title, text = '') => kindOf({ title, text });
+  assert.equal(kind('Land- und forstwirtschaftlich genutztes Grundstück'), 'sonstiges');
+  assert.equal(kind('Land- und forstwirtschaftliches Grundstück', 'Waldfläche'), 'wald');
+  assert.equal(kind('Ackerland am Wald- und Feldrand'), 'acker');
+  assert.equal(kind('Grundstück an der Waldstraße'), 'sonstiges');
+  assert.equal(kind('Grundstück Am Wald in Steinwald'), 'sonstiges');
+  assert.equal(kind('Wohngrundstück mit Garten'), 'bauplatz');
+  assert.equal(kind('Gartenhaus und Garage'), 'garten');
+  assert.equal(kind('Kiefernwald 2 ha'), 'wald');
+});
+
+test('a postcode far from the named state is not used', () => {
+  const o = offer({
+    source: 'x',
+    url: 'https://a.test/p',
+    title: 'Wiese',
+    location: '48153 Theisseil',
+    state: 'by',
+  });
+  assert.equal(o.latitude, null);
+  assert.equal(o.postcode, null);
+  assert.equal(o.state, 'by');
+  assert.match(o.note, /PLZ passt nicht/);
 });

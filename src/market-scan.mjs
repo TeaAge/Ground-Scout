@@ -6,6 +6,7 @@ import { fetchPublic } from './network.mjs';
 import {
   comparisonOf,
   firstLook,
+  forestChecks,
   gardenChecks,
   judgeGarage,
   localValues,
@@ -22,6 +23,7 @@ export const MARKET = {
   checks_per_state: 20,
   values_per_state: 40,
   garden_checks: 20,
+  forest_checks: 5,
   reuse_days: 30,
   zvnow_details: 80,
   per_kind: 10,
@@ -38,7 +40,11 @@ const HOUSE =
 // "mit Baugenehmigung für ein Einfamilienhaus": the house is only allowed, not there.
 const ONLY_PLANNED =
   /\bmit\s+(?:[\p{L}-]+\s+){0,2}(?:bau(?:genehmigung|vorbescheid|recht|antrag)|planung|genehmigung)\b[^,;]{0,40}?haus/giu;
-export function isHouse({ title: full }) {
+// "ist mit einer Doppelhaushälfte ... bebaut": the text says so although the title does not.
+const BUILT_SAYS =
+  /(?:grundstück|fläche|es)\b[^.!?]{0,60}\bist mit (?:einem|einer)\s[^.!?]{0,40}?(?:haus|häuser|haushälfte|gebäude|halle)[^.!?]{0,60}\bbebaut/iu;
+export function isHouse({ title: full, text }) {
+  if (BUILT_SAYS.test(text ?? '') || /mietwohngrundst/i.test(full ?? '')) return true;
   const title = String(full ?? '').replace(ONLY_PLANNED, ' ');
   if (BUILT.test(title)) return true;
   if (/wohnung(?![\p{L}])/iu.test(title) && !/grundst|bauplatz|bauland/i.test(title)) return true;
@@ -47,22 +53,56 @@ export function isHouse({ title: full }) {
 
 export const WANTED = /^\s*suche\b|gesucht|\bgesuch\b|zu mieten|zur miete|mietgesuch/i;
 
+// These words in a title say a house may be built, whatever else the title praises.
+const PLOT_SAID =
+  /bauplatz|baugrundst|(?<!miet)wohngrundst|baulandgrundst|bauplanung|baugenehmigung|zur wohnbebauung/i;
 const KINDS = [
-  ['garage', /garage|stellpl|carport|parkplatz/i],
+  // "Gartenhaus und Garage" is land with a garage on it, not a parking offer.
+  ['garage', /(?<!(?:und|mit|&)\s+(?:einer\s+)?)(?:garage|carport)|stellpl|parkplatz/i],
   ['gewerbe', /gewerbe|industrie/i],
   [
     'wald',
-    /wald(?!rand|nähe|blick|siedlung|weg)(?=fläche|grundstück|stück|parzelle|ung|\b)|forst(?!\s*\(?\s*lausitz)|gehölz/i,
+    // "Steinwald" or "Odenwald" name a region; only these compounds name a forest.
+    /(?<!\p{L})(?:misch|laub|nadel|kiefern|fichten|tannen|birken|eichen|buchen|erlen|au|privat|stadt|bauern|hoch|klein)?wald(?!rand|nähe|blick|siedlung|weg)(?=flächen?|grundstücke?|stücke?|parzellen?|ungen|ung|(?!\p{L}))|forst(?!\s*\(?\s*lausitz)|gehölz/iu,
   ],
   ['garten', /garten(?!-?wohnung)|freizeitgrundst|erholung|wochenend|datschen/i],
   ['gruen', /wiese|grünland|weide|streuobst|weinberg|grünfläche/i],
   ['acker', /acker|landwirtschaft|land- und forst|agrar/i],
-  ['bauplatz', /bauplatz|baugrundst|bauland|baulücke|baureif|wohnbau|baugebiet/i],
+  [
+    'bauplatz',
+    /bauplatz|baugrundst|(?<!miet)wohngrundst|bauland|baulücke|baureif|wohnbau|baugebiet|(?<!nicht )bebaubar (?:gemäß|gem\.|nach) §\s?34/i,
+  ],
+];
+// Surroundings, street names and the official phrase for any land outside say nothing about the kind.
+const NO_KIND = [
+  /(?:land|forst)-?\s*(?:und|oder|\/|&)\s*(?:forst|land)wirtschaft\p{L}*/giu,
+  /(?<!\p{L})(?:(?:wald|feld|wiesen|orts|garten)-?\s*(?:und|&|\/|,)\s*)*(?:wald|feld|wiesen)-?\s?rand\p{L}*/giu,
+  /\p{L}*(?:wald|forst|garten|wiesen|acker|weiden)(?:stra(?:ß|ss)e|str\.|weg(?!e?grundst)|gasse|allee|ring|platz|siedlung|viertel|blick|nähe|park|reich)\p{L}*/giu,
+  /(?:nah)erholung\p{L}*|erholungsgebiet\p{L}*/giu,
+  /(?<!\p{L})(?:am|an|nahe|beim|zum|neben|hinter)\s+(?:(?:dem|der|den|einem?)\s+)?(?:wald|wäldchen|forst|wiesen|feldern)(?![\p{L}-])/giu,
+  /umgeben von[^,.;|]{0,40}?(?:wald|wälder|wiesen|feldern)\p{L}*/giu,
+  /wald\p{L}*\s+(?:direkt\s+)?(?:vor|von)\s+der\s+(?:haus)?tür/giu,
+  // A part of the land does not decide what it is.
+  /(?<!\p{L})(?:etwas|teilweise|teils|zum teil)\s+(?:\p{L}*wald\p{L}*|forst\p{L}*)/giu,
 ];
 // The title decides; the text only if the title says nothing.
-export function kindOf({ title, text, category }) {
+export function kindOf({ title: head, text: body, category, location }) {
   if (category === 'garage') return 'garage';
-  for (const [kind, pattern] of KINDS) if (pattern.test(title ?? '')) return kind;
+  // A town called Forst or Waldheim is no forest.
+  const town = String(location ?? '')
+    .split(/[^\p{L}]+/u)
+    .filter((word) => word.length > 3 && /wald|forst|garten|acker|wiese/i.test(word));
+  const strip = (said) =>
+    NO_KIND.reduce((left, pattern) => left.replace(pattern, ' '), String(said ?? '')).replace(
+      new RegExp(`(?<!\\p{L})(?:${town.join('|') || '(?!)'})(?!\\p{L})`, 'giu'),
+      ' ',
+    );
+  const [title, text] = [strip(head), strip(body)];
+  const named = KINDS.find(([, pattern]) => pattern.test(title))?.[0];
+  if (['garage', 'gewerbe'].includes(named)) return named;
+  if (PLOT_SAID.test(title)) return 'bauplatz';
+  if (named) return named;
+  if (PLOT_SAID.test(text)) return 'bauplatz';
   // A garage or a trade area mentioned in the text does not make the land one.
   for (const [kind, pattern] of KINDS)
     if (!['garage', 'gewerbe'].includes(kind) && pattern.test(text ?? '')) return kind;
@@ -414,6 +454,7 @@ export async function scanMarket({
   if (lookups) {
     await gardenChecks(offers, { budget_eur, fetcher, pauseMs, errors, today, log });
     await localValues(offers, { fetcher, pauseMs, errors, today, log });
+    await forestChecks(offers, { budget_eur, fetcher, pauseMs, errors, today, log });
   }
   for (const o of offers) {
     const compare = comparisonOf(o);
@@ -430,6 +471,7 @@ const KEPT = [
   'slope_pct',
   'parcel_doubt',
   'local_value',
+  'forest_max_eur',
   'value_asked_at',
   'checked_at',
 ];
@@ -490,6 +532,7 @@ function row(o, median) {
     median && o.eur_m2 && o.price_kind === 'fest'
       ? `${Math.round((o.eur_m2 / median) * 100)} % der Mitte`
       : null,
+    o.forest_max_eur != null ? `Waldmessung: höchstens ${euro(o.forest_max_eur)}` : null,
     o.value_eur_m2 ? `Richtwert ${o.value_eur_m2} €/m²` : null,
     o.slope_pct != null ? `Hang ${o.slope_pct} %` : null,
     o.deadline ? `Termin ${o.deadline}` : null,

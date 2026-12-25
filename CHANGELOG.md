@@ -4,6 +4,9 @@ Neueste Änderungen zuerst. Ältere Prüfberichte liegen in [docs/archiv](docs/a
 
 ## Investitionssuche für kleine Budgets
 
+- `npm run market`: Kleinanzeigen-Grundstücke (Wald, Acker, Wiese, Garten, Lagerplatz), Hektar im Quadratmeterfeld werden erkannt; Waldmessung für Wald mit Flurstück oder Koordinate; Landesmittel 2025 für Niedersachsen, Nordrhein-Westfalen, Rheinland-Pfalz, Saarland und Sachsen-Anhalt.
+- Behoben: „land- und forstwirtschaftlich“, Waldrand und Straßennamen machten Flächen zu Wald; eine Postleitzahl, die nicht zum Bundesland passt, wird verworfen; Festpreise in Klammern bei Firmenangeboten werden gelesen.
+- Nach 401, 403, 429 oder Captcha wird ein Host im selben Lauf nicht weiter abgerufen, auch wenn nur seine robots.txt verweigert wurde.
 - Neuer Befehl `npm run goods` (`src/goods-resale.mjs`): VEBEG-Zuschläge, offene Lose und Zoll-Auktion gegen Inseratspreise, mit Höchstpreis nach Kosten und eigener Zeit.
 - `npm run business -- --offers` liest alle Angebote von nexxt-change statt vier Suchwörtern, dazu Geschäftsübernahmen auf Kleinanzeigen und die Angaben der Verkäufer zu Einnahmen, Miete, Verträgen und Sachwerten.
 - `npm run market`: Liste „Zuerst ansehen“; Vergleich mit Ackerwerten (BB, SN, MV) und amtlichen Landesmitteln (`src/land-price-levels.json`, `src/market-compare.mjs`) als grobe Einordnung; Gartenprüfung in Baden-Württemberg; Garagenlisten mit Rendite nur bei genannter Miete; Flächen auch aus Freitext (als unsicher markiert); Bundesland aus Koordinaten; frühere Prüfergebnisse 30 Tage übernommen; feste Obergrenzen je amtlichem Dienst; „nicht bebaut“ und „Baugenehmigung für ein Haus“ gelten nicht mehr als Haus.

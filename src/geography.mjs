@@ -36,6 +36,14 @@ export function stateAt(latitude, longitude) {
   return best;
 }
 // A postcode the list lacks: the closest number of the same three-digit area.
+// Whether a postcode of this state lies within about 15 km: at a border the table can be wrong.
+export function stateNear(state, latitude, longitude, within = 0.14) {
+  const k = Math.cos((latitude * Math.PI) / 180);
+  return Object.values(postal).some(
+    ([s, lat, lon]) =>
+      s === state && (lat - latitude) ** 2 + ((lon - longitude) * k) ** 2 < within ** 2,
+  );
+}
 export function neighbourPostcode(code) {
   const near = Object.keys(postal)
     .filter((c) => c.slice(0, 3) === String(code).slice(0, 3))

@@ -30,6 +30,7 @@ import {
   discoveryCapabilities,
   providerURL,
 } from '../src/discovery-provider.mjs';
+import { forgetRefusals } from '../src/network.mjs';
 import { pdfOfferCandidates } from '../src/pdf-offers.mjs';
 const base = 'https://www.berlin.de/gs3-test/';
 const empty = {
@@ -52,6 +53,8 @@ async function fixture(fn, fetcher) {
     DB = localDatabase(),
     ctx = { userId: 'alice', env: { DB } },
     foreign = { userId: 'bob', env: { DB } };
+  // Every fixture is its own run.
+  forgetRefusals();
   globalThis.fetch = async (raw, opts) => {
     const u = String(raw);
     if (u.includes('cloudflare-dns.com'))

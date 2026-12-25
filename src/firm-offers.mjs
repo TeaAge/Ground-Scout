@@ -38,13 +38,24 @@ function near(text, words, { before = false } = {}) {
   return ahead ? money(ahead[1], ahead[2]) : null;
 }
 
+// "Festpreis 0,6 × Jahresnettovergütung (6.291 €)": the sum stands in brackets.
+const FIXED = new RegExp(
+  `Festpreis(?:[^€(]{0,60}\\(\\s*(?:ca\\.\\s*)?|[^€(.]{0,40}?)${MONEY}`,
+  'gi',
+);
+
 // Only what the seller writes; nothing is estimated for missing numbers.
 export function readFirm(raw) {
   const text = [raw.title, raw.description, raw.productsServices, raw.usp, raw.price?.note]
     .filter(Boolean)
     .join(' ')
     .replace(/\s+/g, ' ');
-  const asked = raw.price?.exact ?? near(text, 'Kaufpreis\\w*|Festpreis|Ablöse\\w*|Preis:');
+  // Of several fixed prices the lowest counts.
+  const fixed = [...text.matchAll(FIXED)].map((m) => money(m[1], m[2])).filter((n) => n >= 100);
+  const models = new Set([...text.matchAll(/\bModell\s+([A-D1-4])\b/g)].map((m) => m[1])).size > 1;
+  const asked =
+    raw.price?.exact ??
+    (fixed.length ? Math.min(...fixed) : near(text, 'Kaufpreis\\w*|Ablöse\\w*|Preis:'));
   // Sellers also put the price into the title: "32.500 € VB".
   const titled = new RegExp(`${MONEY}\\s?VB`, 'i').exec(raw.title ?? '');
   const price = titled ? money(titled[1], titled[2]) : asked;
@@ -57,6 +68,7 @@ export function readFirm(raw) {
     category,
     first_seen: raw.firstPublishedAt?.slice(0, 10) ?? null,
     price_eur: price >= 100 ? price : null,
+    ...(models ? { price_models: true } : {}),
     revenue_eur: near(text, 'Jahresumsatz|Umsatz|Umsätze|Jahresnettovergütung|Nettoumsatz', {
       before: true,
     }),
@@ -184,7 +196,15 @@ function describe(raw, budget_eur, over = {}) {
   const assessed = assessFirm(firm, { budget_eur });
   return {
     ...assessed,
-    reasons: over.note ? [...assessed.reasons, over.note] : assessed.reasons,
+    reasons: [
+      ...assessed.reasons,
+      ...(firm.price_models
+        ? [
+            `Mehrere Preismodelle in der Anzeige${firm.price_eur ? ', gerechnet ist der niedrigste Festpreis' : ''}`,
+          ]
+        : []),
+      ...(over.note ? [over.note] : []),
+    ],
     source: over.source ?? 'nexxt-change',
     stated: sellerStatements(text),
     hollow: hollowOffer(firm, text),

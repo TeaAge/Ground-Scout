@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parsePublicPage, priceEvidence, crawlSources, readDocument } from '../src/crawler.mjs';
-import { fetchPublic, publicURL, publicIP } from '../src/network.mjs';
+import { fetchPublic, forgetRefusals, publicURL, publicIP } from '../src/network.mjs';
 import {
   listCrawlSources,
   saveCrawlSource,
@@ -137,6 +137,7 @@ test('HTTP access blocks and external redirects fail without retry or alternate 
   try {
     await assert.rejects(fetchPublic('https://www.bvvg.de/v22-block-test'), /HTTP 403/);
     assert.equal(calls.filter((u) => !u.endsWith('/robots.txt')).length, 1);
+    forgetRefusals();
     globalThis.fetch = async () =>
       new Response('', { status: 302, headers: { location: 'https://example.org/grundstuecke' } });
     await assert.rejects(fetchPublic('https://www.bvvg.de/v22-redirect-test'), /andere Quelle/);

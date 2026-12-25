@@ -1,6 +1,7 @@
 // Rough yardsticks for offers without a parcel: official values and state means. None of them is
 // a verdict or a highest price; only a rent named in a garage advert leads to one.
 import { brandenburgValue, farmlandValue, saxonyValue } from './auction-land.mjs';
+import { evaluateForest, findForestLot, mapBytes, readStand } from './forest.mjs';
 import { checkGarden } from './garden-finder.mjs';
 import LEVELS from './land-price-levels.json' with { type: 'json' };
 import { assess, MARKET } from './market-scan.mjs';
@@ -87,6 +88,66 @@ export async function gardenChecks(offers, { budget_eur, fetcher, pauseMs, error
   });
 }
 
+// Forests in the states with a readable land register: measured where the advert places them.
+const FOREST_STATES = ['sn', 'th', 'br', 'mv'];
+const POINT = /(?<![\d.])(4[7-9]|5[0-5])\.(\d{4,})\s*°?\s*N?\s*[,;/ ]\s*((?:[6-9]|1[0-5])\.\d{4,})/;
+export function forestPlace(o) {
+  const said = `${o.title} ${o.text}`;
+  const point = POINT.exec(said);
+  if (point) return { lat: Number(`${point[1]}.${point[2]}`), lon: Number(point[3]) };
+  // A parcel number is searched around the place of the postcode.
+  return namedParcels(said).size && o.latitude ? { lat: o.latitude, lon: o.longitude } : null;
+}
+export async function forestChecks(
+  offers,
+  { budget_eur, fetcher, pauseMs, errors, today, log, readBytes = mapBytes },
+) {
+  const forests = offers.filter(
+    (o) => o.kind === 'wald' && FOREST_STATES.includes(o.state) && forSale(o) && !o.checked_at,
+  );
+  for (const o of forests.filter((x) => !forestPlace(x) || !x.area_m2 || x.area_unsure))
+    o.reasons = ['Lage fehlt: ohne Flurstück oder Koordinate und genaue Fläche keine Waldmessung.'];
+  const open = forests
+    .filter((o) => forestPlace(o) && o.area_m2 && !o.area_unsure)
+    .sort((a, b) => a.eur_m2 - b.eur_m2);
+  log(`Waldmessung für ${Math.min(open.length, MARKET.forest_checks)} Angebote`);
+  await perState(open, MARKET.forest_checks, pauseMs, errors, 'Waldmessung', async (o) => {
+    const { zone, own } = await findForestLot(
+      {
+        state: o.state,
+        ...forestPlace(o),
+        area_m2: o.area_m2,
+        description: `${o.title} ${o.text}`,
+      },
+      fetcher,
+    );
+    if (!own.length) {
+      o.reasons = ['Lage fehlt: im Kataster kein Flurstück eindeutig zugeordnet.'];
+      return;
+    }
+    let tonnes = 0;
+    for (const p of own)
+      tonnes += ((await readStand(p.rings, zone, readBytes)).biomass_t_ha * p.area_m2) / 10000;
+    const found = evaluateForest({
+      area_m2: o.area_m2,
+      biomass_t_ha: (tonnes * 10000) / o.area_m2,
+      price_eur: o.price_eur,
+      budget_eur,
+    });
+    const max = found.max_purchase_price_eur;
+    Object.assign(
+      o,
+      assess(o, {
+        verdict: found.verdict === 'PASS' || max ? 'MAX_BID' : 'REJECT',
+        reasons: [`Waldmessung (Karten 2022/23): Höchstpreis nach der Regel ${max ?? 0} €.`],
+        max_price_eur: max,
+        matches: [{ parcels: own }],
+      }),
+      { checked_at: today, forest_max_eur: max ?? 0 },
+    );
+  });
+}
+
 // "Miete möglich 50 €" is a hope, not a rent.
 const HOPED =
   /(?:erzielbar|möglich|potenzial|potential|könnte|kann|denkbar|üblich|erwartet|soll)[^.;!?]{0,30}miet|miet[\p{L}]*[^.;!?]{0,30}(?:erzielbar|möglich|denkbar|üblich|zu erwarten)/iu;
@@ -139,7 +200,7 @@ export function comparisonOf(o) {
       o.value_eur_m2,
       `dem Richtwert ${num(o.value_eur_m2)} €/m² (${o.parcel_doubt ? 'Flurstück unsicher' : 'Flurstück'})`,
     );
-  if (o.local_value)
+  if (o.local_value && ['acker', 'gruen'].includes(o.kind))
     return against(
       o.local_value.eur_m2,
       `dem Ackerwert ${num(o.local_value.eur_m2)} €/m² im Ortsgebiet (grobe Einordnung)`,
@@ -162,6 +223,7 @@ export const worthALook = (o) =>
   !o.area_unsure &&
   o.status !== 'abgelehnt' &&
   !o.parcel_doubt &&
+  !o.place_conflict &&
   !o.faults?.length &&
   !KNOCKOUT.test(`${o.title} ${o.text} ${o.note ?? ''}`);
 

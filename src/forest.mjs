@@ -2,7 +2,15 @@
 // Center (DLR, EOC Geoservice, CC BY 4.0): canopy height, above-ground biomass and tree species
 // for squares of 10 m. A parcel needs four small pictures, no visit and no login.
 import { inflateSync } from 'node:zlib';
-import { fromUTM } from './cadastre.mjs';
+import {
+  CADASTRE,
+  fromUTM,
+  lotParcels,
+  parcelsURL,
+  readParcels,
+  toUTM,
+  zoneOf,
+} from './cadastre.mjs';
 import { DECISION_RULE, calculateIRR } from './investment-models.mjs';
 
 const WMS = 'https://geoservice.dlr.de/eoc/land/wms';
@@ -139,6 +147,35 @@ const middle = (values) => {
   const v = values.toSorted((a, b) => a - b);
   return v.length ? Math.round(v[Math.floor(v.length / 2)] * 10) / 10 : null;
 };
+
+export async function mapBytes(url) {
+  const answer = await fetch(url, { signal: AbortSignal.timeout(30000) });
+  if (!answer.ok) throw new Error(`Baumkarte: HTTP ${answer.status}`);
+  return new Uint8Array(await answer.arrayBuffer());
+}
+
+// The lot with this exact area within two kilometres of the point; `own` is empty if not clear.
+export async function findForestLot({ state, lat, lon, area_m2, description = '' }, fetcher) {
+  if (!CADASTRE[state]) throw new Error('Kein Kataster für dieses Land');
+  const zone = zoneOf(state);
+  const [x, y] = toUTM({ lat, lon }, zone);
+  const found = new Map();
+  for (const [dx, dy] of [
+    [-1000, -1000],
+    [1000, -1000],
+    [-1000, 1000],
+    [1000, 1000],
+  ]) {
+    const { text } = await fetcher(parcelsURL(state, [x + dx, y + dy], 1000), {
+      max_bytes: 40000000,
+      timeout_ms: 60000,
+    });
+    if (!/FeatureCollection/.test(text ?? '')) throw new Error('Kataster nicht lesbar');
+    for (const p of readParcels(text)) if (p.rings.length) found.set(p.rings[0].join(), p);
+  }
+  const parcels = [...found.values()];
+  return { zone, parcels, own: lotParcels(parcels, { area_m2, description }) };
+}
 
 // `readBytes(url)` returns the bytes of one picture. Every 10 m square of the parcel is looked up.
 export async function readStand(rings, zone, readBytes) {

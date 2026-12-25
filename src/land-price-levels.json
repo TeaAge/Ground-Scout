@@ -118,5 +118,45 @@
     "year": 2023,
     "basis": "landwirtschaftlich genutzte Fläche",
     "source": "https://statistik.thueringen.de/presse/2024/pr_268_24.pdf"
+  },
+  {
+    "state": "ni",
+    "kind": "acker",
+    "eur_m2": 4.9,
+    "year": 2025,
+    "basis": "landwirtschaftlich genutzte Fläche",
+    "source": "https://agrarbericht.brandenburg.de/abo/de/agrarstruktur/kaufwerte/"
+  },
+  {
+    "state": "nw",
+    "kind": "acker",
+    "eur_m2": 8.07,
+    "year": 2025,
+    "basis": "landwirtschaftlich genutzte Fläche",
+    "source": "https://agrarbericht.brandenburg.de/abo/de/agrarstruktur/kaufwerte/"
+  },
+  {
+    "state": "rp",
+    "kind": "acker",
+    "eur_m2": 1.88,
+    "year": 2025,
+    "basis": "landwirtschaftlich genutzte Fläche",
+    "source": "https://agrarbericht.brandenburg.de/abo/de/agrarstruktur/kaufwerte/"
+  },
+  {
+    "state": "sl",
+    "kind": "acker",
+    "eur_m2": 1.27,
+    "year": 2025,
+    "basis": "landwirtschaftlich genutzte Fläche",
+    "source": "https://agrarbericht.brandenburg.de/abo/de/agrarstruktur/kaufwerte/"
+  },
+  {
+    "state": "st",
+    "kind": "acker",
+    "eur_m2": 2.31,
+    "year": 2025,
+    "basis": "landwirtschaftlich genutzte Fläche",
+    "source": "https://agrarbericht.brandenburg.de/abo/de/agrarstruktur/kaufwerte/"
   }
 ]

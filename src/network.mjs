@@ -157,6 +157,19 @@ export function allowedByRobots(text, path, agent = 'grundscout') {
     );
   return !matches.length || matches[0].allow;
 }
+// A host that refused once (401, 403, 429, captcha) is not asked again in the same run; the entry
+// expires after some hours so that a long-lived server does not forget to ever look again.
+const refused = new Map();
+const REFUSAL_MS = 6 * 3600000;
+export const forgetRefusals = () => refused.clear();
+function assertNotRefused(host) {
+  const seen = refused.get(host);
+  if (seen && Date.now() - seen.time < REFUSAL_MS)
+    throw new Error(
+      `${host} hat den Abruf in diesem Lauf schon verweigert (${seen.why}); kein weiterer Abruf.`,
+    );
+}
+const refuse = (host, why) => refused.set(host, { why, time: Date.now() });
 async function slot(fn, host) {
   if (active >= 3) await new Promise((r) => queue.push(r));
   else active++;
@@ -182,8 +195,11 @@ async function rawRead(raw, options = {}) {
       if (policy.status !== 'retrieved' || !allowedByRobots(policy.text, u.pathname + u.search))
         throw new Error('Weiterleitung durch robots.txt nicht freigegeben.');
     }
+    assertNotRefused(u.hostname);
     await publicDNS(u.hostname);
     const r = await slot(async () => {
+      // Checked here because a request queued earlier may only start after the refusal.
+      assertNotRefused(u.hostname);
       const response = await fetch(u, {
         method: options.method || 'GET',
         body: options.body,
@@ -230,12 +246,14 @@ async function rawRead(raw, options = {}) {
       u = next;
       continue;
     }
-    if ([401, 403, 429].includes(r.status))
+    if ([401, 403, 429].includes(r.status)) {
+      refuse(u.hostname, `HTTP ${r.status}`);
       throw new Error(
         'Zugriffssperre oder Abrufgrenze (HTTP ' +
           r.status +
           '); keine Umgehung und keine automatische Wiederholung.',
       );
+    }
     if (!r.ok) throw new Error('Quelle antwortet mit HTTP ' + r.status);
     const contentType = r.headers.get('content-type') || '',
       bytes = r.bytes,
@@ -271,8 +289,10 @@ async function rawRead(raw, options = {}) {
         /<title>\s*(?:just a moment|access denied|robot check|security check)|(?:cf-chl-|g-recaptcha|hcaptcha)[\s\S]{0,100}(?:challenge|verify)|(?:verify you are human|bestätigen sie.{0,30}(?:mensch|kein roboter))/i.test(
           text,
         )
-      )
+      ) {
+        refuse(u.hostname, 'Captcha');
         throw new Error('Technische Bot-/CAPTCHA-Abfrage; Abruf abgebrochen.');
+      }
     }
     return {
       url: u.href,
@@ -326,9 +346,11 @@ export async function fetchPublic(raw, options = {}) {
       },
     };
   if (!['respect', 'observe'].includes(policy)) throw new Error('Unbekannte robots-Strategie.');
-  const robot = await robotsFor(u),
-    allowed =
-      robot.status === 'retrieved' ? allowedByRobots(robot.text, u.pathname + u.search) : null;
+  const robot = await robotsFor(u);
+  // Also when only robots.txt was refused: that answer covers the whole host.
+  assertNotRefused(u.hostname);
+  const allowed =
+    robot.status === 'retrieved' ? allowedByRobots(robot.text, u.pathname + u.search) : null;
   if (policy === 'respect' && (allowed === false || robot.status === 'unavailable'))
     throw new Error(
       allowed === false

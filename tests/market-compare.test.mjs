@@ -3,6 +3,8 @@ import test from 'node:test';
 import {
   comparisonOf,
   firstLook,
+  forestChecks,
+  forestPlace,
   judgeGarage,
   localValues,
   worthALook,
@@ -160,4 +162,28 @@ test('the check quota goes to new offers and is capped per state', async () => {
   };
   await scanMarket({ sources: { x: async () => rows }, checker, pauseMs: 0 });
   assert.equal(asked.length, 20);
+});
+
+test('forests: only a place from the advert is measured', async () => {
+  const at = (text) =>
+    offer({
+      source: 'x',
+      url: `https://a.test/${text}`,
+      title: 'Wald',
+      text,
+      location: '02943 Weißwasser',
+      price_eur: 9000,
+      area_m2: 20778,
+    });
+  assert.equal(forestPlace(at('schöner Bestand')), null);
+  assert.deepEqual(forestPlace(at('bei 51.4583, 14.2858')), { lat: 51.4583, lon: 14.2858 });
+  assert.ok(forestPlace(at('Flurstück 12/3')).lat);
+  const o = { ...at('schöner Bestand'), kind: 'wald', eur_m2: 0.43, reasons: [] };
+  await forestChecks([o], {
+    fetcher: async () => assert.fail('no request without a place'),
+    errors: [],
+    today: '2026-12-25',
+    log: () => {},
+  });
+  assert.match(o.reasons[0], /Lage fehlt/);
 });

@@ -122,3 +122,19 @@ test('a price named in the text replaces a placeholder in the price field', () =
   assert.equal(textPrice('Kaltmiete 1170€ NK 170€ Übernahmepreis 118T'), 118000);
   assert.equal(textPrice('Kaltmiete 300 €'), null);
 });
+
+test('a fixed price in brackets; of several models the lowest fixed price', () => {
+  const firm = readFirm(
+    raw({
+      price: undefined,
+      description:
+        'Jahresnettovergütung: 10.485 €. Kaufpreis: - Modell A: Festpreis 0,6 × Jahresnettovergütung (6.291 €). - Modell B: 1,0 × Jahresnettovergütung (bis 10.485 €).',
+    }),
+  );
+  assert.equal(firm.price_eur, 6291);
+  assert.equal(firm.price_models, true);
+  assert.equal(
+    readFirm(raw({ price: undefined, description: 'Festpreis: 5.000 €' })).price_eur,
+    5000,
+  );
+});

@@ -16,9 +16,8 @@ const { values } = parseArgs({
     ['state', 'lat', 'lon', 'area', 'price', 'number'].map((name) => [name, { type: 'string' }]),
   ),
 });
-const { CADASTRE, describeLot, lotParcels, parcelsURL, readParcels, toUTM, zoneOf } =
-  await import('../src/cadastre.mjs');
-const { evaluateForest, readStand } = await import('../src/forest.mjs');
+const { CADASTRE, describeLot } = await import('../src/cadastre.mjs');
+const { evaluateForest, findForestLot, mapBytes, readStand } = await import('../src/forest.mjs');
 const { fetchPublic } = await import('../src/network.mjs');
 const [lat, lon, area, price] = ['lat', 'lon', 'area', 'price'].map((k) => Number(values[k]));
 if (!CADASTRE[values.state] || ![lat, lon, area, price].every(Number.isFinite)) {
@@ -27,36 +26,20 @@ if (!CADASTRE[values.state] || ![lat, lon, area, price].every(Number.isFinite)) 
   );
   process.exit(1);
 }
-const zone = zoneOf(values.state);
-const [x, y] = toUTM({ lat, lon }, zone);
-const found = new Map();
-for (const [dx, dy] of [
-  [-1000, -1000],
-  [1000, -1000],
-  [-1000, 1000],
-  [1000, 1000],
-]) {
-  const { text } = await fetchPublic(parcelsURL(values.state, [x + dx, y + dy], 1000), {
-    max_bytes: 40000000,
-    timeout_ms: 60000,
-  });
-  if (!/FeatureCollection/.test(text ?? '')) throw new Error('Kataster nicht lesbar');
-  for (const p of readParcels(text)) if (p.rings.length) found.set(p.rings[0].join(), p);
-}
-const parcels = [...found.values()];
-const own = lotParcels(parcels, {
-  area_m2: area,
-  description: values.number ? `Flurstück ${values.number}` : '',
-});
+const { zone, parcels, own } = await findForestLot(
+  {
+    state: values.state,
+    lat,
+    lon,
+    area_m2: area,
+    description: values.number ? `Flurstück ${values.number}` : '',
+  },
+  fetchPublic,
+);
 if (!own.length) {
   console.error(`Unter ${parcels.length} Flurstücken keines eindeutig mit ${area} m² gefunden.`);
   process.exit(1);
 }
-const readBytes = async (url) => {
-  const answer = await fetch(url, { signal: AbortSignal.timeout(30000) });
-  if (!answer.ok) throw new Error(`Baumkarte: HTTP ${answer.status}`);
-  return new Uint8Array(await answer.arrayBuffer());
-};
 const lot = describeLot(own, parcels);
 for (const p of own)
   console.log(
@@ -65,7 +48,7 @@ for (const p of own)
 console.log(`Weg oder Straße grenzt an: ${lot.road_access ? 'ja' : 'nein'}`);
 let tonnes = 0;
 for (const p of own) {
-  const s = await readStand(p.rings, zone, readBytes);
+  const s = await readStand(p.rings, zone, mapBytes);
   tonnes += (s.biomass_t_ha * p.area_m2) / 10000;
   console.log(
     `Bestand: ${s.forest_pct} % der Fläche hoher Wald, mittlere Höhe ${s.height_m ?? '–'} m, ${s.biomass_t_ha} t/ha; ${

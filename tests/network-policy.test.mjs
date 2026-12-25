@@ -36,3 +36,26 @@ test('Restricted portals cannot bypass robots through old job settings, browser 
   }
   assert.ok(!visited.includes('/closed'));
 });
+
+test('A host that refused once is not asked again in the same run', async (t) => {
+  const asked = [];
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    const u = new URL(url);
+    if (u.hostname === 'cloudflare-dns.com')
+      return Response.json({ Answer: [{ type: 1, data: '8.8.8.8' }] });
+    asked.push(u.host + u.pathname);
+    // One host refuses already robots.txt, the other a page.
+    if (u.hostname === 'closed.data-service.de') return new Response('', { status: 403 });
+    if (u.pathname === '/robots.txt') return new Response('User-agent: *\nAllow: /');
+    return new Response('', { status: 429 });
+  });
+  for (const path of ['/wfs?a=1', '/wfs?a=2'])
+    await assert.rejects(fetchPublic('https://closed.data-service.de' + path), /HTTP 403/);
+  await assert.rejects(fetchPublic('https://limit.data-service.de/a'), /HTTP 429/);
+  await assert.rejects(fetchPublic('https://limit.data-service.de/b'), /HTTP 429/);
+  assert.deepEqual(asked, [
+    'closed.data-service.de/robots.txt',
+    'limit.data-service.de/robots.txt',
+    'limit.data-service.de/a',
+  ]);
+});

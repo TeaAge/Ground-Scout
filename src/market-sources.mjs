@@ -4,8 +4,8 @@ import { parseHTML } from 'linkedom';
 import { bimaPage } from './adapters.mjs';
 import { clean, deNumber } from './core.mjs';
 import { courtLots, parseCourtLot } from './court-flats.mjs';
-import { neighbourPostcode, postalLocation, stateAt } from './geography.mjs';
-import { portalCards } from './live-offers.mjs';
+import { neighbourPostcode, postalLocation, stateAt, stateNear } from './geography.mjs';
+import { classifiedCards, portalCards } from './live-offers.mjs';
 import { fetchPublic } from './network.mjs';
 import { withAge } from './offer-age.mjs';
 import { duties, noPhone, townDetail, townPage } from './town-pages.mjs';
@@ -106,17 +106,30 @@ function noteOf(fields, said) {
 
 export function offer(fields) {
   const location = clean(fields.location).replace(/^00000\s*/, '');
-  const postcode = postcodeOf(fields.postcode ?? location);
+  let postcode = postcodeOf(fields.postcode ?? location);
   const geo = postcode ? (postalLocation(postcode) ?? neighbourPostcode(postcode)) : null;
-  const latitude = fields.latitude ?? geo?.latitude ?? null;
-  const longitude = fields.longitude ?? geo?.longitude ?? null;
+  let latitude = fields.latitude ?? geo?.latitude ?? null;
+  let longitude = fields.longitude ?? geo?.longitude ?? null;
+  // A postcode far from the state the source names: one of both is wrong, so no point is used.
+  const conflict = Boolean(
+    fields.state &&
+    geo &&
+    geo.state !== fields.state &&
+    !stateNear(fields.state, geo.latitude, geo.longitude),
+  );
+  if (conflict) postcode = latitude = longitude = null;
   const free =
     fields.area_m2 >= 5
       ? null
       : freeArea(`${clean(fields.title)}. ${clean(fields.text)}. ${clean(fields.more)}`);
   const area_m2 = fields.area_m2 >= 5 ? fields.area_m2 : free;
   const said = `${clean(fields.title)} ${clean(fields.text)}`;
-  const note = noteOf(fields, said);
+  const note = [
+    noteOf(fields, said),
+    conflict && 'PLZ passt nicht zum Bundesland: Lage nicht verwendet.',
+  ]
+    .filter(Boolean)
+    .join(' ');
   const kind = priceKind({ ...fields, area_m2 }, said);
   return {
     source: fields.source,
@@ -126,6 +139,7 @@ export function offer(fields) {
     location: location || null,
     postcode,
     state: fields.state ?? geo?.state ?? (latitude ? stateAt(latitude, longitude) : null),
+    ...(conflict ? { place_conflict: true } : {}),
     price_eur: fields.price_eur ?? null,
     price_kind: kind,
     area_m2,
@@ -534,6 +548,46 @@ export function lmbvDetail(html, url) {
   });
 }
 
+// Classified adverts for land. robots.txt allows no page beyond the fifth and no price filter.
+export const KLEINANZEIGEN = {
+  terms: ['wald', 'acker', 'wiese', 'garten', 'lagerplatz'],
+  pages: 4,
+  url: (term, page = 1) =>
+    `https://www.kleinanzeigen.de/s-grundstuecke-garten/${page > 1 ? `seite:${page}/` : ''}${term}/k0c207`,
+};
+// A lease or the transfer fee of an allotment is no purchase of land.
+const LEASE =
+  /pachtgarten|kleingarten|ablöse|zu\s?verpachten|\bverpachte\b|zur pacht|pachtgrundstück|pachtland|zu\s?vermieten|\bvermiete\b/i;
+const OWNED = /eigentum|eigenland|notar|grundbuch|pachtfrei|keine? pacht/i;
+// Sellers enter hectares into the square-metre field: "1,85 m²".
+function cardArea(size, said) {
+  if (size == null || size >= 100) return size;
+  const hectares = [...said.matchAll(/(?<![\d.,])(\d+(?:,\d+)?)\s*(?:ha(?!\p{L})|hektar)/giu)];
+  if (hectares.some((m) => Number(m[1].replace(',', '.')) === size)) return size * 10_000;
+  return Number.isInteger(size) && !/hektar|\d\s*ha\b/i.test(said) ? size : null;
+}
+export function classifiedPlots(html, term) {
+  return classifiedCards(html).map((c) => {
+    const shown = c.area_m2 == null ? '' : String(c.area_m2).replace('.', ',');
+    // Without the field itself, so that it is not read again as a size from the text.
+    const said = shown ? c.text.replaceAll(`${shown} m²`, '') : c.text;
+    const area_m2 = cardArea(c.area_m2, `${c.title} ${said}`);
+    return {
+      ...offer({
+        source: 'kleinanzeigen',
+        url: c.url,
+        title: c.title,
+        text: area_m2 === c.area_m2 ? c.text : said,
+        location: c.location,
+        price_eur: c.price_eur,
+        area_m2,
+      }),
+      term,
+      ...(LEASE.test(`${c.title} ${said}`) && !OWNED.test(said) ? { land: false } : {}),
+    };
+  });
+}
+
 // One page after the other with a pause. Errors are kept; a refusal stops the source.
 export function reader(source, { fetcher = fetchPublic, pauseMs = 600 } = {}) {
   const errors = [];
@@ -722,6 +776,22 @@ export const SOURCES = {
     return offers;
   },
   gemeinde: (read, context) => townOffers(read, context),
+  // Last: an offer that another source also has keeps that entry. At most 20 requests.
+  async kleinanzeigen(read, { fetcher, pauseMs }) {
+    const own = reader('kleinanzeigen', { fetcher, pauseMs: pauseMs && 2000 });
+    const found = new Map();
+    for (const term of KLEINANZEIGEN.terms) {
+      const rows = await own.paged(
+        (n) => KLEINANZEIGEN.url(term, n),
+        (html) => classifiedPlots(html, term),
+        KLEINANZEIGEN.pages,
+        25,
+      );
+      for (const row of rows) if (!found.has(row.url)) found.set(row.url, row);
+    }
+    read.errors.push(...own.errors);
+    return [...found.values()];
+  },
 };
 
 // Each town is its own host: a refusal ends only that town. A few towns at a time.
