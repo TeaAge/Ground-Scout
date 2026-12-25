@@ -4,6 +4,7 @@ import { buildingValue, floodAt, hesseValue, parcelSlope, SLOPE_STATES } from '.
 
 // Town centres, a field and a place inside a known flood area: every service has to know something there. A service that fails quietly looks like
 // a plot without that problem; this asks each one where the answer is known to exist.
+// Rhineland-Palatinate is left out: its register refuses programs (403), so nobody knocks again.
 export const PROBES = {
   br: {
     town: 'Luckenwalde',
@@ -17,7 +18,6 @@ export const PROBES = {
   mv: { town: 'Güstrow', lat: 53.7939, lon: 12.1764, field: [53.82, 12.25], wet: [53.135, 11.245] },
   he: { town: 'Alsfeld', lat: 50.7515, lon: 9.2711, wet: [50.2469, 9.1545] },
   nw: { town: 'Soest', lat: 51.5713, lon: 8.1092 },
-  rp: { town: 'Kusel', lat: 49.535, lon: 7.403 },
 };
 
 const found = (value) => {

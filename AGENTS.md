@@ -235,7 +235,7 @@ Selbsttest der Kartendienste (rund 1 Minute, vor einem großen Lauf oder wenn vi
 npm run services
 ```
 
-`FEHLER` heißt: Der Dienst liefert dort nichts, wo etwas stehen muss; was er prüft, gilt in diesem Land als ungeprüft. Hessen (Bauland, gesperrt) und Rheinland-Pfalz (Kataster, 403) sind bekannt.
+`FEHLER` heißt: Der Dienst liefert dort nichts, wo etwas stehen muss; was er prüft, gilt in diesem Land als ungeprüft. Bekannt ist Hessen (Bauland, gesperrt). Rheinland-Pfalz wird nicht gefragt, weil das Kataster dort mit 403 ablehnt.
 
 ## Tägliche Suche
 
