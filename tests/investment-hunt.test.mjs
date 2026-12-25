@@ -641,6 +641,11 @@ test('garden comparables ignore building land', () => {
   );
   assert.equal(level.plain.offers, 4);
   assert.ok(level.plain.median < 25);
+  // Gardens with a hut say nothing about a plot without one and without a right to one.
+  const huts = [1, 2, 3, 4].map((i) => ({ ...sale(i, 20000 + i), level: 'hut' }));
+  const target = { ...at, url: 'x', area_m2: 800, level: 'plain' };
+  assert.equal(gardenLevel(huts, target).plain.reliable, false);
+  assert.equal(gardenLevel(huts, { ...target, level: 'hut' }).plain.reliable, true);
 });
 
 test('garden land: huts without a permit lower the price limit', () => {

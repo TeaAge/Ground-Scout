@@ -281,10 +281,11 @@ export function gardenLevel(gardens, target, { km = 9, wide = 16, minimum = 4 } 
     return d == null || d > wide ? [] : [{ ...g, km: d, per_m2: round2(g.price_eur / g.area_m2) }];
   });
   const pick = (levels) => {
-    // Where a hut is forbidden, plots with a hut say nothing about the price.
-    const all = usable.filter(
-      (g) => levels.includes(g.level) && !(target.hut_forbidden && g.level !== 'plain'),
-    );
+    // Plots with a hut say nothing about one that has none and no right to one.
+    const bare =
+      target.hut_forbidden ||
+      (target.level === 'plain' && !target.hut_allowed && !target.hut_confirmed);
+    const all = usable.filter((g) => levels.includes(g.level) && !(bare && g.level !== 'plain'));
     const near = all.filter((g) => g.km <= km);
     const used = near.length >= minimum ? near : all;
     const values = used.map((g) => g.per_m2);
