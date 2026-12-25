@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parsePublicPage, priceEvidence, crawlSources, readDocument } from '../src/crawler.mjs';
-import { fetchPublic, forgetRefusals, publicURL, publicIP } from '../src/network.mjs';
+import { fetchData, fetchPublic, forgetRefusals, publicURL, publicIP } from '../src/network.mjs';
 import {
   listCrawlSources,
   saveCrawlSource,
@@ -322,5 +322,26 @@ test('Search separates unknown prices and excludes minimum offers above the enti
   } finally {
     DB.close();
     globalThis.fetch = original;
+  }
+});
+
+test('a source left out by the user is never asked, not even for robots.txt', async () => {
+  const real = globalThis.fetch;
+  let asked = 0;
+  globalThis.fetch = async () => {
+    asked++;
+    throw new Error('kein Netz');
+  };
+  process.env.GROUND_SCOUT_OHNE = 'beispiel-markt.de, anderer.de';
+  try {
+    await assert.rejects(fetchPublic('https://www.beispiel-markt.de/liste'), {
+      code: 'BLOCKED',
+      message: /ausgeschaltet/,
+    });
+    await assert.rejects(fetchData('https://anderer.de/x'), { code: 'BLOCKED' });
+    assert.equal(asked, 0);
+  } finally {
+    delete process.env.GROUND_SCOUT_OHNE;
+    globalThis.fetch = real;
   }
 });

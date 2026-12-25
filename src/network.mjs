@@ -164,7 +164,15 @@ const REFUSAL_MS = 6 * 3600000;
 export const forgetRefusals = () => refused.clear();
 // Callers tell a closed service apart from a broken one by this code.
 const closed = (message) => Object.assign(new Error(message), { code: 'BLOCKED' });
+// GROUND_SCOUT_OHNE="kleinanzeigen.de,markt.de": sources the user leaves out, for instance because
+// their terms forbid automated reading. Not even robots.txt is asked for.
+const leftOut = (host) =>
+  (globalThis.process?.env?.GROUND_SCOUT_OHNE ?? '')
+    .split(/[\s,]+/)
+    .filter(Boolean)
+    .some((name) => host === name || host.endsWith(`.${name}`));
 function assertNotRefused(host) {
+  if (leftOut(host)) throw closed(`${host} ist für diesen Lauf ausgeschaltet (GROUND_SCOUT_OHNE).`);
   const seen = refused.get(host);
   if (seen && Date.now() - seen.time < REFUSAL_MS)
     throw closed(

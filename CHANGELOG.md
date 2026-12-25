@@ -4,6 +4,7 @@ Neueste Änderungen zuerst. Ältere Prüfberichte liegen in [docs/archiv](docs/a
 
 ## Investitionssuche für kleine Budgets
 
+- `GROUND_SCOUT_OHNE` lässt Quellen aus, etwa Kleinanzeigen und markt.de, deren AGB automatisches Auslesen verbieten.
 - `land.immo` wird nicht an den Marktlauf angeschlossen (AGB verbieten automatisiertes Auslesen); Zschopau aus den Gemeindeseiten entfernt.
 - Ohne Punktseite prüfen Bauplatzsuche und Marktlauf weiter Hang und Hochwasser bei den Landesdiensten; der Tageszähler folgt der deutschen Zeit, `plots` und `watch` nehmen höchstens 5 der 15 Seiten.
 - `grundradar.de`: für alle Befehle höchstens 15 Seiten am Tag, 5 s Pause, Fakten 180 Tage wiederverwendet (AGB verbieten Massenabfragen). Neu gelesen: Flurstück, Fläche, Hochwasser, Schutzgebiet, Straßenabstand; HQ100 steht nicht unter „Bestanden“ oder „Zuerst ansehen“. Vorrang haben Angebote aus den Listen; DIIA-Objektseiten liefern den genauen Punkt.
