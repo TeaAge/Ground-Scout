@@ -169,6 +169,18 @@ test('the check quota goes to new offers and is capped per state', async () => {
   };
   await scanMarket({ sources: { x: async () => rows }, checker, pauseMs: 0 });
   assert.equal(asked.length, 20);
+  // The cheapest one was turned down by hand: it keeps its place in the data, not in the quota.
+  asked.length = 0;
+  const reviews = [{ url: rows[0].url, max_eur: 1000, note: 'Steilhang', date: '2026-12-25' }];
+  const { offers } = await scanMarket({
+    sources: { x: async () => rows },
+    checker,
+    reviews,
+    pauseMs: 0,
+  });
+  assert.equal(asked.length, 20);
+  assert.ok(!asked.some((o) => o.url === rows[0].url));
+  assert.match(offers.find((o) => o.url === rows[0].url).reasons[0], /Steilhang/);
 });
 
 test('forests: only a place from the advert is measured', async () => {

@@ -34,7 +34,7 @@ import {
   leaseLines,
 } from './auction-land.mjs';
 import { lapsedSection } from './lapsed-lots.mjs';
-import { reviewLine } from './lot-reviews.mjs';
+import { applyReviews, reviewLine, turnedDown } from './lot-reviews.mjs';
 import { buildingPlaceValue, PLACE_SOURCE } from './land-values.mjs';
 import { notForBuilding, plotFaults } from './court-plots.mjs';
 import {
@@ -988,6 +988,8 @@ export async function scanMarket({
   log = () => {},
   // The collection of DIIA results, extended by this run.
   sales = { lots: {} },
+  // Checks by hand: a lot turned down stays in the data but uses up none of the scarce lookups.
+  reviews = [],
 } = {}) {
   collect(sales, earlier.map(runningLot));
   const errors = [];
@@ -1084,17 +1086,19 @@ export async function scanMarket({
     o.price_kind === 'anfrage' || (o.price_eur > 0 && o.price_eur <= budget_eur);
   const merged = mergeOffers(courtTitles(all));
   const offers = merged.filter(within);
+  applyReviews([...all, ...merged], reviews);
+  const worth = (list) => list.filter((o) => !turnedDown(o));
   for (const [name, s] of Object.entries(stats)) {
     s.in_budget = all.filter((o) => o.source === name && within(o)).length;
     s.unique = offers.filter((o) => o.source === name).length;
     s.errors = errors.filter((e) => e.source === name).length;
   }
-  const courtLots = [
+  const courtLots = worth([
     ...offers,
     ...[...courtAbove(all, budget_eur), ...all.filter(isLapsedLot)].flatMap((a) =>
       all.filter((o) => o.url === a.url),
     ),
-  ];
+  ]);
   if (lookups)
     await addCourtDetails(courtLots, {
       budget_eur,
@@ -1128,7 +1132,7 @@ export async function scanMarket({
   }
   for (const o of offers) {
     o.eur_m2 = perM2(o);
-    const reason = whyUnchecked(o);
+    const reason = turnedDown(o) ? reviewLine(o) : whyUnchecked(o);
     Object.assign(o, {
       status: 'nicht prüfbar',
       max_price_eur: null,
@@ -1141,10 +1145,11 @@ export async function scanMarket({
   // Lots without value limits: those in the budget are offers already, the others run beside.
   const court_lapsed = courtLapsed(all, offers);
   const beside = court_lapsed.filter((o) => !offers.includes(o));
+  applyReviews(beside, reviews);
   takeOver(beside, earlier_lapsed, { earlier_at, today, earlier_budget, budget_eur });
   if (lookups)
     await pointsDeferred(() =>
-      auctionParcelChecks([...offers, ...beside], {
+      auctionParcelChecks(worth([...offers, ...beside]), {
         budget_eur,
         fetcher,
         errors,
@@ -1155,7 +1160,7 @@ export async function scanMarket({
       }),
     );
   const perState = {};
-  const checkable = offers.filter((o) => !o.checked_at && !whyUnchecked(o));
+  const checkable = worth(offers).filter((o) => !o.checked_at && !whyUnchecked(o));
   const todo = checkable
     .sort((a, b) => a.eur_m2 - b.eur_m2)
     .filter((o) => (perState[o.state] = (perState[o.state] ?? 0) + 1) <= MARKET.checks_per_state)
@@ -1187,10 +1192,10 @@ export async function scanMarket({
   namedFailures(offers, errors);
   for (const o of offers.filter((x) => x.kind === 'garage')) judgeGarage(o, budget_eur);
   if (lookups) {
-    await gardenChecks(offers, { budget_eur, fetcher, pauseMs, errors, today, log });
-    await localValues(offers, { fetcher, pauseMs, errors, today, log });
-    await districtsOf([...offers, ...beside], { fetcher, pauseMs: 400, errors, log });
-    await forestChecks(offers, { budget_eur, fetcher, pauseMs, errors, today, log });
+    await gardenChecks(worth(offers), { budget_eur, fetcher, pauseMs, errors, today, log });
+    await localValues(worth(offers), { fetcher, pauseMs, errors, today, log });
+    await districtsOf(worth([...offers, ...beside]), { fetcher, pauseMs: 400, errors, log });
+    await forestChecks(worth(offers), { budget_eur, fetcher, pauseMs, errors, today, log });
   }
   const court_parking = courtParking(all, offers, budget_eur);
   books.close(stats, {
@@ -1209,11 +1214,18 @@ export async function scanMarket({
     keptPoints([...offers, ...beside], today, budget_eur);
     finishOffers(offers, measured);
     finishOffers(beside, measured);
-    await pointChecks(offers, { beside, budget_eur, fetcher, errors, today, log });
+    await pointChecks(worth(offers), {
+      beside: worth(beside),
+      budget_eur,
+      fetcher,
+      errors,
+      today,
+      log,
+    });
     finishOffers(offers, measured);
     finishOffers(beside, measured);
   }
-  if (lookups) await coarseSlopeChecks(offers, { fetcher, pauseMs, errors, log });
+  if (lookups) await coarseSlopeChecks(worth(offers), { fetcher, pauseMs, errors, log });
   return {
     budget_eur,
     scanned_at: today,

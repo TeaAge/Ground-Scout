@@ -5,6 +5,7 @@ Neueste Änderungen zuerst. Ältere Prüfberichte liegen in [docs/archiv](docs/a
 ## Investitionssuche für kleine Budgets
 
 - Anzeigen mit der Gerichtsüberschrift „… genutzte Grundstücke:“ gelten als Verkehrswert, nicht als Festpreis.
+- Marktlauf: von Hand durchgefallene Lose verbrauchen keine Detail-, Kataster- und Punktabfragen mehr; das Kontingent bleibt für offene Angebote.
 - `npm run reviewed` merkt sich Prüfungen von Hand (nur lokal); durchgefallene Lose verlassen die Listen von `invest`, `plots`, `gardens`, `parking`, `watch` und `market` und stehen mit Höchstpreis und Grund am Ende, bis ihr Preis passen kann.
 - Marktlauf: Auf zvnow zählen Fläche und Flurstücke aus dem Bestandsverzeichnis, Gericht und Aktenzeichen führen Dubletten zusammen (von zvg-pilot verdoppelte Verkehrswerte werden dabei halbiert, Einzellose nur verknüpft). „Gerichtslose im Budget“ zeigt den tragbaren Preis neben der 5/10-Grenze und lässt Lose weg, bei denen er darunter liegt.
 - Hessische Lose mit Flur und Flurstück werden gezielt über Gemarkung und Flur im Kataster gesucht, Gemarkungen stehen mit Namen da; Gerichtslose rechnen mit mindestens 200 € statt 450 € Nebenkosten ohne Notar, und reine Miteigentumsanteile stehen nicht mehr in den Losen-Listen.

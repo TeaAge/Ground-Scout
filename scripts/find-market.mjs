@@ -69,10 +69,13 @@ if (values.stored) {
     finishOffers(list, salesLots(sales));
   }
 }
+const base = join(values.dir, '..');
+const reviews = readReviews(join(base, 'pruefungen.json'));
 const found = values.stored
   ? last
   : await scanMarket({
       sales,
+      reviews,
       budget_eur: Number(values.budget),
       check: Number(values.check),
       earlier,
@@ -87,7 +90,6 @@ const found = values.stored
     });
 if (!values.stored) found.offers = markNew(found.offers, earlier);
 // Results of the investment searches beside this report (ergebnis/<search>/daten.json).
-const base = join(values.dir, '..');
 const runs = readdirSync(existsSync(base) ? base : '.', { withFileTypes: true }).flatMap((dir) => {
   const file = join(base, dir.name, 'daten.json');
   if (!dir.isDirectory() || !existsSync(file)) return [];
@@ -97,7 +99,6 @@ const runs = readdirSync(existsSync(base) ? base : '.', { withFileTypes: true })
     : [];
 });
 // Lots turned down by hand leave the lists; the data keeps them.
-const reviews = readReviews(join(base, 'pruefungen.json'));
 for (const list of [found.offers, found.court_lapsed ?? []]) applyReviews(list, reviews);
 const open = {
   ...found,
