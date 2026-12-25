@@ -246,8 +246,11 @@ export function diiaDetail(html) {
   const main = document.querySelector('main') ?? document.body;
   main.querySelectorAll('script,style,nav,footer,.object-list-item').forEach((x) => x.remove());
   const text = clean(main.textContent);
+  // The pin of the object page is the only exact place a lot gives.
+  const pin = /google\.[a-z]+\/maps\/?\?q=(-?\d+\.\d{4,}),(-?\d+\.\d{4,})/.exec(html);
   return {
     text,
+    ...(pin && { map_point: { lat: Number(pin[1]), lon: Number(pin[2]) } }),
     dealers_only: /nur für inländische Händler/i.test(text),
     ...(current && { bid_eur: current }),
     ...(bids && { bids }),
@@ -1075,9 +1078,15 @@ export const SOURCES = {
       // The page starts with the bidding tool; access and rights are named in the description.
       const at = detail.text.search(/Zum Aufruf|Zusammenfassung/);
       lot.text = detail.text.slice(Math.max(0, at), Math.max(0, at) + 3000);
+      if (detail.map_point) lot.map_point = detail.map_point;
       applyBids(lot, detail);
     }
-    return [...lots, ...afterSale(sales, { today, running: lots })];
+    const unsold = afterSale(sales, { today, running: lots });
+    for (const lot of unsold) {
+      const detail = await read.get(lot.url, diiaDetail, { detail: true });
+      if (detail?.map_point) lot.map_point = detail.map_point;
+    }
+    return [...lots, ...unsold];
   },
   async bima(read) {
     const offers = [];

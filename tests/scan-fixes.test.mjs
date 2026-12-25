@@ -1,4 +1,5 @@
 // Faults found by review: each case is one that was judged wrongly before. No internet.
+import { configurePoints } from '../src/point-facts.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { leaseDeal, leaseRent } from '../src/auction-land.mjs';
@@ -14,7 +15,7 @@ import {
   finishOffers,
   marketMarkdown,
   markNew,
-  pointValues,
+  pointChecks,
   priceCheck,
   scanMarket,
   takeOver,
@@ -43,6 +44,8 @@ const court = (over = {}) => ({
   reasons: [],
   ...over,
 });
+
+configurePoints({ dir: null });
 
 test('flaws named in the advert block the bid on a court garage', () => {
   const o = court({ text: 'Bodendenkmal, Abrissverfügung liegt vor', faults: [] });
@@ -283,13 +286,13 @@ test('a value at the point of the advert is asked once, only for a known place',
   const centre = postalLocation('26935') ?? neighbourPostcode('26935');
   const offers = [plot({}), plot({ latitude: centre.latitude, longitude: centre.longitude })];
   const errors = [];
-  await pointValues(offers, { fetcher, pauseMs: 0, errors, today: '2030-02-01' });
+  await pointChecks(offers, { fetcher, errors, today: '2030-02-01' });
   assert.equal(asked.length, 1);
   assert.equal(offers[0].value_eur_m2, 60);
   assert.equal(offers[0].status, 'nicht prüfbar');
   assert.match(offers[0].parcel_doubt, /nicht amtlich/);
   assert.equal(offers[1].value_eur_m2, undefined);
-  await pointValues(offers, { fetcher, pauseMs: 0, errors, today: '2030-02-02' });
+  await pointChecks(offers, { fetcher, errors, today: '2030-02-02' });
   assert.equal(asked.length, 1);
 });
 

@@ -4,6 +4,7 @@ Neueste Änderungen zuerst. Ältere Prüfberichte liegen in [docs/archiv](docs/a
 
 ## Investitionssuche für kleine Budgets
 
+- `grundradar.de`: für alle Befehle höchstens 15 Seiten am Tag, 5 s Pause, Fakten 180 Tage wiederverwendet (AGB verbieten Massenabfragen). Neu gelesen: Flurstück, Fläche, Hochwasser, Schutzgebiet, Straßenabstand; HQ100 steht nicht unter „Bestanden“ oder „Zuerst ansehen“. Vorrang haben Angebote aus den Listen; DIIA-Objektseiten liefern den genauen Punkt.
 - `npm run market`: DIIA-Zuschläge werden gelesen und gesammelt; erwarteter Zuschlag für DIIA-Lose aus gemessenen Verkäufen (mit unverkauften Losen), Abschnitt „Ohne Gebot geblieben“, Hinweis auf frühere Angebote desselben Grundstücks.
 - Behoben: Sparkasse-Preise, Flächen und Mieten mit Komma wurden um das Zehn- oder Hundertfache zu hoch gelesen; Stellplätze, Garagen, Wald, Wiese und Acker unter „Häuser“ fehlten. `parking` liest die Sparkasse mit.
 - Behoben: verkaufte Bauplätze in Gemeindetabellen; doppelte Dateieinträge; HLG brach an einer doppelten Seite ab; zvnow ließ Scheunen und Ställe aus; Jahresmieten mit „ca.“ und „p. a.“ werden gelesen; BVVG-Ausfall behält den letzten Stand.

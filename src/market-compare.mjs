@@ -396,6 +396,7 @@ export const worthALook = (o) =>
   !o.parcel_doubt &&
   !o.place_conflict &&
   !o.faults?.length &&
+  o.point_facts?.flood !== 'rot' &&
   !steep(o.slope_coarse_pct) &&
   !KNOCKOUT.test(`${o.title} ${o.text} ${o.note ?? ''}`);
 
@@ -405,6 +406,7 @@ export function hintsOf(o) {
   return [
     ...courtHints(o),
     o.repeat,
+    ...(o.point_notes ?? []),
     coarseNote(o.slope_coarse_pct),
     o.stale && `alter Stand (zuletzt gelesen ${o.seen_at})`,
     /verpachtet|pachtvertrag|\bpächter/i.test(said) && 'verpachtet: Laufzeit und Kündigung prüfen',

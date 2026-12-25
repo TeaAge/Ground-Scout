@@ -42,6 +42,7 @@ import { fetchPublic } from './network.mjs';
 import {
   comparisonOf,
   firstLook,
+  firstLookList,
   forestChecks,
   gardenChecks,
   judgeGarage,
@@ -52,14 +53,26 @@ import {
 import {
   AUCTION_PARCELS,
   auctionParcelChecks,
+  checkedLots,
   checkedSection,
+  fillPointValue,
   saysBuildable,
   UNPROVEN,
 } from './auction-parcels.mjs';
-import { checkPlots, exactSize, namedParcels, textFaults, publishedValue } from './plot-finder.mjs';
+import { checkPlots, exactSize, namedParcels, textFaults } from './plot-finder.mjs';
+import {
+  DEFERRED,
+  EXHAUSTED,
+  FLOOD_NOTE,
+  homeValue,
+  keptPoint,
+  pointAt,
+  pointsDeferred,
+  sizeFits,
+} from './point-facts.mjs';
 import { quantile } from './live-offers.mjs';
 
-import { investSection, nearMissLines } from './near-miss.mjs';
+import { investSection, nearMisses, nearMissLines } from './near-miss.mjs';
 
 export const MARKET = {
   hammer_far: 2,
@@ -68,7 +81,6 @@ export const MARKET = {
   // Upper bound for every official service (they are run by the states) and run.
   checks_per_state: 20,
   values_per_state: 40,
-  point_values: 60,
   garden_checks: 20,
   district_lookups: 200,
   // Below the yardstick by this much, or the advert is not worth a first look.
@@ -503,6 +515,7 @@ function askSection(offers) {
               r,
             )),
       ),
+      ...(o.point_notes ?? []),
       ...(o.faults ?? []),
     ];
     const value = [
@@ -631,7 +644,11 @@ export function applyCoarseSlope(o, pct) {
 export function applyCheck(o, c, today) {
   const m = c.matches.length === 1 ? c.matches[0] : null;
   // The value of the parcel replaces one from the point of the advert.
-  if (c.matches.length) delete o.value_source;
+  if (c.matches.length) {
+    delete o.value_source;
+    delete o.value_unofficial;
+    if (c.matches.some((x) => x.value.source)) o.value_unofficial = true;
+  }
   Object.assign(o, assess(o, c), {
     checked_at: today,
     ...(c.matches.length
@@ -641,6 +658,7 @@ export function applyCheck(o, c, today) {
     ...(c.value_area_m2 != null ? { value_area_m2: c.value_area_m2 } : {}),
     ...(m?.slope_pct != null ? { slope_pct: m.slope_pct } : {}),
     ...(c.matches.length === 1 ? { spot: spotOf(o.state, c.matches[0]) } : {}),
+    ...(c.spot ? { spot: c.spot } : {}),
   });
   if (o.reasons.some((r) => CLOSED.test(r))) delete o.checked_at;
   return o;
@@ -889,14 +907,16 @@ export async function scanMarket({
   const beside = court_lapsed.filter((o) => !offers.includes(o));
   takeOver(beside, earlier_lapsed, { earlier_at, today, earlier_budget, budget_eur });
   if (lookups)
-    await auctionParcelChecks([...offers, ...beside], {
-      budget_eur,
-      fetcher,
-      errors,
-      today,
-      log,
-      limit: AUCTION_PARCELS.lots,
-    });
+    await pointsDeferred(() =>
+      auctionParcelChecks([...offers, ...beside], {
+        budget_eur,
+        fetcher,
+        errors,
+        today,
+        log,
+        limit: AUCTION_PARCELS.lots,
+      }),
+    );
   const perState = {};
   const checkable = offers.filter((o) => !o.checked_at && !whyUnchecked(o));
   const todo = checkable
@@ -910,14 +930,16 @@ export async function scanMarket({
       error: `Grenze von ${check} je Lauf und ${MARKET.checks_per_state} je Land erreicht: ${checkable.length - todo.length} Angebote nicht geprüft.`,
     });
   log(`Richtwertprüfung für ${todo.length} Angebote`);
-  const checked = await checker(
-    todo.map((o) => ({
-      ...o,
-      // The parcel check needs a price; its limit does not depend on it.
-      price_eur: Math.max(o.price_eur, 1000),
-      brief: true,
-    })),
-    { budget_eur, fetcher, pauseMs: 400 },
+  const checked = await pointsDeferred(() =>
+    checker(
+      todo.map((o) => ({
+        ...o,
+        // The parcel check needs a price; its limit does not depend on it.
+        price_eur: Math.max(o.price_eur, 1000),
+        brief: true,
+      })),
+      { budget_eur, fetcher, pauseMs: 400 },
+    ),
   );
   errors.push(...checked.errors.map((e) => ({ source: 'Richtwertprüfung', ...e })));
   const byURL = new Map(offers.map((o) => [o.url, o]));
@@ -927,7 +949,6 @@ export async function scanMarket({
       o.reasons = ['Von der Bauplatzprüfung nicht erfasst (Titel, Größe oder Verkaufsart).'];
   for (const o of offers.filter((x) => x.kind === 'garage')) judgeGarage(o, budget_eur);
   if (lookups) {
-    await pointValues(offers, { fetcher, pauseMs, errors, today, log });
     await gardenChecks(offers, { budget_eur, fetcher, pauseMs, errors, today, log });
     await localValues(offers, { fetcher, pauseMs, errors, today, log });
     await districtsOf([...offers, ...beside], { fetcher, pauseMs: 400, errors, log });
@@ -946,6 +967,14 @@ export async function scanMarket({
   repeatHints(offers, sales);
   finishOffers(offers, measured);
   finishOffers(beside, measured);
+  if (lookups) {
+    keptPoints([...offers, ...beside], today, budget_eur);
+    finishOffers(offers, measured);
+    finishOffers(beside, measured);
+    await pointChecks(offers, { beside, budget_eur, fetcher, errors, today, log });
+    finishOffers(offers, measured);
+    finishOffers(beside, measured);
+  }
   if (lookups) await coarseSlopeChecks(offers, { fetcher, pauseMs, errors, log });
   return {
     budget_eur,
@@ -1060,6 +1089,7 @@ export function placeValue(o) {
     o.kind !== 'bauplatz' ||
     o.status !== 'nicht prüfbar' ||
     o.value_eur_m2 ||
+    o.point_facts?.flood === 'rot' ||
     // A confirmed parcel without a value is not set against the building land of the village.
     o.parcel_check?.parcels.length ||
     o.faults?.length ||
@@ -1145,6 +1175,7 @@ export function finishOffers(offers, sales) {
     delete o.commission;
     if (fee) o.commission = fee;
     placeValue(o);
+    applyPoint(o);
     const compare = comparisonOf(o);
     if (compare) o.compare = compare;
   }
@@ -1218,8 +1249,10 @@ const KEPT = [
   'checked_at',
   'commission_applied',
   'parcel_check',
+  'value_unofficial',
 ];
-const CLOSED = /Dienst sperrt/;
+// A closed service or a point still to be read is no result.
+const CLOSED = /Dienst sperrt|Punktprüfung/;
 // The same address at the same price and size: its earlier result still holds for a month.
 export function takeOver(offers, earlier, { earlier_at, today, earlier_budget, budget_eur }) {
   // Highest prices depend on the budget: under another one everything is judged again.
@@ -1263,7 +1296,7 @@ export function takeOver(offers, earlier, { earlier_at, today, earlier_budget, b
 
 const pointFields = (o) =>
   Object.fromEntries(
-    ['point_asked_at', 'value_eur_m2', 'value_source', 'parcel_doubt']
+    ['point_asked_at', 'point_facts', 'value_eur_m2', 'value_source', 'parcel_doubt']
       .filter((key) => o[key] !== undefined)
       .map((key) => [key, o[key]]),
   );
@@ -1271,60 +1304,166 @@ const pointFields = (o) =>
 const PRICED_KINDS = ['fest', 'start', 'mindest', 'verkehrswert'];
 export const POINT_DOUBT =
   'Richtwert am Punkt der Anzeige (grundradar.de, nicht amtlich, vor Kauf bestätigen), Flurstück und genaue Lage offen.';
-// Where no parcel could be checked in Hesse or Lower Saxony, the zone at the advert's own
-// coordinates gives a rough yardstick. A postcode centre says nothing about a plot.
-export async function pointValues(
+// Exact places only: a confirmed parcel, the pin or coordinates of the advert, or the one plot
+// found without doubt. Never a postcode or town centre.
+export function exactPlace(o) {
+  if (o.parcel_check?.parcels.length && o.spot) return o.spot;
+  return o.map_point ?? exactPoint(o) ?? (o.parcel_doubt ? null : (o.spot ?? null));
+}
+
+const buildingYardstick = (o) =>
+  ['bauplatz', 'sonstiges'].includes(o.kind) &&
+  PRICED_KINDS.includes(o.price_kind) &&
+  o.price_eur > 0 &&
+  o.area_m2 >= 100 &&
+  o.status !== 'abgelehnt' &&
+  !notForBuilding(o.title) &&
+  !saysNoBuilding(`${o.title} ${o.text}`) &&
+  !CLAIM_ONLY.test(`${o.title} ${o.text}`);
+
+// What the facts of a point mean for an offer. Unofficial: it warns and lowers, it never passes.
+export function applyPoint(o) {
+  const f = o.point_facts;
+  if (!f) return o;
+  const notes = [];
+  const confirmed = Boolean(o.parcel_check?.parcels.length);
+  const size = o.parcel_check?.area_m2 ?? o.area_m2;
+  const fits = f.area_m2 && size ? sizeFits(f.area_m2, size) : null;
+  const flooded = f.flood === 'rot';
+  if (!confirmed && f.parcel && fits)
+    notes.push(
+      `Flurstück wahrscheinlich gefunden (grundradar.de, nicht amtlich): Gemarkung ${f.district}${f.section ? `, Flur ${f.section}` : ''}, Flurstück ${f.parcel}.`,
+    );
+  if (f.parcel && fits === false)
+    notes.push(
+      `Zweifel: grundradar.de zeigt am Punkt Flurstück ${f.parcel} mit ${num(f.area_m2)} m² statt ${num(size)} m², Richtwert nicht angewendet.`,
+    );
+  if (flooded) notes.push(FLOOD_NOTE);
+  if (f.protected?.length)
+    notes.push(`Schutzgebiet laut grundradar.de: ${f.protected.join(', ')}.`);
+  if (f.road_m > 30)
+    notes.push(`Zufahrt klären: nächste kartierte Straße etwa ${num(f.road_m)} m.`);
+  o.point_notes = notes;
+
+  const unofficial = o.value_source === 'grundradar.de';
+  if (unofficial && (flooded || fits === false)) {
+    delete o.value_eur_m2;
+    delete o.value_source;
+    delete o.parcel_doubt;
+  }
+  const building =
+    o.kind === 'bauplatz' ||
+    unofficial ||
+    o.value_unofficial ||
+    /^Baulandrichtwert/.test(o.parcel_check?.value_basis ?? '');
+  if (flooded && building) {
+    if (!confirmed) delete o.value_eur_m2;
+    if (/Höchst|knapp|besteht/.test(o.status ?? ''))
+      Object.assign(o, { status: 'nicht prüfbar', max_price_eur: null });
+  }
+  const value = homeValue(f);
+  if (value && !flooded && fits !== false && !o.value_eur_m2 && buildingYardstick(o))
+    Object.assign(o, {
+      value_eur_m2: value.eur_m2,
+      value_source: 'grundradar.de',
+      parcel_doubt: POINT_DOUBT,
+    });
+  return o;
+}
+
+// The offers one of the lists of the report would show.
+export function shownOffers(offers, beside = []) {
+  return [
+    ...new Set([
+      ...offers.filter(passedAtPrice),
+      ...firstLookList(offers),
+      ...nearMisses(
+        offers
+          .filter((o) => o.max_price_eur && !passedAtPrice(o))
+          .map((o) => ({ ...o, verdict: /Höchst/.test(o.status) ? 'BID_LIMIT' : 'REJECT' })),
+      ).map((near) => offers.find((o) => o.url === near.url)),
+      ...checkedLots(offers),
+      ...offers.filter((o) => o.aftersale && o.status !== 'abgelehnt'),
+      ...beside.filter((o) => o.status !== 'abgelehnt'),
+      ...askBack(offers),
+    ]),
+  ].filter(Boolean);
+}
+
+// Kept points apply to every offer at no cost.
+export function keptPoints(offers, today, budget_eur) {
+  for (const o of offers) {
+    const at = exactPlace(o) ?? (o.point_asked_at && pinned(o) ? pinned(o) : null);
+    const facts = at && keptPoint(at);
+    if (facts) takePoint(o, facts, today, budget_eur);
+  }
+}
+
+function takePoint(o, facts, today, budget_eur) {
+  o.point_facts = facts;
+  o.point_asked_at = today;
+  if (o.parcel_check?.facts?.point_open && budget_eur) fillPointValue(o, facts, { budget_eur });
+  applyPoint(o);
+}
+
+// A coordinate of the source that is not the middle of its postcode.
+const pinned = (o) => {
+  const code = /\b\d{5}\b/.exec(o.location ?? '')?.[0];
+  const centre = code && (postalLocation(code) ?? neighbourPostcode(code));
+  return o.latitude != null && !(centre && Math.abs(centre.latitude - o.latitude) < 1e-4)
+    ? { lat: o.latitude, lon: o.longitude }
+    : null;
+};
+
+// The daily pages of the public value page: first for the offers shown, then, as before, for adverts
+// in Hesse and Lower Saxony without a value, at their own coordinates.
+export async function pointChecks(
   offers,
-  { fetcher, pauseMs, errors, today, log = () => {}, limit = MARKET.point_values },
+  { beside = [], budget_eur, fetcher, errors, today, log = () => {} },
 ) {
-  const known = (o) => {
-    const code = /\b\d{5}\b/.exec(o.location ?? '')?.[0];
-    const centre = code && (postalLocation(code) ?? neighbourPostcode(code));
-    return o.latitude != null && !(centre && Math.abs(centre.latitude - o.latitude) < 1e-4);
-  };
-  const open = offers.filter(
-    (o) =>
-      ['he', 'ni'].includes(o.state) &&
-      ['bauplatz', 'sonstiges'].includes(o.kind) &&
-      PRICED_KINDS.includes(o.price_kind) &&
-      o.price_eur > 0 &&
-      o.area_m2 >= 100 &&
-      o.status !== 'abgelehnt' &&
-      !o.checked_at &&
-      !o.point_asked_at &&
-      !o.value_eur_m2 &&
-      o.source !== 'hlg' &&
-      !notForBuilding(o.title) &&
-      !saysNoBuilding(`${o.title} ${o.text}`) &&
-      !CLAIM_ONLY.test(`${o.title} ${o.text}`) &&
-      known(o),
-  );
-  log(`Richtwert am Punkt für ${Math.min(open.length, limit)} Angebote`);
-  for (const [i, o] of open.slice(0, limit).entries()) {
-    if (i && pauseMs) await new Promise((r) => setTimeout(r, Math.max(pauseMs, 2000)));
+  const first = shownOffers(offers, beside)
+    .map((o) => ({ o, at: exactPlace(o) }))
+    .filter(({ at }) => at);
+  const rest = offers
+    .filter(
+      (o) =>
+        ['he', 'ni'].includes(o.state) &&
+        buildingYardstick(o) &&
+        !o.checked_at &&
+        !o.value_eur_m2 &&
+        o.source !== 'hlg' &&
+        !first.some((x) => x.o === o),
+    )
+    .map((o) => ({ o, at: pinned(o) }))
+    .filter(({ at }) => at);
+  // Parcel checks that stopped for want of a value: the next run finishes them from the kept point.
+  const waiting = offers
+    .filter((o) => o.reasons?.some((r) => r === DEFERRED || r === EXHAUSTED))
+    .map((o) => ({ o, at: exactPlace(o) }))
+    .filter(({ o, at }) => at && ![...first, ...rest].some((x) => x.o === o));
+  const open = [...first, ...rest, ...waiting].filter(({ o }) => !o.point_facts);
+  if (open.length) log(`Punktprüfung für ${open.length} Angebote`);
+  let missed = 0;
+  for (const { o, at } of open) {
     try {
-      const value = await publishedValue({ lat: o.latitude, lon: o.longitude }, fetcher);
-      o.point_asked_at = today;
-      if (value)
-        Object.assign(o, {
-          value_eur_m2: value.eur_m2,
-          value_source: 'grundradar.de',
-          parcel_doubt: POINT_DOUBT,
-        });
+      takePoint(o, await pointAt(at, fetcher), today, budget_eur);
     } catch (e) {
-      errors.push({
-        source: 'grundradar.de',
-        url: o.url,
-        error: String(e.message || e).slice(0, 200),
-      });
-      if (e.code === 'BLOCKED') return;
+      if (e.code === 'LIMIT') missed++;
+      else {
+        errors.push({
+          source: 'grundradar.de',
+          url: o.url,
+          error: String(e.message || e).slice(0, 200),
+        });
+        if (e.code === 'BLOCKED') return;
+      }
     }
   }
-  if (open.length > limit)
+  if (missed)
     errors.push({
       source: 'grundradar.de',
       limit: true,
-      error: `Grenze von ${limit} je Lauf erreicht: ${open.length - limit} Angebote ohne Richtwert.`,
+      error: `${EXHAUSTED} ${missed} Angebote ohne Punktprüfung.`,
     });
 }
 
@@ -1372,7 +1511,7 @@ export function afterSaleSection(offers) {
     rows
       .map(
         (o) =>
-          `- [${safe(o.title).slice(0, 80)}](${o.url}) (${safe(o.location) || '?'}): Startpreis ${euro(o.price_eur)}${o.area_m2 ? `, ${num(o.area_m2)} m²` : ''}. ${o.note}`,
+          `- [${safe(o.title).slice(0, 80)}](${o.url}) (${safe(o.location) || '?'}): Startpreis ${euro(o.price_eur)}${o.area_m2 ? `, ${num(o.area_m2)} m²` : ''}. ${[o.note, ...(o.point_notes ?? [])].join(' ')}`,
       )
       .join('\n'),
   ];
@@ -1384,7 +1523,10 @@ function row(o, median) {
       ? `${Math.round((o.eur_m2 / median) * 100)} % der Mitte`
       : null,
     o.forest_max_eur != null ? `Waldmessung: höchstens ${euro(o.forest_max_eur)}` : null,
-    o.value_eur_m2 ? `Richtwert ${o.value_eur_m2} €/m²` : null,
+    o.value_eur_m2
+      ? `Richtwert ${o.value_eur_m2} €/m²${o.value_source === 'grundradar.de' ? ' (grundradar.de)' : ''}`
+      : null,
+    ...(o.point_notes ?? []),
     o.slope_pct != null ? `Hang ${o.slope_pct} %` : null,
     coarseNote(o.slope_coarse_pct),
     o.deadline ? `Termin ${o.deadline}` : null,
@@ -1417,6 +1559,11 @@ const table = (list, medians) => [HEAD, ...list.map((o) => row(o, medians[o.kind
 // Meets the rule at the price asked (or the bid standing), not only below it.
 export const passedAtPrice = (o) =>
   /^(?:besteht|nur bis Höchst)/.test(o.status ?? '') &&
+  // Flood ground and figures that rest on an unofficial value never pass.
+  o.point_facts?.flood !== 'rot' &&
+  !o.value_unofficial &&
+  o.value_source !== 'grundradar.de' &&
+  !/grundradar/.test(o.parcel_check?.value_basis ?? '') &&
   o.max_price_eur >= Math.max(o.price_eur ?? 0, o.bid_eur ?? 0);
 export const PASSED_NOTE =
   'Erfüllen die Regel zum genannten Preis. Gegenprüfung nötig, vorher keine Empfehlung; ein Start- oder Verkehrswert ist kein Kaufpreis.';

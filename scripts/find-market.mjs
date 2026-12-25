@@ -26,6 +26,7 @@ const { values } = parseArgs({
 const {
   applyCoarseSlope,
   finishOffers,
+  keptPoints,
   repeatHints,
   salesLots,
   scanMarket,
@@ -53,6 +54,9 @@ if (values.stored) {
       if (o.slope_coarse_pct != null) applyCoarseSlope(o, o.slope_coarse_pct);
     }
     repeatHints(list, sales);
+    finishOffers(list, salesLots(sales));
+    const day = last.scanned_at ?? new Date().toISOString().slice(0, 10);
+    keptPoints(list, day, last.budget_eur);
     finishOffers(list, salesLots(sales));
   }
 }

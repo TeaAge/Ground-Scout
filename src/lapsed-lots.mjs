@@ -190,7 +190,7 @@ export function lapsedRows({
         needed_eur_m2: needed,
         verdict,
         deadline: o.deadline ?? null,
-        hints: lapsedHints(o),
+        hints: [...(o.point_notes ?? []), ...lapsedHints(o)],
       };
     })
     .sort(

@@ -29,6 +29,7 @@ import {
 } from './live-offers.mjs';
 import { fetchPublic } from './network.mjs';
 import { withAge, youngerThan } from './offer-age.mjs';
+import { homeValue, pointAt } from './point-facts.mjs';
 
 export const PLOT_FINDER = {
   // Auctions in the east bring 47 to 80 % of the official value; a private seller does no better.
@@ -195,14 +196,10 @@ export async function thuringiaValue(spot, fetcher, year = 2026) {
 
 // For states whose own service is closed to programs: a public page that repeats the official
 // value of the zone at a point, for all of Germany.
-export async function publishedValue({ lat, lon }, fetcher) {
-  const { text } = await fetcher(
-    `https://grundradar.de/grundstueck-pruefen/punkt/${lat.toFixed(6)},${lon.toFixed(6)}`,
-  );
-  const m = /Bodenrichtwert dieser Zone \(([\d.,]+) €\/m², ([^,<)]+), Stand (\d{4})/.exec(
-    String(text ?? '').replace(/<[^>]*>/g, ''),
-  );
-  return m && /Wohn|Misch/.test(m[2]) ? { eur_m2: number(m[1]), date: m[3], use: m[2] } : null;
+export async function publishedValue(point, fetcher) {
+  const facts = await pointAt(point, fetcher);
+  // Ground in the flood area gets no building value.
+  return facts.flood === 'rot' ? null : homeValue(facts);
 }
 
 async function outsideZone(spot, fetcher) {
@@ -1064,6 +1061,8 @@ export async function checkPlots(
     };
     const matches = [];
     let floor = null;
+    // Where the one plot found lies, for a value asked later.
+    let single;
     try {
       const found = (await findParcels(offer, fetcher)).slice(0, 12);
       if (['he', 'ni'].includes(offer.state)) {
@@ -1077,6 +1076,7 @@ export async function checkPlots(
           candidates.push({ offer, matches, verdict: 'UNKNOWN', reasons: [reason] });
           return;
         }
+        if (near.length === 1) single = fromUTM(spots[0], zoneOf(offer.state));
         const value = near.length && (await buildingValue(offer.state, spots[0], fetcher));
         if (value)
           matches.push(
@@ -1086,6 +1086,7 @@ export async function checkPlots(
         for (const parcels of found) {
           const [parcel] = parcels;
           const spot = centre([parcel]);
+          if (found.length === 1) single = fromUTM(spot, zoneOf(offer.state));
           const value = await buildingValue(offer.state, spot, fetcher);
           if (value) matches.push({ parcel, parcels, spot, value });
         }
@@ -1112,11 +1113,17 @@ export async function checkPlots(
           fetcher,
         );
     } catch (e) {
-      const closed = closedNote(e, 'Kataster/Richtwert', offer.state);
+      const closed = e.point ? e.message : closedNote(e, 'Kataster/Richtwert', offer.state);
       if (closed) {
         const faults = textFaults(offer);
         const verdict = faults.length ? 'REJECT' : 'UNKNOWN';
-        candidates.push({ offer, matches: [], verdict, reasons: [closed, ...faults] });
+        candidates.push({
+          offer,
+          matches: [],
+          verdict,
+          reasons: [closed, ...faults],
+          ...(e.point && single && { spot: single }),
+        });
       } else errors.push({ url, error: String(e.message || e).slice(0, 200) });
       return;
     }
@@ -1185,7 +1192,11 @@ export function plotsMarkdown({ cards, candidates, errors }) {
       .filter((c) => c.old_catalogue)
       .flatMap((c) => [`- ${c.offer.url}: ${c.reasons[0]}`, '']),
     ...[
-      ...new Set(candidates.flatMap((c) => c.reasons.filter((r) => /Dienst sperrt/.test(r)))),
+      ...new Set(
+        candidates.flatMap((c) =>
+          c.reasons.filter((r) => /Dienst sperrt|Punktprüfung heute/.test(r)),
+        ),
+      ),
     ].map((r) => `- ${r} Diese Anzeigen sind nicht geprüft, nicht abgelehnt.`),
     ...best.flatMap((c) => [
       `## ${c.offer.title}`,

@@ -33,10 +33,10 @@ import {
   judgePlot,
   parcelSlope,
   PLOT_FINDER,
-  publishedValue,
   textFaults,
   zonedFor,
 } from './plot-finder.mjs';
+import { DEFERRED, EXHAUSTED, FLOOD_NOTE, homeValue, pointAt } from './point-facts.mjs';
 
 export const AUCTION_PARCELS = {
   // Only states whose register may be read; the other services are closed or unknown.
@@ -314,7 +314,16 @@ async function openValue(o, use, spot, fetcher) {
 // Hesse closes its value service to programs: the public page is used there and in the west.
 async function zoneValue(state, spot, fetcher) {
   if (['he', 'nw'].includes(state)) {
-    const value = await publishedValue(fromUTM(spot, zoneOf(state)), fetcher);
+    let facts;
+    try {
+      facts = await pointAt(fromUTM(spot, zoneOf(state)), fetcher);
+    } catch (e) {
+      // The parcel stays confirmed; its value follows when the point is read.
+      if (e.point) return { open: e.message };
+      throw e;
+    }
+    if (facts.flood === 'rot') return { flooded: true };
+    const value = homeValue(facts);
     return value && { ...value, source: 'grundradar.de' };
   }
   return buildingValue(state, spot, fetcher);
@@ -523,7 +532,12 @@ async function facts(o, stated, fetcher) {
   const zone = ['bau', 'garten'].includes(landUse(o, parcels))
     ? await ask('Richtwert', () => zoneValue(state, mid, fetcher))
     : null;
-  const { map, use, note } = valuation(o, parcels, zone);
+  const unread = zone?.open || zone?.flooded;
+  const judged = valuation(o, parcels, unread ? null : zone);
+  const { use } = judged;
+  // A value still to come or ruled out is not replaced by the value of open land.
+  const map = unread ? null : judged.map;
+  const note = zone?.open ?? (zone?.flooded ? FLOOD_NOTE : judged.note);
   let value = null;
   if (map === 'bau')
     value = {
@@ -552,6 +566,7 @@ async function facts(o, stated, fetcher) {
     zoned,
     monument,
     note: [note, ...problems].filter(Boolean).join(' ') || null,
+    point_open: Boolean(zone?.open),
   };
 }
 
@@ -626,7 +641,7 @@ export async function auctionParcelChecks(
       const check = found.why
         ? { status: 'nicht prüfbar', reasons: [found.why], parcels: [], max_bid_eur: null }
         : judgeLot(o, found, { budget_eur });
-      const { value, flood, zoned, monument, note, parcels } = found;
+      const { value, flood, zoned, monument, note, parcels, point_open } = found;
       applyParcelCheck(o, {
         ...check,
         checked_at: today,
@@ -639,6 +654,7 @@ export async function auctionParcelChecks(
             zoned,
             monument,
             note,
+            ...(point_open && { point_open }),
           },
         }),
       });
@@ -718,6 +734,25 @@ export function rejudge(o, { budget_eur }) {
   });
 }
 
+// A lot whose building value waited for its point gets it now.
+export function fillPointValue(o, facts, { budget_eur }) {
+  const stored = o.parcel_check.facts;
+  const zone = facts.flood === 'rot' ? null : homeValue(facts);
+  const judged = zone && valuation(o, stored.parcels, zone);
+  if (judged?.map === 'bau')
+    stored.value = {
+      ...zone,
+      source: 'grundradar.de',
+      basis: 'Baulandrichtwert (grundradar.de, nicht amtlich)',
+    };
+  stored.note =
+    [facts.flood === 'rot' ? FLOOD_NOTE : judged?.note, stored.note?.replace(DEFERRED, '')]
+      .filter((s) => s?.trim() && s !== EXHAUSTED)
+      .join(' ') || null;
+  delete stored.point_open;
+  return rejudge(o, { budget_eur });
+}
+
 // Confirmed parcels, the widest gap between highest bid and start or standing bid first.
 export function checkedLots(offers) {
   const gap = (o) =>
@@ -746,7 +781,11 @@ export function checkedSection(offers, shown = Infinity) {
   const rows = lots.slice(0, shown).map((o) => {
     const c = o.parcel_check;
     const asked = `${euro(o.price_eur)} ${ASKED[o.price_kind] ?? ''}${o.bid_eur ? `, Gebot ${euro(o.bid_eur)}` : ''}`;
-    return `| ${o.status} | [${safe(o.location ?? o.title)}](${o.url}) | ${num(c.area_m2)} m² | ${USE[c.use]} | ${c.value_eur_m2 ? `${num(c.value_eur_m2)} €/m²` : '–'} | ${c.max_bid_eur && o.status !== 'abgelehnt' ? euro(c.max_bid_eur) : '–'} | ${asked} | ${o.deadline ?? '–'} | ${safe([coarseNote(o.slope_coarse_pct), ...c.reasons].filter(Boolean).join(' ')).slice(0, 260)} |`;
+    return `| ${o.status} | [${safe(o.location ?? o.title)}](${o.url}) | ${num(c.area_m2)} m² | ${USE[c.use]} | ${c.value_eur_m2 ? `${num(c.value_eur_m2)} €/m²` : '–'} | ${c.max_bid_eur && o.status !== 'abgelehnt' ? euro(c.max_bid_eur) : '–'} | ${asked} | ${o.deadline ?? '–'} | ${safe(
+      [...(o.point_notes ?? []), coarseNote(o.slope_coarse_pct), ...c.reasons]
+        .filter(Boolean)
+        .join(' '),
+    ).slice(0, 260)} |`;
   });
   return [
     '## Auktionen und Gericht mit geprüftem Flurstück',

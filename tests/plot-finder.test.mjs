@@ -1,3 +1,4 @@
+import { configurePoints } from '../src/point-facts.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { saxonyZones } from '../src/auction-land.mjs';
@@ -69,6 +70,9 @@ const match = (eur_m2, extra = {}) => ({
   flood: [],
   ...extra,
 });
+
+// No page count and no kept points here.
+configurePoints({ dir: null });
 
 test('Hesse: only land ready for building counts, the lowest zone wins', async () => {
   const zone = (brw, kind) =>
