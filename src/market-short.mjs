@@ -1,4 +1,5 @@
 // The three lists worth acting on, on one page.
+import { feeOf } from './commission.mjs';
 import { courtHints } from './court-details.mjs';
 import { firstLookList, hintsOf } from './market-compare.mjs';
 import {
@@ -22,8 +23,10 @@ const cut = (s, n) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
 const value = (o) =>
   o.compare?.text ?? (o.value_eur_m2 ? `Richtwert ${num(o.value_eur_m2)} €/m²` : '–');
+// Named behind the price it adds to.
+const fee = (o) => (feeOf(o)?.eur ? ` + ${euro(feeOf(o).eur)} Provision` : '');
 const row = (o, doubt) =>
-  `| ${safe(o.location ?? o.title) || '–'} | ${o.price_eur ? euro(o.price_eur) : '–'} | ${o.area_m2 ? `${num(o.area_m2)} m²` : '–'} | ${cut(value(o), 70)} | ${cut(safe(doubt.join(' ')), 160) || '–'} | ${o.deadline ?? o.offer?.deadline ?? '–'} | [ansehen](${o.url}) |`;
+  `| ${safe(o.location ?? o.title) || '–'} | ${o.price_eur ? euro(o.price_eur) : '–'}${fee(o)} | ${o.area_m2 ? `${num(o.area_m2)} m²` : '–'} | ${cut(value(o), 70)} | ${cut(safe(doubt.join(' ')), 160) || '–'} | ${o.deadline ?? o.offer?.deadline ?? '–'} | [ansehen](${o.url}) |`;
 const table = (title, rows) => [
   `## ${title}`,
   rows.length

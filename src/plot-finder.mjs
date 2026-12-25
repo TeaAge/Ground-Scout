@@ -1,6 +1,7 @@
 // Building plots sold against a minimum bid or for little money. The advert rarely says more than
 // a size and a village. The size to the square metre finds the parcel in the land register, and at
 // that spot the state's own services tell the land value, the slope and the flood zone.
+import { feeOf, lessFee } from './commission.mjs';
 import { OUTSIDE, brandenburgValue, saxonyValue, saxonyZonesAround } from './auction-land.mjs';
 import { plotWarnings, valueJump } from './plot-warnings.mjs';
 import {
@@ -579,10 +580,24 @@ const builtOn = (said, p) => {
   );
 };
 
+// A street often stands before the postcode of the place.
+export function streetOfLocation(location) {
+  const before = /^(.+?),?\s*\b\d{5}\b/
+    .exec(location ?? '')?.[1]
+    .replace(/,\s*$/, '')
+    .trim();
+  return before &&
+    /(?:stra(?:ß|ss)e|str\.|weg|gasse|allee|damm|chaussee|ring)(?![\p{L}])|\s\d+\s?[a-z]?$/iu.test(
+      before,
+    )
+    ? before.split(',').at(-1).trim()
+    : null;
+}
+
 export async function findParcels(offer, fetcher) {
   const zone = zoneOf(offer.state);
   const spot = toUTM(offer.point ?? { lat: offer.latitude, lon: offer.longitude }, zone);
-  const said = `${offer.title} ${offer.text}`;
+  const said = [offer.title, offer.text, streetOfLocation(offer.location)].join(' ');
   // With a street the advert's point is exact, so the parcels around it come first.
   if (offer.point) {
     const found = await placesAround(offer, spot, said, fetcher);
@@ -785,6 +800,7 @@ export function judgePlot({
       Math.round(eur_m2 * area * PLOT_FINDER.resale_share),
       offer.old_price_eur > offer.price_eur ? offer.old_price_eur : Infinity,
     );
+  const fee = feeOf(offer);
   const model = evaluatePlot({
     price_eur: offer.price_eur,
     resale_eur: resale(value.eur_m2),
@@ -798,7 +814,7 @@ export function judgePlot({
     worst.parcel.uses?.some((u) =>
       /grünland|landwirtschaft|acker|wiese|gehölz|garten/i.test(u.use),
     ) ?? false;
-  const max = model.max_purchase_price_eur;
+  const max = lessFee(model.max_purchase_price_eur, fee);
   const narrow = Math.max(...(worst.parcels ?? [worst.parcel]).map(widthOf));
   const tight = matches.length === 1 && narrow < PLOT_FINDER.tight_m;
   const good = !faults.length && max >= offer.price_eur;
@@ -815,28 +831,34 @@ export function judgePlot({
     !good &&
     !cautious &&
     top > worst.value.eur_m2 &&
-    evaluatePlot({
-      price_eur: offer.price_eur,
-      resale_eur: resale(top),
-      state: offer.state,
-      purchase_fee_pct: 2,
-      income_tax_percent,
-      budget_eur,
-    }).max_purchase_price_eur >= offer.price_eur;
+    lessFee(
+      evaluatePlot({
+        price_eur: offer.price_eur,
+        resale_eur: resale(top),
+        state: offer.state,
+        purchase_fee_pct: 2,
+        income_tax_percent,
+        budget_eur,
+      }).max_purchase_price_eur,
+      fee,
+    ) >= offer.price_eur;
   // Where only the caution about an unconfirmed parcel fails the price, nothing is decided.
   const only_caution =
     !faults.length &&
     !good &&
     !sure &&
     Boolean(cautious || wet) &&
-    evaluatePlot({
-      price_eur: offer.price_eur,
-      resale_eur: Math.round(worst.value.eur_m2 * offer.area_m2 * PLOT_FINDER.resale_share),
-      state: offer.state,
-      purchase_fee_pct: 2,
-      income_tax_percent,
-      budget_eur,
-    }).max_purchase_price_eur >= offer.price_eur;
+    lessFee(
+      evaluatePlot({
+        price_eur: offer.price_eur,
+        resale_eur: Math.round(worst.value.eur_m2 * offer.area_m2 * PLOT_FINDER.resale_share),
+        state: offer.state,
+        purchase_fee_pct: 2,
+        income_tax_percent,
+        budget_eur,
+      }).max_purchase_price_eur,
+      fee,
+    ) >= offer.price_eur;
   // A parcel that is probably not the offered one decides nothing.
   const doubted = wrong && !inText.length;
   // Nor may slope, flood or zoning of a parcel that only the size points to reject the offer.
@@ -862,6 +884,7 @@ export function judgePlot({
             ? 'UNKNOWN'
             : 'REJECT',
     max_price_eur: max,
+    commission_included: true,
     model,
     ...(cautious && { cautious_eur_m2: cautious.eur_m2 }),
     ...(wet && { value_area_m2: area }),
@@ -932,6 +955,7 @@ export function judgePlot({
       ...(BY_BID.test(said)
         ? ['Verkauf gegen Gebot: Der Preis ist nur die Untergrenze. Frist und Stand erfragen.']
         : []),
+      ...(fee?.eur ? [`Käuferprovision ${fee.label} eingerechnet.`] : []),
       max ? `Höchstens ${euro(max)} zahlen.` : 'Kein Preis erfüllt die Regel.',
     ],
   };

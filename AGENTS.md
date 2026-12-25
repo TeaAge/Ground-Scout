@@ -148,6 +148,8 @@ Fällt eine Quelle aus oder liefert nichts, bleiben ihre früheren Einträge als
 
 Gartenzonen (`gardens`, `market`): `src/garden-zone-list.json` hält alle amtlichen Zonen aus Thüringen (CC BY 4.0), Brandenburg (dl-de/by-2-0) und Berlin (dl-de/zero-2-0), Stand 01.01.2026; Sachsen erlaubt nur die Punktabfrage. Ohne Flurstück wird eine Anzeige über Straße, Gewann oder Ortsteil zugeordnet (höchstens „Lohnt eine Rückfrage“, unter 60 % des niedrigsten passenden Werts, ohne Höchstpreis); sonst zeigt der Bericht nur die Spanne der Gemeinde als Orientierung. Einmal im Jahr erneuern: `node scripts/update-garden-zones.mjs <leerer Ordner> <Jahr>`.
 
+Provision: Nennt der Text eine Käuferprovision, zählt sie zu den Kosten und senkt den Höchstpreis (`src/commission.mjs`; ohne Betrag 3,57 %). Von der Sparkasse werden die Exposés gelesen (höchstens 80 je Lauf, 2 s Pause, 30 Tage wiederverwendet). `src/land-values.json` hält Bauland- und Landwirtschaftswerte aus Thüringen und Brandenburg (Stand 01.01.2026, erneuert mit demselben Skript wie die Gartenzonen). Ein Bauplatz ohne Flurstück, der unter 60 % des niedrigsten Ortswerts liegt, ist nur eine Rückfrage wert: Außenbereich, Teilfläche und Ortsteil selbst prüfen.
+
 Jede Suche schreibt in ihren eigenen Ordner. Unabhängige Suchen können gleichzeitig laufen.
 
 ## Kartendienste und robots.txt

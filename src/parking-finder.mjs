@@ -1,4 +1,5 @@
 // Garages and parking spaces for sale, judged by the rent and the monthly fee named in the advert.
+import { feeOf, TYPICAL_PCT } from './commission.mjs';
 import { clean, deNumber, withoutNoLeasehold } from './core.mjs';
 import { classifiedCards, classifiedOffer, classifiedURL, readPages } from './live-offers.mjs';
 import { DECISION_RULE, evaluateInvestmentModel } from './investment-models.mjs';
@@ -110,19 +111,21 @@ export function parkingTerms(offer) {
 
 // Exit at the price paid: parking spaces are held for the rent, not for a gain.
 function returns(offer, terms, price, budget_eur) {
+  const fee = feeOf({ ...offer, price_eur: price });
   const result = evaluateInvestmentModel({
     model: 'garage_parking_hold',
     parameters: {
-      purchase_price_eur: price,
+      purchase_price_eur: price + (fee?.eur ?? 0),
       state: offer.state ?? 'unknown',
       monthly_rent_eur: terms.rent_eur_month,
       diy_refurb_eur: 0,
       diy_hours: 0,
-      broker_percent: /mit provision|käuferprovision:?\s*\d|courtage/i.test(
-        `${offer.details} ${offer.text}`,
-      )
-        ? 3.57
-        : 0,
+      // A commission named with its amount is already in the price.
+      broker_percent:
+        !fee &&
+        /mit provision|käuferprovision:?\s*\d|courtage/i.test(`${offer.details} ${offer.text}`)
+          ? TYPICAL_PCT
+          : 0,
       non_recoverable_opex_eur_year: (terms.fee_eur_month ?? FEE_EUR_MONTH) * 12 + TAX_EUR_YEAR,
       budget_eur,
     },

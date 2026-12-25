@@ -1,8 +1,10 @@
 // Rough yardsticks for offers without a parcel: official values and state means. None of them is
 // a verdict or a highest price; only a rent named in a garage advert leads to one.
+import { feeOf } from './commission.mjs';
 import { brandenburgValue, farmlandValue, saxonyValue } from './auction-land.mjs';
 import { evaluateForest, findForestLot, mapBytes, readStand } from './forest.mjs';
 import { checkGarden } from './garden-finder.mjs';
+import { farmPlaceValue, PLACE_SOURCE } from './land-values.mjs';
 import LEVELS from './land-price-levels.json' with { type: 'json' };
 import { courtHints } from './court-details.mjs';
 import { assess, MARKET, NO_KIND } from './market-scan.mjs';
@@ -181,6 +183,7 @@ export async function gardenChecks(offers, { budget_eur, fetcher, pauseMs, error
         verdict: verdict[found.verdict],
         reasons: found.reasons,
         max_price_eur: found.max_price_eur,
+        commission_included: true,
         matches: found.matches,
         parcel_only: found.reasons.some((r) => r.startsWith('Kein Gartenhausgebiet und kein')),
       }),
@@ -296,7 +299,8 @@ export function judgeGarage(o, budget_eur) {
     ...got.notes,
   ];
   const verdict = got.verdict === 'abgelehnt' ? 'REJECT' : 'MAX_BID';
-  return Object.assign(o, assess(o, { verdict, reasons, max_price_eur: got.max_price_eur }));
+  const result = { verdict, reasons, max_price_eur: got.max_price_eur, commission_included: true };
+  return Object.assign(o, assess(o, result));
 }
 
 const named = (level, name) => level && { eur_m2: level.eur_m2, name };
@@ -304,7 +308,10 @@ const named = (level, name) => level && { eur_m2: level.eur_m2, name };
 // How far the price lies from the best yardstick that exists for this offer.
 export function comparisonOf(o) {
   if (!forSale(o) || !(o.price_eur > 0)) return null;
-  const against = (value, basis, of = o.eur_m2) => {
+  // The commission is part of what the land costs.
+  const fee = feeOf(o)?.eur ?? 0;
+  const rate = fee && o.area_m2 ? (o.price_eur + fee) / o.area_m2 : o.eur_m2;
+  const against = (value, basis, of = rate) => {
     const diff = Math.round((of / value - 1) * 100);
     const side = diff < 0 ? 'unter' : 'über';
     return { diff_pct: diff, value, basis, text: `${Math.abs(diff)} % ${side} ${basis}` };
@@ -320,7 +327,7 @@ export function comparisonOf(o) {
   if (o.value_eur_m2)
     return against(
       o.value_eur_m2,
-      `dem Richtwert ${num(o.value_eur_m2)} €/m² (${o.zone_kind ? ZONE_CATEGORY : o.value_source ? `${o.value_source}, nicht amtlich, Punkt der Anzeige` : o.parcel_doubt ? 'Flurstück unsicher' : 'Flurstück'})`,
+      `dem Richtwert ${num(o.value_eur_m2)} €/m² (${o.zone_kind ? ZONE_CATEGORY : o.value_source === PLACE_SOURCE ? 'niedrigster Wert, über den Ort zugeordnet' : o.value_source ? `${o.value_source}, nicht amtlich, Punkt der Anzeige` : o.parcel_doubt ? 'Flurstück unsicher' : 'Flurstück'})`,
     );
   const mixed = mixedUse(o);
   if (mixed) {
@@ -330,8 +337,10 @@ export function comparisonOf(o) {
       mixed.gruen &&
         (local
           ? { eur_m2: local.eur_m2, name: 'Grünlandwert im Ortsgebiet' }
-          : named(landLevel(o.state, 'gruen', o.district), 'Grünlandwert')),
-      mixed.wald && named(landLevel(o.state, 'wald', o.district), 'Waldwert'),
+          : (farmPlaceValue(o, 'gruen') ??
+            named(landLevel(o.state, 'gruen', o.district), 'Grünlandwert'))),
+      mixed.wald &&
+        (farmPlaceValue(o, 'wald') ?? named(landLevel(o.state, 'wald', o.district), 'Waldwert')),
     ]
       .filter(Boolean)
       .sort((a, b) => a.eur_m2 - b.eur_m2)[0];
@@ -347,6 +356,10 @@ export function comparisonOf(o) {
       o.local_value.eur_m2,
       `dem Ackerwert ${num(o.local_value.eur_m2)} €/m² im Ortsgebiet (grobe Einordnung)`,
     );
+  // Municipality or district before the mean of the state.
+  const near = farmPlaceValue(o, o.kind);
+  if (near)
+    return against(near.eur_m2, `dem ${near.name} ${num(near.eur_m2)} €/m² (grobe Einordnung)`);
   const level = landLevel(o.state, o.kind, o.district);
   if (!level) return null;
   const name = level.ags

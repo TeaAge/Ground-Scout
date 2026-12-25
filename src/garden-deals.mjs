@@ -1,5 +1,6 @@
 // Garden and leisure land below the local price of comparable plots: buy, tidy up by hand,
 // then sell or lease. No building, no tenants in a home, hardly any running costs.
+import { feeOf, lessFee } from './commission.mjs';
 import { fetchData } from './network.mjs';
 import { clean } from './core.mjs';
 import { validate } from './finance.mjs';
@@ -571,15 +572,21 @@ export function evaluateGarden(input) {
 
 // A garden measured against one value per square metre from paid prices or an official list;
 // steep, overgrown or shaded plots are modelled with three quarters of it.
-export const valueModel = (offer, value, budget_eur) =>
-  evaluateGarden({
-    price_eur: offer.price_eur,
+export function valueModel(offer, value, budget_eur) {
+  // The commission of the advert is part of the price paid.
+  const fee = feeOf(offer);
+  const got = evaluateGarden({
+    price_eur: offer.price_eur + (fee?.eur ?? 0),
     area_m2: offer.area_m2,
     plain_value_m2: value,
     paid_q25_m2: value * 0.75,
     value_is_paid: true,
     budget_eur,
   });
+  return fee?.eur
+    ? { ...got, max_purchase_price_eur: lessFee(got.max_purchase_price_eur, fee) }
+    : got;
+}
 
 // Nature and water protection areas at the exact point, from the state environment agency
 // of Baden-Württemberg. Only useful when the advert gives coordinates.

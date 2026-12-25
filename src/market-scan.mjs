@@ -1,5 +1,6 @@
 // Reads many plot sources in one run, merges the offers and checks what the data allows.
 // A start price or a court value is never treated as a price one can buy at.
+import { feeOf, lessFee } from './commission.mjs';
 import { neighbourPostcode, postalLocation } from './geography.mjs';
 import {
   addCourtDetails,
@@ -12,6 +13,7 @@ import {
   UNREAD_COURT,
   unreadCourt,
 } from './court-details.mjs';
+import { buildingPlaceValue, PLACE_SOURCE } from './land-values.mjs';
 import { notForBuilding, plotFaults } from './court-plots.mjs';
 import { SOURCES, reader, zvnowDetail } from './market-sources.mjs';
 import { fetchPublic } from './network.mjs';
@@ -402,7 +404,8 @@ export function reopen(o) {
 
 // Cheap against the official value, but the parcel is open: one question to the seller settles it.
 export const askBack = (offers) => {
-  const share = (o) => o.price_eur / (o.value_eur_m2 * (o.value_area_m2 ?? o.area_m2));
+  const share = (o) =>
+    (o.price_eur + (feeOf(o)?.eur ?? 0)) / (o.value_eur_m2 * (o.value_area_m2 ?? o.area_m2));
   return offers
     .filter(
       (o) =>
@@ -445,15 +448,15 @@ function askSection(offers) {
     ]
       .filter(Boolean)
       .join(' ');
-    return `| [${safe(o.title).slice(0, 70)}](${o.url}) | ${safe(o.location)} | ${euro(o.price_eur)} ${PRICE[o.price_kind]} | ${num(o.area_m2)} | ${value} | ${safe([...new Set(grounds)].join(' '))} |`;
+    return `| [${safe(o.title).slice(0, 70)}](${o.url}) | ${safe(o.location)} | ${euro(o.price_eur)} ${PRICE[o.price_kind]} | ${feeCell(o)} | ${num(o.area_m2)} | ${value} | ${safe([...new Set(grounds)].join(' '))} |`;
   });
   return [
     '## Lohnt eine Rückfrage',
     `Preis höchstens ${MARKET.ask_share * 100} % von Richtwert × Fläche, aber das Flurstück ist unbestätigt. Kein Urteil: erst die Flurstücksnummer erfragen.`,
     rows.length
       ? [
-          '| Angebot | Ort | Preis | m² | Richtwert | Verdacht |',
-          '| --- | --- | --- | --- | --- | --- |',
+          '| Angebot | Ort | Preis | Provision | m² | Richtwert | Verdacht |',
+          '| --- | --- | --- | --- | --- | --- | --- |',
           ...rows,
         ].join('\n')
       : 'Keine.',
@@ -463,10 +466,11 @@ function askSection(offers) {
 // Turns the parcel check into a statement about this kind of price.
 export function assess(o, result) {
   const { verdict, reasons, max_price_eur: max } = result;
+  const fee = result.commission_included ? null : feeOf(o);
   const limit =
     max && auctionLike(o)
       ? Math.floor(max / (1 + MARKET.auction_fee_pct / 100) / 100) * 100
-      : (max ?? null);
+      : (lessFee(max, fee) ?? null);
   const notPrice = o.price_kind !== 'fest';
   let status = {
     MAX_BID: notPrice ? 'nur bis Höchstgebot' : 'nur bis Höchstpreis',
@@ -505,6 +509,8 @@ export function assess(o, result) {
   return {
     status,
     max_price_eur: closed ? null : limit,
+    // Judged with the commission of the advert.
+    commission_applied: true,
     reasons: [...(flaws.length && status === 'nicht prüfbar' ? flaws : []), ...doubt, ...reasons],
     ...(doubt.length ? { parcel_doubt: doubt[0] } : {}),
   };
@@ -524,6 +530,39 @@ export function applyCheck(o, c, today) {
   });
   if (o.reasons.some((r) => CLOSED.test(r))) delete o.checked_at;
   return o;
+}
+
+// Portal titles in the wording of court notices.
+const COURT_TITLE =
+  /^unbebautes grundstück in [^:!|]+$|land- und forstwirtschaftlich genutzte|ihre chance auf .*(?:ohne (?:makler)?provision|provisionsfrei)/i;
+export const COURT_GUESS = 'Vermutlich Versteigerung, Preis ist Verkehrswert.';
+const COURT_SOURCES = ['zvg-pilot', 'zvnow'];
+const placeKey = (o) => o.postcode ?? o.location?.toLowerCase() ?? null;
+
+// Such an advert is the court's lot again if place and value or size agree; else it stays with
+// a hint. Its number is never a fixed price.
+export function courtTitles(offers) {
+  const lots = offers.filter((o) => COURT_SOURCES.includes(o.source));
+  return offers.filter((o) => {
+    if (o.source !== 'sueddeutsche' || !COURT_TITLE.test(o.title)) return true;
+    const size = (x) => x.area_m2 && o.area_m2 && Math.abs(x.area_m2 - o.area_m2) < 1;
+    const same = lots.filter(
+      (x) =>
+        placeKey(o) &&
+        placeKey(x) === placeKey(o) &&
+        x.price_eur === o.price_eur &&
+        (size(x) || !x.area_m2 || !o.area_m2),
+    );
+    if (same.length === 1) {
+      const [lot] = same;
+      if (!(lot.also ??= []).includes(o.url)) lot.also.push(o.url);
+      lot.area_m2 ??= o.area_m2;
+      return false;
+    }
+    o.price_kind = 'verkehrswert';
+    if (!o.note?.includes(COURT_GUESS)) o.note = [o.note, COURT_GUESS].filter(Boolean).join(' ');
+    return true;
+  });
 }
 
 async function addAreas(offers, read, budget_eur) {
@@ -566,7 +605,7 @@ export async function scanMarket({
       const read = reader(name, { fetcher, pauseMs });
       let rows = [];
       try {
-        rows = await load(read, { budget_eur, fetcher, pauseMs });
+        rows = await load(read, { budget_eur, fetcher, pauseMs, earlier, today });
       } catch (e) {
         read.errors.push({ source: name, error: String(e.message || e).slice(0, 200) });
       }
@@ -629,7 +668,7 @@ export async function scanMarket({
   // Offers without a named price are kept and shown as "Preis erfragen".
   const within = (o) =>
     o.price_kind === 'anfrage' || (o.price_eur > 0 && o.price_eur <= budget_eur);
-  const offers = mergeOffers(all).filter(within);
+  const offers = mergeOffers(courtTitles(all)).filter(within);
   for (const [name, s] of Object.entries(stats)) {
     s.in_budget = all.filter((o) => o.source === name && within(o)).length;
     s.unique = offers.filter((o) => o.source === name).length;
@@ -784,6 +823,36 @@ function parkingSection(rows, packages = []) {
   ];
 }
 
+// A plot without a parcel is set against the lowest value of its village or municipality.
+export function placeValue(o) {
+  if (o.value_source === PLACE_SOURCE) {
+    delete o.value_eur_m2;
+    delete o.value_source;
+    delete o.parcel_doubt;
+  }
+  const said = `${o.title} ${o.text}`;
+  if (
+    o.kind !== 'bauplatz' ||
+    o.status !== 'nicht prüfbar' ||
+    o.value_eur_m2 ||
+    o.faults?.length ||
+    !PRICED_KINDS.includes(o.price_kind) ||
+    !(o.price_eur > 0 && o.area_m2 >= 100) ||
+    notForBuilding(o.title) ||
+    saysNoBuilding(said) ||
+    CLAIM_ONLY.test(said)
+  )
+    return o;
+  const found = buildingPlaceValue(o);
+  if (found)
+    Object.assign(o, {
+      value_eur_m2: found.eur_m2,
+      value_source: PLACE_SOURCE,
+      parcel_doubt: `Richtwert über den Ort zugeordnet (niedrigster Wert, ${found.place}), Flurstück offen.`,
+    });
+  return o;
+}
+
 // What follows from the text and the yardsticks alone, without any request.
 export function finishOffers(offers) {
   for (const o of offers) {
@@ -808,6 +877,10 @@ export function finishOffers(offers) {
       o.lease = lease;
       delete o.expected_hammer;
     }
+    const fee = feeOf(o);
+    delete o.commission;
+    if (fee) o.commission = fee;
+    placeValue(o);
     const compare = comparisonOf(o);
     if (compare) o.compare = compare;
   }
@@ -876,6 +949,7 @@ const KEPT = [
   'value_source',
   'zone_kind',
   'checked_at',
+  'commission_applied',
 ];
 const CLOSED = /Dienst sperrt/;
 // The same address at the same price and size: its earlier result still holds for a month.
@@ -906,6 +980,11 @@ export function takeOver(offers, earlier, { earlier_at, today, earlier_budget, b
     if (rejudge || !fresh(checked) || old.reasons?.some((r) => CLOSED.test(r))) continue;
     for (const key of KEPT) if (old[key] !== undefined) o[key] = old[key];
     o.checked_at = checked;
+    // Highest prices of older versions know no commission yet.
+    if (o.max_price_eur && !old.commission_applied) {
+      o.max_price_eur = lessFee(o.max_price_eur, feeOf(o)) || null;
+      o.commission_applied = true;
+    }
     reopen(o);
     count++;
   }
@@ -1001,7 +1080,8 @@ const PRICE = {
   pacht_jahr: 'Pacht/Miete',
   anfrage: '',
 };
-const HEAD = `| Stand | Angebot | Ort | Preis | m² | €/m² | Höchstens | Hinweis |\n| --- | --- | --- | --- | --- | --- | --- | --- |`;
+const HEAD = `| Stand | Angebot | Ort | Preis | Provision | m² | €/m² | Höchstens | Hinweis |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- |`;
+export const feeCell = (o) => feeOf(o)?.label ?? '–';
 const priceCell = (o) => {
   if (!o.price_eur) return 'Preis erfragen';
   if (!o.start_eur) return `${euro(o.price_eur)} ${PRICE[o.price_kind]}`;
@@ -1033,7 +1113,7 @@ function row(o, median) {
       ? o.reasons[0]
       : null,
   ].filter(Boolean);
-  return `| ${o.is_new ? 'NEU, ' : ''}${o.status} | [${safe(o.title).slice(0, 90)}](${o.url}) | ${safe(o.location)} | ${priceCell(o)} | ${o.area_m2 ? num(o.area_m2) : '–'} | ${o.eur_m2 != null ? num(o.eur_m2) : '–'} | ${o.max_price_eur ? euro(o.max_price_eur) : '–'} | ${safe(hints.join('; '))} |`;
+  return `| ${o.is_new ? 'NEU, ' : ''}${o.status} | [${safe(o.title).slice(0, 90)}](${o.url}) | ${safe(o.location)} | ${priceCell(o)} | ${feeCell(o)} | ${o.area_m2 ? num(o.area_m2) : '–'} | ${o.eur_m2 != null ? num(o.eur_m2) : '–'} | ${o.max_price_eur ? euro(o.max_price_eur) : '–'} | ${safe(hints.join('; '))} |`;
 }
 const table = (list, medians) => [HEAD, ...list.map((o) => row(o, medians[o.kind]))].join('\n');
 

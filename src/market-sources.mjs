@@ -456,6 +456,27 @@ export const zvnowArea = (html) =>
     /Grundstück(?:sfläche|sgröße)?\s*([\d.]+(?:,\d+)?\s*m²)/.exec(dom(html).body.textContent)?.[1],
   );
 
+const BUILT_LOT = /haus|wohn|gebäude|halle|(?<!un)bebaut/i;
+const SEPARATE_PLOTS =
+  /baupl(?:a|ä)tze|baugrundstücke|bauparzellen|mehrere[nr]? (?:einzelne )?(?:bau)?grundstücke/i;
+// Several parcels of one lot of land add up; houses and several single plots do not.
+export function lotArea(said) {
+  const lot = /Flurstücke\s+(.*?)(?=\s*(?:Zustand|Grundbuch)\b)(.*?)(?=\s*Grundbuch\b|$)/u.exec(
+    said,
+  );
+  // Only the words on this lot: the rest of the page names houses of other lots.
+  const words = lot?.[0].replace(/ohne Bauwerke|unbebaut\p{L}*/giu, ' ');
+  if (!lot || BUILT_LOT.test(words) || SEPARATE_PLOTS.test(words)) return null;
+  const sizes = [
+    ...lot[1].matchAll(/Flur\s*\d+\s*-\s*\d+(?:\/\d+)?(\s+halb)?\s+([\d.]+(?:,\d+)?)\s*m²/gu),
+  ];
+  // A half parcel may be named with its whole size.
+  if (sizes.length < 2 || sizes.some((m) => m[1])) return null;
+  return Math.round(
+    sizes.reduce((sum, m) => sum + Number(m[2].replaceAll('.', '').replace(',', '.')), 0),
+  );
+}
+
 // Detail page of a forced sale: size, parcel, and the appraiser's words up to the land register.
 export function zvnowDetail(html) {
   const document = dom(html);
@@ -467,7 +488,8 @@ export function zvnowDetail(html) {
       said,
     );
   return {
-    area_m2: zvnowArea(html),
+    // A headline above the sum says that not every parcel was read.
+    area_m2: Math.max(lotArea(said) ?? 0, zvnowArea(html) ?? 0) || null,
     text: lot ? `Flurstück ${lot[3]}, Flur ${lot[2]}, ${lot[1]}. ${lot[4]}`.slice(0, 1500) : '',
   };
 }
@@ -544,6 +566,116 @@ export function sparkasseOffers(json) {
       }),
     ];
   });
+}
+
+export const SPARKASSE = { details: 80, pause_ms: 2000, reuse_days: 30 };
+const EXPOSE_WORDS =
+  /provision|courtage|pacht|miete|erschlie|abriss|bungalow|datsche|bebau|baulast/i;
+// Sentences that name a person or a way to reach one are not kept.
+const CONTACT =
+  /(?<!\p{L})(?:Herrn?|Frau|Ansprechpartner\p{L}*|Telefon|Tel\.|Mobil|E-Mail)(?!\p{L})|@|www\./u;
+const withoutContacts = (text) =>
+  noPhone(
+    clean(text)
+      .split(/(?<=[.!?])\s+(?=\p{Lu})/u)
+      .filter((sentence) => !CONTACT.test(sentence))
+      .join(' '),
+  );
+// "€ 2.380,00 %" is a sum: a share of that size does not exist.
+function commissionLine({ value, numeric }) {
+  if (numeric > 100) return `Käuferprovision: ${Math.round(numeric)} €.`;
+  if (/keine/i.test(value)) return 'Keine Käuferprovision.';
+  return `Käuferprovision: ${clean(value)}.`;
+}
+
+// The page of one offer: commission, rent and the seller's words. No contact data.
+export function sparkasseDetail(html) {
+  const data = /<script id="__NEXT_DATA__"[^>]*>(.*?)<\/script>/s.exec(html)?.[1];
+  const estate = data && JSON.parse(data).props?.pageProps?.estate;
+  if (!estate) throw new Error('Exposé nicht lesbar.');
+  const facts = [];
+  const words = [];
+  for (const section of estate.frontendItems ?? [])
+    for (const content of section.contents ?? [])
+      for (const item of content.data ?? []) {
+        const { name, label = '', value, numeric } = item;
+        if (content.type === 'attributeTable') {
+          if (name === 'salesCommission' && value) facts.unshift(commissionLine(item));
+          else if (name === 'rentCold' && numeric > 0)
+            facts.push(
+              `Miete: ${numeric} € ${numeric < 200 ? 'monatlich' : '(Zeitraum nicht genannt)'}.`,
+            );
+          else if (/erschlie|pacht|hausgeld|bebau|zustand/i.test(label) && value)
+            facts.push(`${label}: ${value}.`);
+        } else if (typeof item.content === 'string') {
+          if (/^(?:estate|equipment)Description$/.test(name)) words.push(item.content);
+          else
+            words.push(
+              ...item.content.split(/(?<=[.!?])\s+|\n+/).filter((x) => EXPOSE_WORDS.test(x)),
+            );
+        }
+      }
+  const street = [estate.address?.street, estate.address?.streetNumber].filter(Boolean).join(' ');
+  return {
+    text: [...facts, withoutContacts(words.join(' '))].join(' ').slice(0, 3000),
+    street: street || null,
+  };
+}
+
+// The offer again with what its own page says.
+export function withExpose(o, { text, street }, day) {
+  const location = street && o.location && !o.location.includes(street);
+  const full = offer({
+    source: o.source,
+    url: o.url,
+    title: o.title,
+    text,
+    location: location ? `${street}, ${o.location}` : o.location,
+    price_eur: o.price_eur,
+    price_kind: o.price_kind === 'anfrage' ? 'anfrage' : null,
+    area_m2: o.area_m2,
+    latitude: o.latitude,
+    longitude: o.longitude,
+  });
+  if (/bungalow|datsche|abriss/i.test(`${o.title} ${text}`))
+    full.note = [full.note, 'Exposé nennt Bungalow, Datsche oder Abriss.']
+      .filter(Boolean)
+      .join(' ');
+  return { ...full, detail_at: day };
+}
+
+// Reads the pages of offers within the budget; a result holds for a month.
+export async function sparkasseExposes(
+  offers,
+  read,
+  { budget_eur, fetcher, pauseMs, earlier = [], today, max = SPARKASSE.details },
+) {
+  const own = reader('sparkasse', { fetcher, pauseMs: pauseMs && SPARKASSE.pause_ms });
+  const known = new Map(earlier.map((o) => [o.url, o]));
+  const fresh = (day) => (Date.parse(today) - Date.parse(day)) / 86_400_000 <= SPARKASSE.reuse_days;
+  let asked = 0;
+  let unread = 0;
+  const out = [];
+  for (const o of offers) {
+    const wanted =
+      !/Zwangsversteigerung/.test(o.text) &&
+      (o.price_kind === 'anfrage' || (o.price_eur > 0 && o.price_eur <= budget_eur));
+    const old = known.get(o.url);
+    if (wanted && old?.detail_at && fresh(old.detail_at) && old.price_eur === o.price_eur) {
+      out.push(withExpose(o, { text: old.text }, old.detail_at));
+      out.at(-1).location = old.location;
+      continue;
+    }
+    let detail = null;
+    if (wanted && asked < max) {
+      asked++;
+      detail = await own.get(o.url, sparkasseDetail, STRICT);
+    } else if (wanted) unread++;
+    out.push(detail ? withExpose(o, detail, today) : o);
+  }
+  read.errors.push(...own.errors);
+  if (unread) read.limit(`Grenze von ${max} Exposés erreicht: ${unread} nicht gelesen.`);
+  return out;
 }
 
 export function blbCards(html, url) {
@@ -822,7 +954,8 @@ export const SOURCES = {
       45,
       1,
     ),
-  async sparkasse(read, { budget_eur }) {
+  async sparkasse(read, context) {
+    const { budget_eur } = context;
     const offers = [];
     let pages = 1;
     for (let page = 1; page <= Math.min(pages, 8); page++) {
@@ -840,7 +973,7 @@ export const SOURCES = {
       offers.push(...got.rows);
     }
     if (pages > 8) read.limit(`Grenze von 8 Seiten erreicht: ${pages} Seiten vorhanden.`);
-    return offers;
+    return sparkasseExposes(oneEach(offers), read, context);
   },
   async 'blb-brandenburg'(read, { budget_eur }) {
     const url =

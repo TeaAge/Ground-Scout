@@ -1,4 +1,4 @@
-// Writes src/garden-zone-list.json from the official downloads; run once a year:
+// Writes src/garden-zone-list.json and src/land-values.json from the official downloads; run once a year:
 // node scripts/update-garden-zones.mjs <empty folder for the downloads> [year]
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -47,6 +47,14 @@ const members = (xml) => {
   if (!parts.length) throw Error('Richtwerte nicht lesbar');
   return parts;
 };
+
+const thuringiaURL = (rule, properties) =>
+  wfs('https://www.geoproxy.geoportal-th.de/geoproxy/services/boris/boris_wfs', {
+    TYPENAMES: 'boris:bodenrichtwertzone',
+    NAMESPACES: `xmlns(boris,${TH})`,
+    ...(properties && { PROPERTYNAME: properties.map((p) => `boris:${p}`).join(',') }),
+    FILTER: filter(`xmlns:boris="${TH}"`, rule),
+  });
 
 const thuringia = members(
   await load(
@@ -152,3 +160,98 @@ const text = Object.entries(out)
   .join(',\n');
 writeFileSync(new URL('../src/garden-zone-list.json', import.meta.url), `{\n${text}\n}\n`);
 for (const [key, { zones }] of Object.entries(out)) console.log(key, zones.length);
+
+// Building land per village and farm and forest land per municipality or district.
+const TH_FIELDS = [
+  'BODENRICHTWERT',
+  'ENTWICKLUNGSZUSTAND',
+  'NUTZUNGSART',
+  'NUTZUNG_ERGAENZUNG',
+  'GEMARKUNGSNAME',
+  'GEMEINDENAME',
+  'GEMEINDE',
+];
+const stichtag = equals('boris:STICHTAG', `${year}-01-01`);
+const ripe = equals('boris:ENTWICKLUNGSZUSTAND', 'Baureifes Land (B)');
+const thZones = async (file, rule) =>
+  members(await load(file, thuringiaURL(`<fes:And>${stichtag}${rule}</fes:And>`, TH_FIELDS))).map(
+    (part) => Object.fromEntries(TH_FIELDS.map((f) => [f, tag(part, `boris:${f}`)])),
+  );
+const thBau = (await thZones(`th-bau-${year}.xml`, ripe))
+  .filter(
+    (z) =>
+      /^(?:W|WS|WR|WA|WB|M|MD|MDW|MI|MK|MU)$/.test(z.NUTZUNGSART) &&
+      !/ASB/.test(z.NUTZUNG_ERGAENZUNG),
+  )
+  .map((z) => [z.GEMEINDENAME, z.GEMEINDE.slice(0, 5), z.GEMARKUNGSNAME, +z.BODENRICHTWERT]);
+const TH_LAND = { A: 'acker', GR: 'gruen', F: 'wald' };
+const thLand = (await thZones(`th-lf-${year}.xml`, `<fes:Not>${ripe}</fes:Not>`))
+  .filter((z) => /\(LF\)/.test(z.ENTWICKLUNGSZUSTAND) && TH_LAND[z.NUTZUNGSART])
+  .map((z) => [z.GEMEINDE.slice(0, 5), z.GEMEINDENAME, TH_LAND[z.NUTZUNGSART], +z.BODENRICHTWERT]);
+
+const BB_LAND = { 2100: 'acker', 2200: 'gruen', 2800: 'wald' };
+const bbBau = [];
+const bbLand = [];
+for (const part of members(readFileSync(join(dir, `bb-${year}.xml`), 'utf8'))) {
+  const art = /BR_Art_Nutzung\/(\d+)/.exec(part)?.[1] ?? '';
+  const stage = tag(part, 'br:entwicklungszustand');
+  const value = Number(tag(part, 'br:bodenrichtwert'));
+  const key = ['land', 'regierungsbezirk', 'kreis', 'gemeinde']
+    .map((n) => tag(part, `adv:${n}`))
+    .join('');
+  if (stage === '4000' && BB_LAND[art]) bbLand.push([key.slice(0, 5), '', BB_LAND[art], value]);
+  // Without areas built outside the villages (ASB, code 1022) and plots on the water.
+  if (
+    stage !== '1000' ||
+    !/^1[12]/.test(art) ||
+    /Ergaenzung_Nutzung\/1022|ASB|UG - Ufer/.test(part)
+  )
+    continue;
+  if (towns.get(key))
+    bbBau.push([towns.get(key), key.slice(0, 5), tag(part, 'br:ortsteilName'), value]);
+}
+
+// Lowest, middle and highest value of each group.
+function spread(rows) {
+  const groups = new Map();
+  for (const row of rows) {
+    const value = row.at(-1);
+    if (!(value > 0)) continue;
+    const id = JSON.stringify(row.slice(0, -1));
+    if (!groups.has(id)) groups.set(id, []);
+    groups.get(id).push(value);
+  }
+  return [...groups]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([id, values]) => {
+      values.sort((a, b) => a - b);
+      const half = values.length / 2;
+      const mid = (values[Math.ceil(half) - 1] + values[Math.floor(half)]) / 2;
+      return [...JSON.parse(id), values[0], Math.round(mid * 100) / 100, values.at(-1)];
+    });
+}
+// An empty village or municipality stands for the whole above it.
+const places = (bau) =>
+  spread([
+    ...bau.map(([town, district, , value]) => [town, district, '', value]),
+    ...bau.filter((row) => row[2]),
+  ]);
+const landRows = (land) =>
+  spread([
+    ...land.map(([district, , kind, value]) => [district, '', kind, value]),
+    ...land.filter((row) => row[1]),
+  ]);
+const values = {
+  th: { source: out.th.source, license: out.th.license, bau: thBau, land: thLand },
+  br: { source: out.br.source, license: out.br.license, bau: bbBau, land: bbLand },
+};
+const block = (rows) => `[\n${rows.map((r) => JSON.stringify(r)).join(',\n')}\n]`;
+const body = Object.entries(values).map(([key, { source, license, bau, land }]) => {
+  const rows = { bau: places(bau), land: landRows(land) };
+  console.log(key, 'Ortswerte', rows.bau.length, 'Landwerte', rows.land.length);
+  return `"${key}":{${JSON.stringify({ source, license }).slice(1, -1)},\n"bau":${block(rows.bau)},\n"land":${block(rows.land)}}`;
+});
+writeFileSync(
+  new URL('../src/land-values.json', import.meta.url),
+  `{"date":"${year}-01-01",\n${body.join(',\n')}\n}\n`,
+);

@@ -1,5 +1,6 @@
 // Gardens outside Baden-Württemberg: does the plot lie in an official land value zone for leisure
 // gardens or weekend houses, and what is the value there? Hut and slope stay unchecked.
+import { feeOf } from './commission.mjs';
 import { brandenburgAnswer, saxonyAnswer } from './auction-land.mjs';
 import { CADASTRE, centre, fromUTM, parcelsURL, readParcels, toUTM, zoneOf } from './cadastre.mjs';
 import { clean, deNumber } from './core.mjs';
@@ -12,6 +13,7 @@ import {
   namedParcels,
   otherPlace,
   parcelsBySizeURL,
+  streetOfLocation,
 } from './plot-finder.mjs';
 
 export const ZONE_STATES = ['th', 'br', 'be', 'sn'];
@@ -232,6 +234,7 @@ export function placeNames(offer) {
     ...new Set(
       [
         offer.street?.replace(/\s*\d.*$/, ''),
+        streetOfLocation(offer.location)?.replace(/\s*\d.*$/, ''),
         ...(said.match(STREET) ?? []),
         ...[...said.matchAll(FIELD)].map((m) => m[1]),
       ]
@@ -256,7 +259,7 @@ function namedVillage(offer, parcel) {
 // that the street still has to be found in the name of the zone. `cache` spares requests.
 export async function gardenParcels(offer, fetcher, cache = new Map(), wide = true) {
   const { state, area_m2: area } = offer;
-  const said = `${offer.title} ${offer.text}`;
+  const said = [offer.title, offer.text, streetOfLocation(offer.location)].join(' ');
   const numbers = namedParcels(said);
   if (!CADASTRE[state] || offer.latitude == null || (!numbers.size && !exactSize(area))) return [];
   const spot = toUTM({ lat: offer.latitude, lon: offer.longitude }, zoneOf(state));
@@ -318,7 +321,8 @@ export function gardenNotes(offer) {
 // What the zone says about the price. Never a full pass: hut and slope are not checked.
 export function judgeZone({ offer, zone, sure, budget_eur = 30000 }) {
   const clearing = DERELICT.test(`${offer.title} ${offer.text}`) ? ZONE_LIMITS.clearing_eur : 0;
-  const share = (offer.price_eur + clearing) / (zone.eur_m2 * offer.area_m2);
+  const fee = feeOf(offer);
+  const share = (offer.price_eur + (fee?.eur ?? 0) + clearing) / (zone.eur_m2 * offer.area_m2);
   const cheap = share < ZONE_LIMITS.share;
   const base = {
     zone_kind: zone.kind,
@@ -330,7 +334,7 @@ export function judgeZone({ offer, zone, sure, budget_eur = 30000 }) {
     max_price_poor_eur: null,
     list: null,
   };
-  const head = `Richtwertzone ${KINDS[zone.kind]}: ${zone.eur_m2} €/m², Preis ${clearing ? `samt ${euro(clearing)} für Rückbau ` : ''}${base.share_pct} % davon (${ZONE_CATEGORY}).`;
+  const head = `Richtwertzone ${KINDS[zone.kind]}: ${zone.eur_m2} €/m², Preis ${clearing ? `samt ${euro(clearing)} für Rückbau ` : ''}${fee?.eur ? `samt ${euro(fee.eur)} Provision ` : ''}${base.share_pct} % davon (${ZONE_CATEGORY}).`;
   if (zone.kind === 'erholung') return { ...base, reasons: [head, RECREATION_NOTE] };
   if (zone.kind === 'kleingarten')
     return {

@@ -4,6 +4,10 @@ Neueste Änderungen zuerst. Ältere Prüfberichte liegen in [docs/archiv](docs/a
 
 ## Investitionssuche für kleine Budgets
 
+- Käuferprovision aus dem Anzeigentext zählt zu den Gesamtkosten, senkt den Höchstpreis und steht in einer eigenen Spalte; Auktionen und Zwangsversteigerungen ausgenommen.
+- `npm run market`: Exposés der Sparkasse werden gelesen (Provision, Miete, Bebauung; höchstens 80 je Lauf, 30 Tage wiederverwendet, ohne Kontaktdaten).
+- Amtliche Ortswerte für Thüringen und Brandenburg (`src/land-values.json`): Bauplätze ohne Flurstück gegen den niedrigsten Wert des Ortes („Lohnt eine Rückfrage“), Acker, Grünland und Wald gegen Gemeinde- oder Kreiswert.
+- Straße vor der Postleitzahl wird genutzt; zvnow summiert die Flurstücke eines Loses; Portaltitel im Gerichtsstil werden mit den Gerichtslosen zusammengelegt oder als vermutliche Versteigerung geführt.
 - Gärten mit verfallenen Bauten: 4.500 € Rückbau zählen im Zonenvergleich zum Preis und senken den Höchstpreis.
 - Gartenzonen aus Thüringen, Brandenburg und Berlin als Gesamtliste im Repo: Anzeigen ohne Flurstück werden über Straße, Gewann oder Ortsteil zugeordnet; ohne passenden Namen nur die Spanne der Gemeinde. Flurstückssuche in Thüringen mit weniger Abrufen (festes Raster, Zwischenspeicher).
 - `npm run gardens` und `npm run market`: Gartenzonen in Thüringen, Brandenburg, Berlin und Sachsen. Ein Flächentreffer zählt nicht, wenn Straße oder Gewann widersprechen, das Flurstück eine Hausnummer trägt oder nur die Stadt bekannt ist; Erholungsbauland (SE) und Kleingärten geben keinen Höchstpreis. `gardens` liest die Angebote des Marktlaufs mit.
