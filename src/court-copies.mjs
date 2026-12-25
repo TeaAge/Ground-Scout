@@ -2,6 +2,60 @@
 // court at one place are named beside each other; nothing is priced together.
 import { placeOfLot, statedParcels } from './auction-parcels.mjs';
 
+// Court and file number name one proceeding: "0420K0019-2026-amtsgericht-giessen" in the address
+// of zvg-pilot, or what the notice on the page of zvnow says.
+const letters = (s) =>
+  String(s ?? '')
+    .toLowerCase()
+    .replace(/[äöüß]/g, (c) => ({ ä: 'ae', ö: 'oe', ü: 'ue', ß: 'ss' })[c])
+    .replace(/amtsgericht|[^a-z]/g, '');
+export function proceedingOf(o) {
+  const url = /zvg-pilot\.de\/objekt\/([0-9]*K[0-9]+)-(\d{4})-([a-z0-9-]+)/.exec(o.url ?? '');
+  const [number, court] = url
+    ? [`${url[1]}/${url[2]}`, url[3]]
+    : [o.notice?.file_number, o.notice?.court];
+  if (!number || !letters(court)) return null;
+  return `${letters(court)} ${number.replace(/(^|K)0+(?=\d)/g, '$1')}`;
+}
+
+const near = (a, b) => Math.abs(a - b) <= Math.max(2, b * 0.01);
+const money = (n) =>
+  `${n.toLocaleString('de-DE', { useGrouping: 'always', maximumFractionDigits: 2 })} €`;
+const valueOf = (o) => o.notice?.value_eur ?? o.price_eur;
+
+// Two entries of one proceeding are one lot where the values agree, or where zvg-pilot says
+// exactly twice what zvnow says: it counts the sum of several parcels twice.
+export function sameValue(a, b) {
+  const [pilot, other] = a.source === 'zvg-pilot' ? [a, b] : [b, a];
+  if (!pilot.price_eur || !valueOf(other)) return true;
+  return (
+    near(valueOf(other), pilot.price_eur) ||
+    (pilot.source === 'zvg-pilot' &&
+      other.source === 'zvnow' &&
+      Math.abs(pilot.price_eur - 2 * valueOf(other)) <= 1)
+  );
+}
+
+// What the copy of the same proceeding knows better: the doubled value and a doubtful place.
+export function takeNotice(kept, copy) {
+  if (copy.notice) kept.notice ??= copy.notice;
+  const value = copy.source === 'zvnow' && valueOf(copy);
+  if (kept.source === 'zvg-pilot' && value && Math.abs(kept.price_eur - 2 * value) <= 1) {
+    const note = `zvg-pilot nennt ${money(kept.price_eur)}, zvnow für dasselbe Aktenzeichen genau die Hälfte: Es gilt ${money(value)}, auch für die Wertgrenzen.`;
+    kept.price_eur = value;
+    kept.note = [kept.note, note].filter(Boolean).join(' ');
+  }
+  takePlace(kept, copy);
+}
+
+export function takePlace(kept, copy) {
+  if (!kept.place_conflict || copy.place_conflict || !copy.location) return;
+  const note = `Ort laut ${copy.source} (gleiches Aktenzeichen), ${kept.source} nennt ${kept.location}.`;
+  Object.assign(kept, { location: copy.location, postcode: copy.postcode });
+  delete kept.place_conflict;
+  kept.note = [kept.note, note].filter(Boolean).join(' ');
+}
+
 const day = (o) => o.deadline?.slice(0, 10);
 const sameLot = (a, b) =>
   !(day(a) && day(b) && day(a) !== day(b)) &&

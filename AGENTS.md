@@ -280,6 +280,7 @@ Bestanden heißt: am Angebotspreis NICHT SCHLECHT oder GUT.
 - Gartenstück in einer Baulandzone am Stadtrand (280 €/m²) war laut Bebauungsplan Wald, Prüfer: `SCHLECHTES INVESTMENT` schon bei 3.000 € (70 %). Bei Auktions- und Gerichtslosen zählt der Baulandwert nur, wenn der Text Bauland sagt und das Kataster nicht widerspricht.
 - Ein 486-m²-Streifen mit „positivem Bauvorbescheid zur Zufahrt“ für 500 € Startpreis galt einem Prüfer bei jedem Preis als `SCHLECHTES INVESTMENT` (70 bis 97 %): Straßenböschung, kein Wohnhaus erlaubt, vorher für 3.500 € ohne Käufer.
 - Startpreise der DIIA sind keine Kaufpreise: Am 03.12.2026 gingen 13 von 20 Losen weg (3 ohne Gebot, 4 neu freigegeben), im Median zum 2,8-Fachen des Startpreises (1- bis 61-Fach). Die Faktoren stammen von kleinen Startpreisen; die beiden Lose ab 5.000 € Startpreis blieben ohne Zuschlag.
+- Fünf Verfahren im Raum Grünberg (Hessen, Teilungsversteigerung, 0,75 bis 0,90 €/m²) fielen durch, weil der tragbare Preis unter der Hälfte des Verkehrswerts lag oder nur 72 € darüber. Zuerst die 5/10-Grenze gegen den tragbaren Preis rechnen; Flächen auf zvnow nur aus dem Bestandsverzeichnis nehmen, die KI-Liste darüber kann fremde Flurstücke enthalten.
 
 ## Regeln
 

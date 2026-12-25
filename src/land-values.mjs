@@ -26,7 +26,8 @@ const COMMON = /^(?:nord|süd|ost|west|mitte|zentrum|stadt|dorf|siedlung|neustad
 export function placeOf(offer, list = LIST) {
   const state = list[offer.state];
   const after = /\b\d{5}\s+(.+)$/.exec(offer.location ?? '')?.[1];
-  if (!state || !after) return null;
+  // A town the court's state does not fit is no place to take a value from.
+  if (!state || !after || offer.place_conflict) return null;
   const town = norm(after.split(/,| OT\b| Ortsteil\b| - /)[0]);
   const whole = state.bau.filter((row) => !row[2]);
   let hits = whole.filter((row) => norm(row[0]) === town);

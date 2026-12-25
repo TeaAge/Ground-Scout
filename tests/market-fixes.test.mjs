@@ -27,7 +27,7 @@ const lot = (n, diff, more = {}) => ({
   deadline: '2030-02-01',
   status: 'nicht prüfbar',
   reasons: [],
-  compare: { diff_pct: diff, value: 1, basis: 'dem Landesmittel 1 €/m²', text: 'x' },
+  compare: { diff_pct: diff, value: 10, basis: 'dem Landesmittel 1 €/m²', text: 'x' },
   ...more,
 });
 
@@ -53,7 +53,7 @@ test('court lots in the budget are listed by their gap, faulty ones left out', (
   assert.match(said, /kein Kaufpreis/);
   assert.match(said, /60 % unter dem Landesmittel.*\| ja \|.*Weitere Lose/);
   assert.match(said, /nicht in dieser Liste: 5\./);
-  assert.match(said, /ohne Vergleichswert: 0; kein Abstand [^:]*: 1; unter [^:]*: 4\./);
+  assert.match(said, /ohne Vergleichswert: 0; kein Abstand [^:]*: 1; .*unter [^:]*: 4\./);
   const many = Array.from({ length: 30 }, (_, i) => lot(i, -30));
   const rows = (text) => text.split('\n').filter((l) => l.startsWith('| 2030')).length;
   assert.equal(rows(courtGapSection({ offers: many, budget_eur: 25000 }).join('\n')), 25);

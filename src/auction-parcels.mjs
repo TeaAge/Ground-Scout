@@ -96,6 +96,8 @@ export function placeOfLot(o) {
   ])
     for (const m of said.matchAll(new RegExp(pattern, 'gu')))
       if (!NOT_A_PLACE.test(m[1].split(' ')[0])) return m[1].replace(NEXT_WORD, '');
+  // A postcode of another state than the court's: the town is not used.
+  if (o.place_conflict) return null;
   // Court titles name the village: "Grundstück in Nochten".
   const village = /Grundstück in (\p{Lu}[\p{L}-]+)(?<!lage|gebiet|rand|nähe)/u.exec(said)?.[1];
   if (o.source === 'zvg-pilot' && village) return village;

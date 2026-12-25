@@ -6,6 +6,9 @@ import { comparisonOf } from '../src/market-compare.mjs';
 import {
   addAreas,
   copyDetails,
+  courtGaps,
+  courtGapSection,
+  courtTitles,
   faultsOf,
   isHouse,
   keptPages,
@@ -156,13 +159,16 @@ test('a detail page read once is not read again, and copies keep their share of 
     limit: (line) => limits.push(line),
   };
   const last = [
-    { ...lots[0], text: 'Flur 3 Flurstück 4', area_m2: 700 },
+    { ...lots[0], text: 'Flur 3 Flurstück 4', area_m2: 700, area_basis: 'bestandsverzeichnis' },
     { ...lots[1], text: 'Flur 3 Flurstück 5' },
-    // Only the first of three parcels was counted.
+    // Read before the register was taken: the list of the site's AI.
     { ...lots[3], text: 'Musterdorf, Flur 2 - 36 2.035 m² Flur 7 - 17 4.486 m²', area_m2: 2639 },
   ];
   const pages = keptPages(
-    { [lots[2].url]: { text: 'alt', area_m2: 9, read_at: '2030-01-01' } },
+    {
+      [lots[2].url]: { text: 'alt', area_m2: 9, basis: 'seite', read_at: '2030-01-01' },
+      [lots[4].url]: { text: 'ohne Kennzeichen', area_m2: 9, read_at: '2030-03-09' },
+    },
     last,
     '2030-03-10',
     '2030-03-09',
@@ -183,4 +189,117 @@ test('all parcels of a lot count towards its size', () => {
     Musterdorf, Flur 9 - 10/2 2.551 m² Zustand gut Grünland ohne Bauwerke, Maschinen oder
     Betriebseinrichtungen. Grundbuch Blatt 1</body></html>`;
   assert.equal(zvnowDetail(page).area_m2, 7225);
+});
+
+const notice = ({ file = '0007 K 0003/ 2026', court = 'Musterstadt', value, list, register }) =>
+  `<html><body><h2>Flurstücke</h2><p>${list}</p><p>Zustand gut Grünland, verpachtet.</p>
+  <h3>Grundbuch</h3><p>Amtsgericht ${court} Blatt 1</p><h3>Bestandsverzeichnis</h3><p>${register}</p>
+  <h3>Lage</h3><p>Am Feld</p><h3>Zusammenfassung</h3><p>Verkehrswert ${value} € Wertgrenzen 1 € 2 €
+  Termin 4/5/2027, 10:00 AM Amtsgericht Amtsgericht ${court} Aktenzeichen ${file}
+  Art Zwangsversteigerung zum Zwecke der Aufhebung der Gemeinschaft</p></body></html>`;
+const REGISTER =
+  'Au, Flur 9, Flurstück 72 Nr. 21 1.388 m² Au, Flur 1, Flurstück 217 Nr. 9 2.639 m²';
+const FOREIGN = 'Au, Flur 9 - 72 1.388 m² Au, Flur 9 - 10 2.551 m² Au, Flur 1 - 217 2.639 m²';
+
+test('the register gives size and parcels, not the list of the site', () => {
+  const found = zvnowDetail(notice({ value: '11.511,8', list: FOREIGN, register: REGISTER }));
+  assert.equal(found.area_m2, 4027);
+  assert.equal(found.basis, 'bestandsverzeichnis');
+  assert.doesNotMatch(found.text, /2\.551/);
+  assert.deepEqual(
+    statedParcels({ title: '', text: found.text }).map((p) => [p.section, p.number, p.area_m2]),
+    [
+      ['9', '72', 1388],
+      ['1', '217', 2639],
+    ],
+  );
+  assert.deepEqual(found.notice, {
+    file_number: '0007K0003/2026',
+    court: 'Musterstadt',
+    value_eur: 11511.8,
+    half_eur: 1,
+    seven_tenths_eur: 2,
+    deadline: '2027-04-05',
+    partition: true,
+    let: true,
+  });
+  // A size missing or a share: as before.
+  for (const register of [
+    'Au, Flur 9, Flurstück 72 Nr. 21 1.388 m² Au, Flur 1, Flurstück 217 Nr. 9',
+    `1/2 Anteil an Au, Flur 9, Flurstück 72 Nr. 21 1.388 m²`,
+  ])
+    assert.equal(zvnowDetail(notice({ value: '1.000', list: FOREIGN, register })).basis, 'seite');
+});
+
+const proceeding = (value, more = {}) => ({
+  ...lot('zvnow', { price_eur: value, area_m2: 4027, postcode: null, location: 'Au' }),
+  notice: { file_number: '0001K0001/2025', court: 'Musterstadt', value_eur: value },
+  ...more,
+});
+
+test('court and file number join the copies; a doubled value is halved', () => {
+  const [kept, ...rest] = mergeOffers([
+    lot('zvg-pilot', { price_eur: 23023.6, area_m2: null }),
+    proceeding(11511.8),
+  ]);
+  assert.equal(rest.length, 0);
+  assert.equal(kept.price_eur, 11511.8);
+  assert.equal(kept.area_m2, 4027);
+  assert.match(kept.note, /genau die Hälfte/);
+  // Another value of the same proceeding is another lot, linked to it.
+  const two = mergeOffers([lot('zvg-pilot'), proceeding(5000)]);
+  assert.equal(two.length, 2);
+  assert.match(two[1].note, /Gleiches Verfahren/);
+});
+
+test('the whole proceeding is linked to its single plots, not put onto one', () => {
+  const plots = [1, 2].map((i) => ({
+    ...lot('zvg-pilot', { area_m2: null, price_eur: 1000 * i, postcode: null }),
+    url: `${lot('zvg-pilot').url}#los-${i}`,
+    location: '59597 Erwitte',
+    place_conflict: true,
+    lot_total_eur: 3000,
+  }));
+  const list = courtTitles([...plots, proceeding(3005)]);
+  assert.equal(list.length, 2);
+  for (const o of list) {
+    assert.equal(o.also.length, 1);
+    assert.equal(o.location, 'Au');
+    assert.equal(o.area_m2, null);
+    assert.equal(o.place_conflict, undefined);
+    assert.equal(o.text, '');
+  }
+});
+
+test('a lot the yardstick cannot bear at half its value is counted, not listed', () => {
+  const court = (more) => ({
+    ...lot('zvg-pilot'),
+    kind: 'acker',
+    deadline: '2030-02-01',
+    compare: { diff_pct: -20, value: 1.4, basis: 'dem Landesmittel' },
+    ...more,
+  });
+  const offers = [
+    // 12 970 m² against 1.40 €/m²: the rule bears far less than half of 17 000 €.
+    court({ url: 'a', price_eur: 17000, area_m2: 12970 }),
+    court({ url: 'b', price_eur: 4000, area_m2: 20000 }),
+    court({ url: 'c', price_eur: 6000, area_m2: 60000 }),
+    court({ url: 'd', price_eur: 3000, area_m2: 1000, kind: 'bauplatz' }),
+    court({
+      url: 'e',
+      price_eur: 17000,
+      area_m2: 12970,
+      note: 'Wiederholter Termin: Wertgrenzen laut Quelle weggefallen.',
+    }),
+  ];
+  const { list, below } = courtGaps(offers, 25000, '2030-01-01');
+  assert.equal(below, 1);
+  assert.deepEqual(
+    list.map((o) => o.url),
+    ['c', 'b', 'e', 'd'],
+  );
+  const said = courtGapSection({ offers, budget_eur: 25000 }, { today: '2030-01-01' }).join('\n');
+  assert.match(said, /Tragbar, falls der Vergleichswert stimmt \| 5\/10 /);
+  assert.match(said, /unter der 5\/10-Grenze: 1;/);
+  assert.match(said, /\| – \| 1\.500 € \|/);
 });

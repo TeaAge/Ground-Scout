@@ -26,7 +26,13 @@ import {
   UNREAD_COURT,
   unreadCourt,
 } from './court-details.mjs';
-import { bidWithin, leaseDeal, leaseLines } from './auction-land.mjs';
+import {
+  bidWithin,
+  COURT_FEES_MIN_EUR,
+  evaluateLand,
+  leaseDeal,
+  leaseLines,
+} from './auction-land.mjs';
 import { lapsedSection } from './lapsed-lots.mjs';
 import { buildingPlaceValue, PLACE_SOURCE } from './land-values.mjs';
 import { notForBuilding, plotFaults } from './court-plots.mjs';
@@ -61,7 +67,15 @@ import {
   UNPROVEN,
   statedParcels,
 } from './auction-parcels.mjs';
-import { neighbourHints, noteCopy, settleCopies } from './court-copies.mjs';
+import {
+  neighbourHints,
+  noteCopy,
+  proceedingOf,
+  sameValue,
+  settleCopies,
+  takeNotice,
+  takePlace,
+} from './court-copies.mjs';
 import {
   checkPlots,
   exactSize,
@@ -416,10 +430,20 @@ export function mergeOffers(offers) {
       if (o.price_eur) keys.push(`${place} ${size} ${o.price_eur}`);
       if (exactSize(size)) keys.push(`${place} ${size}`);
     }
-    // Court lists without a size: postcode and court value name the lot.
+    // Court lists without a size: postcode and court value name the lot. Portals round it.
     if (place && o.price_eur && o.price_kind === 'verkehrswert')
-      keys.push(`${place} v${o.price_eur}`);
-    const first = keys.map((k) => seen.get(k)).find((f) => f && !otherCase(f, o));
+      keys.push(`${place} v${Math.round(o.price_eur)}`);
+    // Court and file number; the single plots of a proceeding are lots of their own.
+    const proceeding = COURT_SOURCES.includes(o.source) && !o.lot_total_eur && proceedingOf(o);
+    const known = proceeding && seen.get(`az ${proceeding}`);
+    if (proceeding) keys.push(`az ${proceeding}`);
+    const first = keys
+      .map((k) => seen.get(k))
+      .find((f) => f && !otherCase(f, o) && !(f === known && !sameValue(f, o)));
+    if (!first && known) {
+      const hint = (x) => `Gleiches Verfahren (Gericht, Aktenzeichen): ${x.url}`;
+      if (!o.note?.includes(hint(known))) o.note = [o.note, hint(known)].filter(Boolean).join(' ');
+    }
     // Within one source only the same address or the same price is a repeat.
     const repeat =
       first &&
@@ -428,7 +452,12 @@ export function mergeOffers(offers) {
         first.url === o.url ||
         (first.price_eur === o.price_eur && first.area_m2 === o.area_m2));
     if (repeat) {
-      if (o.url !== first.url) (first.also ??= []).push(o.url);
+      if (o.url !== first.url && !first.also?.includes(o.url)) (first.also ??= []).push(o.url);
+      if (proceeding && first === known) {
+        takeNotice(first, o);
+        const place = first.postcode ?? first.location?.toLowerCase();
+        if (place && first.price_eur) seen.set(`${place} v${Math.round(first.price_eur)}`, first);
+      }
       if (o.url !== first.url) noteCopy(first, o);
       if (!first.area_m2 && o.area_m2) {
         first.area_m2 = o.area_m2;
@@ -765,11 +794,33 @@ function wholeCase(o, parts) {
   });
 }
 
+// The whole proceeding listed beside its single plots: same court and file number, and the sum or
+// the size of all plots. Each plot is linked to it; nothing of its parcels is put onto one plot.
+function linkWhole(o, parts) {
+  const key = o.source === 'zvnow' && proceedingOf(o);
+  const same = key ? parts.filter((p) => proceedingOf(p) === key) : [];
+  const value = o.notice?.value_eur ?? o.price_eur;
+  const whole = same.some(
+    (p) =>
+      [p.lot_total_eur, p.lot_source_eur].some((s) => s && Math.abs(s - value) <= s * 0.01) ||
+      (o.area_m2 && Math.abs(o.area_m2 - p.lot_area_m2) <= p.lot_area_m2 * 0.05),
+  );
+  if (!whole) return false;
+  for (const part of same) {
+    if (!(part.also ??= []).includes(o.url)) part.also.push(o.url);
+    const { partition, let: let_, file_number, court } = o.notice;
+    part.notice ??= { partition, let: let_, file_number, court };
+    takePlace(part, o);
+  }
+  return true;
+}
+
 export function courtTitles(offers) {
   const lots = offers.filter((o) => COURT_SOURCES.includes(o.source));
   // A copy of the whole case would count its single plots a second time.
   const parts = offers.filter((o) => o.lot_total_eur);
   return offers.filter((o) => {
+    if (linkWhole(o, parts)) return false;
     const split = wholeCase(o, parts);
     if (split) {
       if (!(split.also ??= []).includes(o.url)) split.also.push(o.url);
@@ -816,11 +867,13 @@ export async function copyDetails(
   const age = (d) => (Date.parse(today) - Date.parse(d)) / 86_400_000;
   const known = new Map(
     earlier
-      .filter((o) => o.zvnow_read && age(o.zvnow_read.read_at) <= MARKET.reuse_days)
+      .filter((o) => o.zvnow_read?.basis && age(o.zvnow_read.read_at) <= MARKET.reuse_days)
       .map((o) => [o.zvnow_read.url, o.zvnow_read]),
   );
   const wanted = [...new Set(offers)]
-    .filter((o) => o.source === 'zvg-pilot' && !settleCopies(o).parcel_conflict)
+    // The page of the whole proceeding says nothing about which parcel one single plot is.
+    .filter((o) => o.source === 'zvg-pilot' && !o.lot_total_eur)
+    .filter((o) => !settleCopies(o).parcel_conflict)
     .filter((o) => ![...statedParcels(o), ...(o.court?.places ?? [])].some((x) => x.section))
     .map((o) => ({
       o,
@@ -846,10 +899,11 @@ export async function copyDetails(
       left--;
       const detail = await read.get(copy.url, zvnowDetail, { detail: true });
       if (!detail) continue;
-      found = { url: copy.url, text: detail.text, area_m2: detail.area_m2, read_at: today };
+      found = { url: copy.url, ...detail, read_at: today };
       pages[copy.url] = found;
     }
     o.zvnow_read = found;
+    if (found.notice) o.notice ??= found.notice;
     copy.text ||= found.text;
     if (!sameLotSize(o, found)) continue;
     o.area_m2 ||= found.area_m2;
@@ -868,19 +922,18 @@ export async function copyDetails(
 const sameLotSize = (a, b) =>
   !(a.area_m2 && b.area_m2 && Math.abs(a.area_m2 - b.area_m2) > a.area_m2 * 0.05);
 
-// Detail pages of zvnow read within the last 30 days, also of lots that were then left out.
+// Detail pages of zvnow read within the last 30 days, also of lots that were then left out. A
+// page without "basis" took the parcels from the list of the site's AI: it is read again.
 export function keptPages(pages, earlier, today, earlier_at) {
   const fresh = (d) => (Date.parse(today) - Date.parse(d)) / 86_400_000 <= MARKET.reuse_days;
-  const kept = Object.fromEntries(Object.entries(pages).filter(([, p]) => fresh(p.read_at)));
-  // Older runs took the first of several parcels for the whole lot: such a page is read again.
-  const whole = (o) =>
-    [...o.text.matchAll(/Flur \d+ - [\d/]+ ([\d.]+) m²/g)].reduce(
-      (sum, m) => sum + Number(m[1].replaceAll('.', '')),
-      0,
-    ) < o.area_m2;
+  const kept = Object.fromEntries(
+    Object.entries(pages).filter(([, p]) => p.basis && fresh(p.read_at)),
+  );
   for (const o of earlier)
-    if (o.source === 'zvnow' && o.text && o.area_m2 && whole(o) && fresh(earlier_at))
-      kept[o.url] ??= { url: o.url, text: o.text, area_m2: o.area_m2, read_at: earlier_at };
+    if (o.source === 'zvnow' && o.area_basis && o.area_m2 && fresh(earlier_at)) {
+      const { url, text, area_m2, area_basis: basis, notice } = o;
+      kept[url] ??= { url, text, area_m2, basis, notice, read_at: earlier_at };
+    }
   return kept;
 }
 
@@ -888,7 +941,10 @@ export async function addAreas(offers, read, budget_eur, { pages = {}, today } =
   const wanted = offers.filter(
     (o) => o.source === 'zvnow' && !o.area_m2 && o.price_eur <= budget_eur,
   );
-  const unread = wanted.filter((o) => !pages[o.url]);
+  // The next dates first: the pages of one run are few.
+  const unread = wanted
+    .filter((o) => !pages[o.url])
+    .sort((a, b) => (a.deadline ?? '9999').localeCompare(b.deadline ?? '9999'));
   const open = unread.slice(0, MARKET.zvnow_details - MARKET.zvnow_copies);
   if (unread.length > open.length)
     read.limit(
@@ -896,13 +952,16 @@ export async function addAreas(offers, read, budget_eur, { pages = {}, today } =
     );
   for (const o of open) {
     const detail = await read.get(o.url, zvnowDetail);
-    if (detail)
-      pages[o.url] = { url: o.url, text: detail.text, area_m2: detail.area_m2, read_at: today };
+    if (detail) pages[o.url] = { url: o.url, ...detail, read_at: today };
   }
   // The same page names the parcel and what the appraiser says about it.
   for (const o of wanted) {
-    o.area_m2 = pages[o.url]?.area_m2 ?? null;
-    if (pages[o.url]?.text) o.text = pages[o.url].text;
+    const page = pages[o.url];
+    o.area_m2 = page?.area_m2 ?? null;
+    if (page?.text) o.text = page.text;
+    if (page?.basis) o.area_basis = page.basis;
+    if (page?.notice) o.notice = page.notice;
+    o.deadline ??= page?.notice?.deadline ?? null;
   }
   return open.length;
 }
@@ -1763,7 +1822,7 @@ export function courtGaps(offers, budget_eur, today = germanDay()) {
     o.point_facts?.flood === 'rot' ||
     o.parcel_check?.facts?.flood?.hits?.length ||
     [...(o.faults ?? []), ...(o.court?.ko ?? []), ...(o.reasons ?? [])].some((r) => WET.test(r));
-  const list = lots
+  const gaps = lots
     .filter(
       (o) =>
         o.kind !== 'garage' &&
@@ -1776,19 +1835,57 @@ export function courtGaps(offers, budget_eur, today = germanDay()) {
         !(o.slope_pct >= PLOT_FINDER.steep_pct),
     )
     .sort((a, b) => a.compare.diff_pct - b.compare.diff_pct);
+  const weighed = gaps.map((o) => ({ o, ...bearable(o, budget_eur) }));
+  // What the yardstick bears stays below half the court value: no bid there is accepted.
+  const under = (x) => x.ceiling != null && !x.lapsed && x.ceiling < x.half;
+  const room = (x) => (x.ceiling == null ? -Infinity : x.ceiling - (x.lapsed ? 0 : x.half));
+  const list = weighed
+    .filter((x) => !under(x))
+    .sort((a, b) => (room(a) === room(b) ? 0 : room(b) - room(a)))
+    .map((x) => x.o);
   const unknown = lots.filter((o) => !o.compare).length;
   const dearer = lots.filter((o) => o.compare?.diff_pct >= 0).length;
-  return { list, total: lots.length, unknown, dearer };
+  return { list, total: lots.length, unknown, dearer, below: weighed.filter(under).length };
 }
+
+const LIMITS_OFF = /Wertgrenzen laut Quelle weggefallen|§ 85a ZVG versagt/;
+const FARM_KINDS = ['acker', 'gruen', 'wald', 'landforst'];
+// The most the strict rule bears if the yardstick holds, beside half the court value. Null where
+// the model does not fit.
+export function bearable(o, budget_eur) {
+  const out = {
+    half: o.price_eur * 0.5,
+    lapsed: LIMITS_OFF.test(o.note ?? ''),
+    ceiling: null,
+  };
+  if (!FARM_KINDS.includes(o.kind) || !(o.compare?.value > 0)) return out;
+  try {
+    const found = evaluateLand({
+      price_eur: Math.min(Math.max(o.price_eur, 500), 500_000),
+      area_m2: o.area_m2,
+      value_eur_m2: o.compare.value,
+      state: o.state,
+      premium_pct: 0,
+      fees_min_eur: COURT_FEES_MIN_EUR,
+      budget_eur,
+    });
+    out.ceiling = found.max_purchase_price_eur ?? 0;
+  } catch {
+    // Size, value or state outside what the model takes.
+  }
+  return out;
+}
+
 const partition = (o) =>
   o.court?.partition ||
+  o.notice?.partition ||
   /Aufhebung der Gemeinschaft|Teilungsversteigerung/i.test(`${o.title} ${o.text}`)
     ? 'ja'
     : o.court
       ? 'nein'
       : 'ungelesen';
 export function courtGapSection({ offers, budget_eur }, { shown = 25, today } = {}) {
-  const { list, total, unknown, dearer } = courtGaps(offers, budget_eur, today);
+  const { list, total, unknown, dearer, below } = courtGaps(offers, budget_eur, today);
   if (!total) return [];
   const rows = list.slice(0, shown).map((o) => {
     const notes = [
@@ -1797,20 +1894,25 @@ export function courtGapSection({ offers, budget_eur }, { shown = 25, today } = 
       ...(o.court?.ko ?? []).map((k) => `K.-o.: ${k}`),
       ...(o.faults ?? []),
       /Anteil|Bruchteil/.test(o.note ?? '') ? o.note : null,
+      o.notice?.let ? 'Laut zvnow vermietet oder verpachtet.' : null,
+      /genau die Hälfte/.test(o.note ?? '') ? o.note : null,
     ].filter(Boolean);
-    return `| ${o.deadline} | [${safe(o.title).slice(0, 70)}](${o.url}) | ${safe(o.location) || '–'} | ${euro(o.price_eur)} | ${o.area_m2 ? num(o.area_m2) : '–'} | ${o.eur_m2 != null ? num(o.eur_m2) : '–'} | ${-o.compare.diff_pct} % unter ${safe(o.compare.basis)} | ${partition(o)} | ${safe(notes.join(' ')).slice(0, 200) || '–'} |`;
+    const { ceiling, half, lapsed } = bearable(o, budget_eur);
+    const bears = ceiling == null ? '–' : ceiling ? euro(ceiling) : 'unter 500 €';
+    const place = `${safe(o.location) || '–'}${o.place_conflict ? ' (Ort unsicher)' : ''}`;
+    return `| ${o.deadline} | [${safe(o.title).slice(0, 70)}](${o.url}) | ${place} | ${euro(o.price_eur)} | ${o.area_m2 ? num(o.area_m2) : '–'} | ${o.eur_m2 != null ? num(o.eur_m2) : '–'} | ${-o.compare.diff_pct} % unter ${safe(o.compare.basis)} | ${bears} | ${lapsed ? 'entfallen' : euro(half)} | ${partition(o)} | ${safe(notes.join(' ')).slice(0, 200) || '–'} |`;
   });
   return [
     '## Gerichtslose im Budget, nach Abstand zum Vergleichswert',
-    'Verkehrswert, kein Kaufpreis. Vergleichswerte ohne Flurstück (Kreis, Land, Zone) sind grob: kein Höchstpreis, keine Empfehlung. Ohne unglaubhafte Flächen, rotes Hochwasser und Steilhang; nur künftige Termine.',
+    'Verkehrswert, kein Kaufpreis. Vergleichswerte ohne Flurstück (Kreis, Land, Zone) sind grob: kein Höchstpreis, keine Empfehlung. „Tragbar, falls der Vergleichswert stimmt“ ist kein Höchstpreis: Ortswerte liegen oft deutlich unter Kreis- und Landeswerten. Liegt es unter der 5/10-Grenze, unter der es im ersten Termin keinen Zuschlag gibt, fehlt das Los hier. Sortiert nach Spielraum zwischen beiden, „–“ (kein passendes Modell) am Ende. Ohne unglaubhafte Flächen, rotes Hochwasser und Steilhang; nur künftige Termine.',
     rows.length
       ? [
-          '| Termin | Angebot | Ort | Verkehrswert | m² | €/m² | Vergleichswert | Teilungsversteigerung | Hinweis |',
-          '| --- | --- | --- | --- | --- | --- | --- | --- | --- |',
+          '| Termin | Angebot | Ort | Verkehrswert | m² | €/m² | Vergleichswert | Tragbar, falls der Vergleichswert stimmt | 5/10 | Teilungsversteigerung | Hinweis |',
+          '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
           ...rows,
         ].join('\n')
       : 'Keine.',
-    `Übrige Gerichtslose im Budget, nicht abgelehnt und nicht in dieser Liste: ${total - rows.length}. Davon ohne Vergleichswert: ${unknown}; kein Abstand (nicht unter dem Vergleichswert): ${dearer}; unter dem Vergleichswert, aber nicht gezeigt (Termin, Wasser, Hang, Fläche, Anteil, Garage oder Listenlänge): ${total - rows.length - unknown - dearer}. Alle mit Daten in daten.json.`,
+    `Übrige Gerichtslose im Budget, nicht abgelehnt und nicht in dieser Liste: ${total - rows.length}. Davon ohne Vergleichswert: ${unknown}; kein Abstand (nicht unter dem Vergleichswert): ${dearer}; selbst mit dem groben Vergleichswert unter der 5/10-Grenze: ${below}; unter dem Vergleichswert, aber nicht gezeigt (Termin, Wasser, Hang, Fläche, Anteil, Garage oder Listenlänge): ${total - rows.length - unknown - dearer - below}. Alle mit Daten in daten.json.`,
   ];
 }
 

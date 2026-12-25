@@ -521,12 +521,84 @@ export function lotArea(said) {
   );
 }
 
+// One entry of the register: "Au, Flur 9, Flurstück 72 Nr. 21 1.388 m²".
+const ENTRY =
+  /\s*([\p{L}][\p{L} .()-]*?),(?:\s*Flur\s*(\d+),)?\s*Flurstück\s*(\d+(?:\/\d+)?)(?:\s+Nr\.\s*[\d/]+)?(?:\s+([\d.]+(?:,\d+)?)\s*m²)?/uy;
+const SHARE = /anteil|bruchteil|miteigentum|(?<!\p{L})halb|hälfte/iu;
+const metres = (s) => Number(s.replaceAll('.', '').replace(',', '.'));
+
+// The parcels of the "Bestandsverzeichnis". The list the site's AI draws up may hold parcels of
+// other lots. Null unless every entry is read and has its size; shares and houses stay with the
+// old way.
+export function registerParcels(said) {
+  const block =
+    /Bestandsverzeichnis\s+(.*?)(?=\s*(?:Lage(?!\s*,)|Zusammenfassung)(?!\p{L})|$)/u.exec(
+      said,
+    )?.[1];
+  if (!block) return null;
+  const found = [];
+  const entry = new RegExp(ENTRY);
+  for (let m; (m = entry.exec(block));) {
+    if (!m[4]) return null;
+    found.push({ district: m[1], section: m[2] ?? null, number: m[3], area_m2: metres(m[4]) });
+    if (entry.lastIndex >= block.trimEnd().length) break;
+  }
+  const whole = found.length && entry.lastIndex >= block.trimEnd().length;
+  const twice =
+    new Set(found.map((p) => `${p.district}|${p.section}|${p.number}`)).size < found.length;
+  return whole && !twice ? found : null;
+}
+
+const germanDate = (m) => m && `${m[3]}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}`;
+// What the court's notice says, from the summary of the page.
+function noticeOf(said) {
+  const summary = said.slice(Math.max(0, said.lastIndexOf('Zusammenfassung')));
+  const amount = (s) => (s ? metres(s) : null);
+  const value = /Verkehrswert\s+([\d.]+(?:,\d+)?)\s*€/.exec(summary)?.[1];
+  const limits = /Wertgrenzen\s+([\d.]+(?:,\d+)?)\s*€\s+([\d.]+(?:,\d+)?)\s*€/.exec(summary);
+  const file = /Aktenzeichen\s+((?:\d+\s*)?K\s*\d+\s*\/\s*\d{4})/.exec(summary)?.[1];
+  const notice = {
+    file_number: file?.replace(/\s+/g, ''),
+    court: /Amtsgericht\s+Amtsgericht\s+([\p{L}().\s-]+?)\s+Aktenzeichen/u.exec(summary)?.[1],
+    value_eur: amount(value),
+    half_eur: amount(limits?.[1]),
+    seven_tenths_eur: amount(limits?.[2]),
+    // The page writes month before day.
+    deadline: germanDate(/Termin\s+(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(summary)),
+    partition: /Aufhebung der Gemeinschaft|Teilungsversteigerung/i.test(summary) || null,
+    let: /(?<!nicht )(?<!un)(?:vermietet|verpachtet)/i.test(said) || null,
+  };
+  const known = Object.entries(notice).filter(([, v]) => v != null);
+  return known.length ? Object.fromEntries(known) : null;
+}
+
 // Detail page of a forced sale: size, parcel, and the appraiser's words up to the land register.
 export function zvnowDetail(html) {
   const document = dom(html);
   document.querySelectorAll('script,style').forEach((x) => x.remove());
   // Neighbouring elements have no space between them in the plain text.
   const said = clean(document.body.innerHTML.replace(/<[^>]+>/g, ' '));
+  const notice = noticeOf(said);
+  const parcels = registerParcels(said);
+  const state = /Zustand\s+(.*?)(?=\s*Grundbuch(?!\p{L})|$)/u.exec(said)?.[1] ?? '';
+  const words =
+    `${/Bestandsverzeichnis(.*?)(?:Zusammenfassung|$)/u.exec(said)?.[1]} ${state}`.replace(
+      /ohne Bauwerke|unbebaut\p{L}*/giu,
+      ' ',
+    );
+  if (parcels && !SHARE.test(words) && !BUILT_LOT.test(words) && !SEPARATE_PLOTS.test(words)) {
+    const rows = parcels.map((p) =>
+      p.section
+        ? `${p.district}, Flur ${p.section} - ${p.number} ${p.area_m2.toLocaleString('de-DE')} m².`
+        : `Flurstück ${p.number}, ${p.district} (${p.area_m2.toLocaleString('de-DE')} m²).`,
+    );
+    return {
+      area_m2: Math.round(parcels.reduce((sum, p) => sum + p.area_m2, 0)),
+      text: [...rows, state].join(' ').trim().slice(0, 1500),
+      basis: 'bestandsverzeichnis',
+      notice,
+    };
+  }
   const lot =
     /Flurstücke\s+([\p{L} .-]+?),\s*Flur\s*(\d+)\s*-\s*(\d+(?:\/\d+)?)\s+[\d.,]+\s*m²\s*(.*?)(?=\s*Grundbuch\b|$)/u.exec(
       said,
@@ -535,6 +607,8 @@ export function zvnowDetail(html) {
     // A headline above the sum says that not every parcel was read.
     area_m2: Math.max(lotArea(said) ?? 0, zvnowArea(html) ?? 0) || null,
     text: lot ? `Flurstück ${lot[3]}, Flur ${lot[2]}, ${lot[1]}. ${lot[4]}`.slice(0, 1500) : '',
+    basis: 'seite',
+    notice,
   };
 }
 
