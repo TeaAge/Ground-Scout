@@ -11,6 +11,7 @@ import {
   keptPages,
   mergeOffers,
 } from '../src/market-scan.mjs';
+import { zvnowDetail } from '../src/market-sources.mjs';
 import { hedgeLimit } from '../src/plot-finder.mjs';
 
 const lot = (source, more = {}) => ({
@@ -157,6 +158,8 @@ test('a detail page read once is not read again, and copies keep their share of 
   const last = [
     { ...lots[0], text: 'Flur 3 Flurstück 4', area_m2: 700 },
     { ...lots[1], text: 'Flur 3 Flurstück 5' },
+    // Only the first of three parcels was counted.
+    { ...lots[3], text: 'Musterdorf, Flur 2 - 36 2.035 m² Flur 7 - 17 4.486 m²', area_m2: 2639 },
   ];
   const pages = keptPages(
     { [lots[2].url]: { text: 'alt', area_m2: 9, read_at: '2030-01-01' } },
@@ -173,4 +176,11 @@ test('a detail page read once is not read again, and copies keep their share of 
   assert.equal(await addAreas(lots, read, 25000, { pages, today: '2030-03-11' }), 9);
   assert.equal(new Set(asked).size, asked.length);
   assert.equal(lots[59].area_m2, 500);
+});
+
+test('all parcels of a lot count towards its size', () => {
+  const page = `<html><body>Flurstücke Musterdorf, Flur 1 - 217 2.639 m² Musterdorf, Flur 2 - 36 2.035 m²
+    Musterdorf, Flur 9 - 10/2 2.551 m² Zustand gut Grünland ohne Bauwerke, Maschinen oder
+    Betriebseinrichtungen. Grundbuch Blatt 1</body></html>`;
+  assert.equal(zvnowDetail(page).area_m2, 7225);
 });

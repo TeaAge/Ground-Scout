@@ -872,8 +872,14 @@ const sameLotSize = (a, b) =>
 export function keptPages(pages, earlier, today, earlier_at) {
   const fresh = (d) => (Date.parse(today) - Date.parse(d)) / 86_400_000 <= MARKET.reuse_days;
   const kept = Object.fromEntries(Object.entries(pages).filter(([, p]) => fresh(p.read_at)));
+  // Older runs took the first of several parcels for the whole lot: such a page is read again.
+  const whole = (o) =>
+    [...o.text.matchAll(/Flur \d+ - [\d/]+ ([\d.]+) m²/g)].reduce(
+      (sum, m) => sum + Number(m[1].replaceAll('.', '')),
+      0,
+    ) < o.area_m2;
   for (const o of earlier)
-    if (o.source === 'zvnow' && o.text && o.area_m2 && fresh(earlier_at))
+    if (o.source === 'zvnow' && o.text && o.area_m2 && whole(o) && fresh(earlier_at))
       kept[o.url] ??= { url: o.url, text: o.text, area_m2: o.area_m2, read_at: earlier_at };
   return kept;
 }
