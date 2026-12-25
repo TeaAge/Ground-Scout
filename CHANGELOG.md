@@ -4,6 +4,7 @@ Neueste Änderungen zuerst. Ältere Prüfberichte liegen in [docs/archiv](docs/a
 
 ## Investitionssuche für kleine Budgets
 
+- `npm run market` liest drei neue Quellen (nur unbebaute Grundstücke): Immobilienauktionshaus Deutschland, DB Immobilien und LEG Thüringen.
 - Vergleichswerte: Grünland im Kreis Kulmbach ergänzt. Eine falsche Postleitzahl ordnet ein Los nicht mehr dem Kreis eines anderen Landes zu.
 - Anzeigen mit der Gerichtsüberschrift „… genutzte Grundstücke:“ gelten als Verkehrswert, nicht als Festpreis.
 - Bauplätze: Das Werkzeug sieht im Kataster nach, ob eine Straße an das Flurstück grenzt (Brandenburg, Mecklenburg-Vorpommern, Nordrhein-Westfalen, Rheinland-Pfalz, Sachsen, Thüringen). Ohne Straße gibt es höchstens „knapp“; offene Erschließung oder Wegerecht im Text wird gemeldet.

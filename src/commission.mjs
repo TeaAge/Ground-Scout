@@ -101,7 +101,7 @@ export function commissionOf(text, price) {
 // Auctions carry their own premium, forced sales none.
 export function feeOf(offer) {
   if (['start', 'verkehrswert', 'pacht_jahr', 'erbbau'].includes(offer.price_kind)) return null;
-  if (/(?:diia|dga-ag)\.de/.test(offer.url ?? '')) return null;
+  if (offer.auction || /(?:diia|dga-ag)\.de/.test(offer.url ?? '')) return null;
   return commissionOf(
     `${offer.title ?? ''}. ${offer.details ?? ''} ${offer.text ?? ''} ${offer.note ?? ''}`,
     offer.price_eur,

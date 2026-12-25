@@ -65,6 +65,7 @@ Garagen und Stellplätze mit Miete, Hausgeld und Höchstpreis (Kleinanzeigen, 2 
 ```bash
 npm run parking -- --budget 30000
 ```
+
 Mietcontainer und kleine Lagerplätze (liest Mietpreise und angebotene Flächen, rund 2 Minuten) und eingezäunte Hundewiesen (zählt echte Buchungen, rund 1 Minute):
 
 ```bash
@@ -171,6 +172,8 @@ npm run market -- --budget 25000
 ```
 
 Dazu kommen Sparkasse, BLB Brandenburg, das Zentrale Flächenmanagement Sachsen, LMBV und Gemeindeseiten (`src/town-offers.json`, gelesen von `src/town-pages.mjs`). Diese neuen Quellen werden nur abgerufen, wenn eine lesbare robots.txt es erlaubt; LBS ist deshalb nicht dabei (der Suchdienst hat keine). Gemeindeseiten: Fließtext prüfen; PDF-Exposés werden gelesen (höchstens 8 je Gemeinde, 6 Seiten), Scans und Word-Dateien nicht. Die Sparkasse führt Stellplätze, Garagen, Wald, Wiese und Acker teils unter Häusern; ohne Wohnfläche zählt der Titel, der Rest steht als „Haus“ in den verworfenen. `parking` liest ihre Stellplätze mit (höchstens 60 Exposés); die Jahresangaben der Händlerseiten sind Werbung, Mietvertrag verlangen. „Flurstück unsicher“ und „Preis unklar“ vor jeder Empfehlung von Hand klären. Neue Gemeinde: erst die Seite öffnen, dann in die Datei eintragen.
+
+Außerdem liest `market` nur unbebaute Grundstücke vom Immobilienauktionshaus Deutschland (`iad`, Mindestgebot plus Aufgeld wie bei der DGA-Gruppe), von DB Immobilien (`bahn`, ohne Mietangebote) und von der LEG Thüringen (`leg-thueringen`), je höchstens 12 Detailseiten.
 
 Von Kleinanzeigen kommen Wald, Acker, Wiese, Garten und Lagerplatz dazu (höchstens 20 Abrufe, bis `seite:5`, ohne Preisfilter; Flächen und Pacht dort selbst nachlesen). Wald in Sachsen, Thüringen, Brandenburg und Mecklenburg-Vorpommern wird gemessen, wenn der Text Flurstück oder Koordinate nennt, sonst „Lage fehlt“. Verweigert ein Host (401, 403, 429, Captcha), ruft `src/network.mjs` ihn für den Rest des Laufs nicht mehr ab; betroffene Angebote bleiben ungeprüft.
 

@@ -317,7 +317,7 @@ test('one failing source stays visible and does not stop the run; a refusal ends
 
 test('every source reader is wired to a state list', () => {
   assert.equal(LANDS.length, 16);
-  assert.equal(Object.keys(SOURCES).length, 16);
+  assert.equal(Object.keys(SOURCES).length, 19);
   assert.equal(typeof reader('x').get, 'function');
 });
 

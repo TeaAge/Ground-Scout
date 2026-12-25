@@ -174,7 +174,7 @@ const ownLand = (o) => o.area_m2 >= 300 && !SHARED.test(`${o.title} ${o.text}`);
 export const openPrice = (o) =>
   !o.price_eur &&
   o.price_kind === 'anfrage' &&
-  ['gemeinde', 'lmbv', 'zfm-sachsen'].includes(o.source);
+  ['gemeinde', 'lmbv', 'zfm-sachsen', 'bahn', 'leg-thueringen'].includes(o.source);
 export const isCandidate = (o, budget_eur = Infinity) =>
   (openPrice(o) ||
     AUCTION_PARCELS.kinds.includes(o.price_kind) ||

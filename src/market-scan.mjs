@@ -629,7 +629,7 @@ export function whyUnchecked(o) {
 }
 
 export const auctionLike = (o) =>
-  o.price_kind === 'start' || ['diia', 'dga'].some((s) => o.url.includes(`${s}.de`));
+  o.auction || o.price_kind === 'start' || ['diia', 'dga'].some((s) => o.url.includes(`${s}.de`));
 
 const ASK = 'Flurstück erfragen.';
 // Reasons that hold for the parcel found, not for the advert.

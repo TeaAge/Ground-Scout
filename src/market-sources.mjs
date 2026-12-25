@@ -14,7 +14,15 @@ import { classifiedCards, portalCards } from './live-offers.mjs';
 import { fetchPublic } from './network.mjs';
 import { withAge } from './offer-age.mjs';
 import { pdfPages } from './pdf-text.mjs';
-import { TOWN, duties, noPhone, townDetail, townFile, townPage } from './town-pages.mjs';
+import {
+  TOWN,
+  duties,
+  noPhone,
+  parcelWords,
+  townDetail,
+  townFile,
+  townPage,
+} from './town-pages.mjs';
 import TOWNS from './town-offers.json' with { type: 'json' };
 
 export const LANDS = [
@@ -1151,6 +1159,279 @@ export function lmbvDetail(html, url) {
   });
 }
 
+// Auction house, the railway and the state development company of Thuringia: unbuilt land only.
+// Only facts are kept from their pages: no descriptions, no contact persons.
+export const DETAILS = { max: 12, up_to_eur: 50_000 };
+// Said on a page and worth knowing before a bid; `duties` adds the burdens.
+const SITE_FACTS = [
+  [/hochwasser|HQ ?(?:100|häufig|mittel|selten)/i, 'Hochwassergefahr genannt'],
+  [/biotop|vogelschutz|naturschutz|landschaftsschutz/i, 'Schutzgebiet oder Biotop genannt'],
+  [/eisenbahnrechtlich/i, 'bahnrechtliche Widmung möglich, Freistellung offen'],
+  [/(?<!nicht |un)verpachtet/i, 'verpachtet'],
+  [/kein Fahrrecht/i, 'kein Fahrrecht'],
+  [/Dienstbarkeit/i, 'Dienstbarkeit im Grundbuch'],
+  [/§ ?34/, 'Innenbereich § 34 laut Anbieter'],
+  [/Wohnbaufläche/i, 'Wohnbaufläche im Flächennutzungsplan'],
+  [/Gartengrundstück/i, 'Nutzung als Garten'],
+];
+const siteFacts = (said) => [
+  ...SITE_FACTS.filter(([re]) => re.test(said)).map(([, label]) => label),
+  ...duties(said).filter((label) => label !== 'Aufgeld oder Provision'),
+];
+// Buyer's premium of the auction, the same steps as at the DGA houses.
+const PREMIUM_NOTE = 'Auktion: Aufgeld 17,85 % bis 19.999 €, ab 20.000 € 11,9 %.';
+const isoDay = (text) => {
+  const m = /(\d\d)\.(\d\d)\.(\d{4})/.exec(text ?? '');
+  return m ? `${m[3]}-${m[2]}-${m[1]}` : null;
+};
+const stateNamed = (name) =>
+  LANDS.find(([, slug]) => slug === clean(name).toLowerCase().replaceAll('ü', 'ue'))?.[0] ?? null;
+// The text of an element with a space between the blocks.
+const blockText = (el) => clean(el?.innerHTML.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' '));
+
+// Reads the offer pages within reach of the budget, the priced ones first.
+async function offerPages(read, offers, parse) {
+  const wanted = offers
+    .filter((o) => !(o.price_eur > DETAILS.up_to_eur))
+    .sort((a, b) => (a.price_eur == null) - (b.price_eur == null));
+  if (wanted.length > DETAILS.max)
+    read.limit(`Grenze von ${DETAILS.max} Detailseiten erreicht (${wanted.length}).`);
+  const full = new Map();
+  for (const o of wanted.slice(0, DETAILS.max)) {
+    const found = await read.get(o.url, (html) => parse(html, o), ONE_PAGE);
+    if (found) full.set(o, found);
+  }
+  return offers.map((o) => full.get(o) ?? o);
+}
+
+const IAD = 'https://www.ia-deutschland.de/auktionsobjekte/';
+function iadOffer({ url, title, location, price_eur, area_m2, text = '' }) {
+  const after = /nachauktion/i.test(title) && 'Nachauktion: in der Auktion ohne Zuschlag.';
+  return {
+    ...offer({
+      source: 'iad',
+      url,
+      title,
+      text,
+      location,
+      price_eur,
+      price_kind: price_eur ? 'mindest' : 'anfrage',
+      area_m2,
+      note: [after, PREMIUM_NOTE].filter(Boolean).join(' '),
+    }),
+    auction: true,
+  };
+}
+export function iadList(html, url, drop = () => {}) {
+  const cards = [...dom(html).querySelectorAll('.inx-property-list-item')];
+  if (!cards.length) throw new Error('IAD: Objektliste nicht erkannt.');
+  return cards.flatMap((el) => {
+    const link = el.querySelector('.inx-property-list-item__title a[href]');
+    if (!link) return [];
+    const part = (name) => clean(el.querySelector(`.inx-property-list-item__${name}`)?.textContent);
+    const at = new URL(link.getAttribute('href'), url);
+    at.search = '';
+    const lot = iadOffer({
+      url: at.href,
+      title: link.textContent,
+      location: part('location'),
+      price_eur: euro(part('property-price')),
+      area_m2: sqm(el.querySelector('[title="Grundstücksfläche"]')?.parentElement.textContent),
+    });
+    const type = part('property-type');
+    if (
+      !/grundstück|acker|wald|wiese|forst|freizeit|garten|fläche/i.test(type) ||
+      /haus|wohnung|hotel|erbbau|genutzte immobilie/i.test(lot.title)
+    ) {
+      drop('haus', lot, 'Gebäude, Wohnung oder Erbbaurecht laut Art oder Titel.');
+      return [];
+    }
+    return [lot];
+  });
+}
+export function iadDetail(html, lot) {
+  const document = dom(html);
+  const main = document.querySelector('.inx-single-property__main-content');
+  if (!main) throw new Error('IAD: Objektseite nicht erkannt.');
+  const head = (name) =>
+    clean(main.querySelector(`.inx-single-property__head-${name}`)?.textContent);
+  // After the facts follow the conditions of the house, the same on every page.
+  const said = blockText(main).split(/Sonstiges |Bei diesem Objekt handelt/)[0];
+  const cadastral = /Katasterangaben:?\s*(.{5,300}?)(?=\s*(?:Grundstücksgröße|Flächen |$))/.exec(
+    said,
+  )?.[1];
+  const value = /Bodenrichtwert[^€]{0,40}?([\d.,]+)\s*(?:EUR|€)\s*\/\s*m²/.exec(said)?.[1];
+  const size = main.querySelector('[title="Grundstücksfläche"]')?.closest('div').parentElement;
+  return iadOffer({
+    url: lot.url,
+    title: lot.title,
+    location: head('location') || lot.location,
+    price_eur: euro(head('primary-price')) ?? lot.price_eur,
+    area_m2: sqm(size?.textContent) ?? lot.area_m2,
+    text: [
+      cadastral && `Katasterangaben: ${cadastral}`,
+      value && `Bodenrichtwert laut Anbieter ${value} €/m²`,
+      ...siteFacts(said),
+    ]
+      .filter(Boolean)
+      .join(', '),
+  });
+}
+
+const DB = 'https://dbimmobilien.deutschebahn.com/dbimmobilien/Immobilienangebote/';
+const dbId = (url) => /-(\d+)(?:\?|$)/.exec(url)?.[1];
+function dbOffer({ auction, price_eur, ...fields }) {
+  return {
+    ...offer({
+      source: 'bahn',
+      ...fields,
+      price_eur,
+      price_kind: !price_eur ? 'anfrage' : auction ? 'mindest' : null,
+      note: [auction && PREMIUM_NOTE, fields.note].filter(Boolean).join(' '),
+    }),
+    ...(auction && { auction: true }),
+  };
+}
+export function dbList(html, url, drop = () => {}) {
+  const cards = [...dom(html).querySelectorAll('article.m-teaser-estate')];
+  if (!cards.length && !/Gefundene Immobilien/.test(html))
+    throw new Error('DB Immobilien: Angebotsliste nicht erkannt.');
+  return cards.flatMap((el) => {
+    const link = el.querySelector('a[href]');
+    if (!link) return [];
+    const fact = (label) =>
+      clean(
+        [...el.querySelectorAll('.m-teaser-estate__fact')]
+          .find((x) => x.querySelector('dt')?.textContent.includes(label))
+          ?.querySelector('dd')?.textContent,
+      );
+    const badges = [...el.querySelectorAll('.m-teaser-estate__badge')].map((x) =>
+      clean(x.textContent),
+    );
+    const row = dbOffer({
+      url: new URL(link.getAttribute('href'), url).href,
+      title: el.querySelector('h3')?.textContent,
+      location: fact('Stadt').replace(/,\s*DEU$/, ''),
+      state: stateNamed(fact('Bundesland')),
+      price_eur: euro(fact('Kaufpreis')),
+    });
+    if (!badges.includes('Kauf')) drop('art', row, 'Mietangebot, kein Kauf.');
+    else if (!badges.includes('Grundstück')) drop('haus', row, 'Kein unbebautes Grundstück.');
+    else return [row];
+    return [];
+  });
+}
+export function dbDetail(html, lot) {
+  const document = dom(html);
+  const facts = new Map(
+    [...document.querySelectorAll('tr')].map((tr) =>
+      [...tr.querySelectorAll('td')].slice(0, 2).map((td) => clean(td.textContent)),
+    ),
+  );
+  if (!facts.has('Objektart')) throw new Error('DB Immobilien: Objektseite nicht erkannt.');
+  document.querySelectorAll('script,style,nav,header,footer').forEach((x) => x.remove());
+  const said = blockText(document.body).split(/RECHTLICHER HINWEIS/)[0];
+  const auction = lot.auction || /Auktions-?\s?(?:limit|Aufgeld)/i.test(said);
+  return dbOffer({
+    auction,
+    url: lot.url,
+    title: lot.title,
+    location: `${facts.get('PLZ') ?? ''} ${facts.get('Ort') ?? ''}`,
+    state: stateNamed(facts.get('Bundesland')) ?? lot.state,
+    price_eur: euro(facts.get('Kaufpreis')) ?? lot.price_eur,
+    area_m2: sqm(facts.get('Grundstücksfläche')),
+    deadline: isoDay(facts.get('Ausschreibungsende')),
+    text: [parcelWords(said), ...siteFacts(said)].filter(Boolean).join(', '),
+    // "Nein" to "free of commission".
+    note: !auction && facts.get('Provisionsfrei') === 'Nein' ? 'Käuferprovision fällt an.' : null,
+  });
+}
+
+const LEG = 'https://www.leg-thueringen.de/immobilien/immobilienangebote/kaufangebote/';
+const BUILDING = /haus|wohnung|gebäude|halle(?![\p{L}])|büro/iu;
+export function legList(html, url, drop = () => {}) {
+  const cards = [...dom(html).querySelectorAll('.uk-card-body')].filter((el) =>
+    el.querySelector('.uk-h4 a[href]'),
+  );
+  if (!cards.length) throw new Error('LEG Thüringen: Angebotsliste nicht erkannt.');
+  return cards.flatMap((el) => {
+    const link = el.querySelector('.uk-h4 a');
+    const [where, category] = [...el.querySelectorAll('.uk-grid .uk-width-expand')].map((x) =>
+      clean(x.textContent),
+    );
+    const said = blockText(el);
+    const size = /(?:Nutz|Grundstücks)fläche:\s*(.*?)\s*Preis:/.exec(said)?.[1] ?? '';
+    const price_eur = euro(/Preis:\s*(.*)$/.exec(said)?.[1]);
+    const row = offer({
+      source: 'leg-thueringen',
+      url: new URL(link.getAttribute('href'), url).href,
+      title: link.textContent,
+      text: [category, ...siteFacts(said)].filter(Boolean).join(', '),
+      location: where?.replace(/\s*\([^()]*\)$/, ''),
+      state: 'th',
+      price_eur,
+      price_kind: price_eur ? null : 'anfrage',
+      area_m2: /\d\s*-\s*\d/.test(size) ? null : sqm(size),
+    });
+    if (
+      /büro|hallen/i.test(category) ||
+      BUILDING.test(row.title) ||
+      (/wohnen/i.test(category) && !/grundstück|bauplatz|fläche/i.test(row.title))
+    )
+      drop('haus', row, 'Gebäude oder Wohnung laut Art oder Titel.');
+    // "653 - 15.500 m²" against bids: a business park, no certain plot.
+    else if (!price_eur && /\d\s*-\s*\d/.test(size))
+      drop('art', row, 'Baugebiet mit Teilflächen im Bietverfahren, kein bestimmtes Grundstück.');
+    else return [row];
+    return [];
+  });
+}
+export function legDetail(html, lot, today = new Date().toISOString().slice(0, 10)) {
+  const document = dom(html);
+  const main = document.querySelector('main.immo-show');
+  if (!main) throw new Error('LEG Thüringen: Objektseite nicht erkannt.');
+  const items = [...main.querySelectorAll('li')].map((x) => clean(x.textContent));
+  const item = (label) =>
+    items
+      .find((x) => x.startsWith(`${label}:`))
+      ?.slice(label.length + 1)
+      .trim();
+  // The contact person stands behind the description.
+  main.querySelectorAll('#ap-container, form').forEach((x) => x.remove());
+  const said = blockText(main).split(/Ihr Ansprechpartner(?! Karte)|E-Mail schreiben/)[0];
+  // The leading zero of the postcode is missing: "7552 Gera".
+  const place = item('Ort')?.replace(/^(\d{4})(?!\d)/, '0$1');
+  const parcel = /^Gemarkung\s+(.+?),\s*(Flur\s*\d+),\s*(?:Flurstücke?:?\s*)?(\d.*)$/.exec(
+    item('Flurstück') ?? '',
+  );
+  const changed = isoDay(/zuletzt geändert am:\s*([\d.]+)/.exec(said)?.[1]);
+  const old = changed && changed < `${Number(today.slice(0, 4)) - 2}${today.slice(4)}`;
+  const price_eur = euro(item('Preis')) ?? lot.price_eur;
+  return offer({
+    source: 'leg-thueringen',
+    url: lot.url,
+    title: lot.title,
+    // The list card and the page can name the same fact.
+    text: [
+      ...new Set([
+        parcel
+          ? `Gemarkung ${parcel[1]}, ${parcel[2]}, Flurstück ${parcel[3]}`
+          : parcelWords(`Flurstück ${item('Flurstück') ?? ''}`),
+        ...lot.text.split(', '),
+        ...siteFacts(said),
+      ]),
+    ]
+      .filter(Boolean)
+      .join(', '),
+    location: place ?? lot.location,
+    state: 'th',
+    price_eur,
+    price_kind: price_eur ? null : 'anfrage',
+    area_m2: sqm(item('Grundstücksfläche')) ?? lot.area_m2,
+    note: old ? `Seite zuletzt am ${changed.split('-').reverse().join('.')} geändert.` : null,
+  });
+}
+
 // Classified adverts for land: the first page of each state and word. robots.txt allows no
 // price filter.
 export const KLEINANZEIGEN = {
@@ -1419,6 +1700,37 @@ export const SOURCES = {
       if (found) offers.push(found);
     }
     return offers;
+  },
+  async iad(read) {
+    const list = (html, url) => iadList(html, url, read.drop);
+    return offerPages(read, (await read.get(IAD, list, STRICT)) ?? [], iadDetail);
+  },
+  async bahn(read) {
+    const running = await read.get(`${DB}auktionen`, (html, url) => dbList(html, url), STRICT);
+    const auctions = new Set((running ?? []).map((o) => dbId(o.url)));
+    const list = (html, url) => dbList(html, url, read.drop);
+    const offers = (await read.get(`${DB}aktuelle-immobilienangebote`, list, STRICT)) ?? [];
+    const marked = offers.map((o) =>
+      auctions.has(dbId(o.url)) ? dbOffer({ ...o, note: null, auction: true }) : o,
+    );
+    return offerPages(read, marked, dbDetail);
+  },
+  async 'leg-thueringen'(read, { today }) {
+    const offers = [];
+    for (let n = 1, more = true; more && n <= 6; n++) {
+      const page = await read.get(
+        n > 1 ? `${LEG}seitekaufen-${n}/` : LEG,
+        (html, url) => ({
+          rows: legList(html, url, read.drop),
+          more: html.includes(`seitekaufen-${n + 1}/`),
+        }),
+        STRICT,
+      );
+      offers.push(...(page?.rows ?? []));
+      more = page?.more;
+      if (more && n === 6) read.limit('Grenze von 6 Listenseiten erreicht.');
+    }
+    return offerPages(read, offers, (html, lot) => legDetail(html, lot, today));
   },
   gemeinde: (read, context) => townOffers(read, context),
   // Last: an offer that another source also has keeps that entry. At most 80 requests.
