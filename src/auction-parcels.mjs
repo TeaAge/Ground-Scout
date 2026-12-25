@@ -564,6 +564,20 @@ export function tilesAround([x, y], rings = 2) {
   const away = ([p, q]) => Math.hypot(p - x, q - y);
   return tiles.sort((p, q) => away(p) - away(q));
 }
+// A square is asked for once per run; every further parcel of the place finds it here.
+const squares = new WeakMap();
+async function squareParcels(tile, fetcher) {
+  if (!squares.has(fetcher)) squares.set(fetcher, new Map());
+  const known = squares.get(fetcher);
+  // A little wider than the grid, so that a parcel on the line is whole.
+  const url = parcelsURL('th', tile, TILE_M / 2 + 10);
+  if (!known.has(url)) {
+    const { text } = await fetcher(url, REGISTER);
+    if (!/FeatureCollection/.test(text ?? '')) throw new Error('Kataster nicht lesbar');
+    known.set(url, readParcels(text));
+  }
+  return known.get(url);
+}
 export async function thuringianParcel(asked, spot, fetcher, code) {
   // Number, Flur and size together mean one parcel, so the first hit ends the search. With less,
   // a second parcel of that number may lie further out: the near squares are all read first.
@@ -573,10 +587,7 @@ export async function thuringianParcel(asked, spot, fetcher, code) {
   const found = new Map();
   let last = null;
   for (const tile of tilesAround(spot, asked.area_m2 ? 2 : 1)) {
-    // A little wider than the grid, so that a parcel on the line is whole.
-    const { text } = await fetcher(parcelsURL('th', tile, TILE_M / 2 + 10), REGISTER);
-    if (!/FeatureCollection/.test(text ?? '')) throw new Error('Kataster nicht lesbar');
-    for (const p of readParcels(text))
+    for (const p of await squareParcels(tile, fetcher))
       if (p.number === asked.number && (!code || p.district === code))
         found.set(`${p.district}|${p.section}|${p.number}`, p);
     last = pickParcel([...found.values()], asked, { spot });

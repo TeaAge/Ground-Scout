@@ -26,6 +26,7 @@ import {
   roadless,
   saleFaults,
   samePlots,
+  fallAlong,
   slopeOf,
   thuringiaValue,
   widthOf,
@@ -563,4 +564,16 @@ test('a plot no road touches is never a plain pass', async () => {
   // One of two possible parcels lies on a road, or the register says nothing: no claim.
   assert.equal(roadless(judged, offer(), [hit(false), hit(true)]), judged);
   assert.equal(roadless(judged, offer(), [hit(null)]), judged);
+});
+
+test('a bent strip over a hill is measured along its border', () => {
+  // 100 m up at 10 %, a step of 5 m across, then 200 m down at 4 %.
+  const border = [
+    [0, 0, 0],
+    [0, 100, 10],
+    [5, 100, 11],
+    [205, 100, 3],
+  ];
+  assert.equal(fallAlong(border), 6);
+  assert.equal(fallAlong([[0, 0, 1]]), null);
 });

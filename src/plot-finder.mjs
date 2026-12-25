@@ -313,6 +313,21 @@ export function slopeOf(points) {
   return Math.round(Math.hypot((xz * yy - yz * xy) / d, (yz * xx - xz * xy) / d) * 1000) / 10;
 }
 
+// Mean fall in percent from point to point along a border, weighted by the distance.
+export function fallAlong(points) {
+  const p = points.filter((v) => v.every(Number.isFinite));
+  let rise = 0;
+  let way = 0;
+  for (let i = 1; i < p.length; i++) {
+    const far = Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]);
+    // Straight across the strip the height model is coarser than the distance.
+    if (far < 20) continue;
+    rise += Math.abs(p[i][2] - p[i - 1][2]);
+    way += far;
+  }
+  return way ? Math.round((rise / way) * 1000) / 10 : null;
+}
+
 // States whose own height service answers for a point.
 export const SLOPE_STATES = ['he', 'sn', 'th'];
 export async function parcelSlope(state, parcel, fetcher) {
@@ -320,16 +335,20 @@ export async function parcelSlope(state, parcel, fetcher) {
   const mid = centre([parcel]);
   const ring = parcel.rings[0].slice(0, -1);
   const step = Math.max(1, Math.floor(ring.length / 8));
-  // A little inside the border, so that a wall along the street does not count as slope.
+  // A little inside the border, so that a wall along the street does not count as slope. In a bent
+  // strip that would lie beside the land, so there the border itself is measured.
+  const strip = widthOf(parcel) < 10;
+  const inward = strip ? 1 : 0.85;
   const spots = [
     mid,
     ...ring
       .filter((_, i) => i % step === 0)
-      .map(([x, y]) => [mid[0] + (x - mid[0]) * 0.85, mid[1] + (y - mid[1]) * 0.85]),
+      .map(([x, y]) => [mid[0] + (x - mid[0]) * inward, mid[1] + (y - mid[1]) * inward]),
   ];
   const points = [];
   for (const s of spots) points.push([...s, await heightAt(state, s, fetcher)]);
-  return slopeOf(points);
+  // No plane fits a strip that bends over a hill: there the falls along the border count.
+  return strip ? fallAlong(points.slice(1)) : slopeOf(points);
 }
 
 // Width of a strip with the same area and outline; a house needs about 12 m.
