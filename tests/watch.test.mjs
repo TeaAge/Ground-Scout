@@ -73,7 +73,7 @@ test('a lot turned down by hand wakes nobody up until its price can fit', async 
   assert.match(text, /durchgefallen/);
   const fits = await watch({ search, reviews: [{ ...review, max_eur: 6000 }] });
   assert.equal(fits.finds.length, 1);
-  assert.match(watchMarkdown(fits), /- Von Hand geprüft am 2026-12-25/);
+  assert.match(watchMarkdown(fits), /- Von Hand geprüft am 25\.12\.2026/);
 });
 
 test('a run that read nothing does not pass for a quiet day', () => {

@@ -65,9 +65,14 @@ const safe = (s) =>
   String(s ?? '')
     .replace(/[|[\]\r\n]+/g, ' ')
     .trim();
+const germanDay = (iso) =>
+  String(iso ?? '')
+    .split('-')
+    .reverse()
+    .join('.');
 export const reviewLine = (o) =>
   o.review
-    ? `Von Hand geprüft am ${o.review.date}: ${o.review.max_eur ? `höchstens ${euro(o.review.max_eur)}` : 'kein Preis trägt'}. ${safe(o.review.note)}`
+    ? `Von Hand geprüft am ${germanDay(o.review.date)}: ${o.review.max_eur ? `höchstens ${euro(o.review.max_eur)}` : 'kein Preis trägt'}. ${safe(o.review.note)}`
     : null;
 
 // Lots an independent check would still buy up to its price. They stand first, with their date,
@@ -105,7 +110,7 @@ export function bearableSection(reviews, offers, today, elsewhere = []) {
               : least
                 ? `möglich ab etwa ${euro(least)}`
                 : 'kein Mindestgebot bekannt';
-        return `- [${safe((offer?.read_at ? r.place : null) ?? offer?.location ?? r.place ?? 'Los')}](${r.url}): höchstens ${euro(r.max_eur)}, „${r.verdict}“, ${day}, ${price}. Geprüft am ${r.date}. ${safe(r.note)}`;
+        return `- [${safe((offer?.read_at ? r.place : null) ?? offer?.location ?? r.place ?? 'Los')}](${r.url}): höchstens ${euro(r.max_eur)}, „${r.verdict}“, ${day}, ${price}. Geprüft am ${germanDay(r.date)}. ${safe(r.note)}`;
       })
       .join('\n'),
   ];
