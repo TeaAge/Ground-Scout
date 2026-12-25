@@ -109,6 +109,9 @@ const COURT =
 const AUCTION = /versteigerung|auktion|startpreis/i;
 const BIDS =
   /mindestgebot|mindestpreis|bieterverfahren|gebotsverfahren|gegen gebot|höchstgebot|höchste gebot|nachverkauf/i;
+// The advert itself says that the number is no price for this land.
+const NO_PRICE_MEANT =
+  /preis (?:ist )?(?:eine? )?(?:reine )?(?:fiktion|fiktiv|platzhalter|symbolisch)|(?:fiktiver|symbolischer) preis|preis ist (?:ab|nur)\W[^.]{0,20}teil(?:stück|fläche)|preis (?:ist )?(?:nur )?(?:für|je|pro) (?:ein(?:e)? )?teil(?:stück|fläche)/i;
 // A title that offers to rent is no sale; "vermietet" names the running rent of a sale.
 const RENTAL = /vermiet(?!et|bar)|zu\s?mieten|zur\s+miete|(?<![\p{L}-])miete(?![\p{L}-])/iu;
 const SALE =
@@ -130,6 +133,7 @@ function priceKind(fields, said) {
   if (fields.price_kind && fields.price_kind !== 'fest') return fields.price_kind;
   if (forRent(fields.title)) return 'pacht_jahr';
   if (fields.price_eur != null && fields.price_eur < 10) return 'unklar';
+  if (NO_PRICE_MEANT.test(said)) return 'unklar';
   if (/erbbau|erbpacht/i.test(withoutNoLeasehold(said))) return 'erbbau';
   const sold = said.replace(NO_AUCTION, ' ');
   if (COURT.test(sold)) return 'verkehrswert';

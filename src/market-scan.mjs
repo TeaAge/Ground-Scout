@@ -465,9 +465,11 @@ export function mergeOffers(offers) {
       o.price_eur > 0 &&
       o.title?.length >= 20 &&
       `${place} ${o.price_eur} ${o.title.toLowerCase()}`;
-    // Court lists without a size: postcode and court value name the lot. Portals round it.
+    // Court lists without a size: postcode and court value name the lot. Portals round it or cut
+    // the cents off.
     if (place && o.price_eur && o.price_kind === 'verkehrswert')
-      keys.push(`${place} v${Math.round(o.price_eur)}`);
+      for (const value of new Set([Math.round(o.price_eur), Math.floor(o.price_eur)]))
+        keys.push(`${place} v${value}`);
     // Portals often give another postcode of the town. A value that is no round sum (24,677 euros)
     // still names one lot of the state, unless the sizes contradict.
     const odd = unevenValue(o) && `${o.state} odd${Math.round(o.price_eur)}`;

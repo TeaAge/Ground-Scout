@@ -232,6 +232,9 @@ test('what is no price: leasehold, placeholder, bids', () => {
   assert.equal(kind('Gegen Mindestgebot', 5000), 'mindest');
   assert.equal(kind('Versteigerung im Juni', 5000), 'start');
   assert.equal(kind('ruhig', 5000), 'fest');
+  assert.equal(kind('Preis ist reine Fiktion, bitte beachten', 5000), 'unklar');
+  assert.equal(kind('Preis ist ab, für ein Teilstück ohne Bebauung', 13000), 'unklar');
+  assert.equal(kind('Der Preis ist verhandelbar', 5000), 'fest');
 });
 
 test('houses out, kinds from the title first', () => {
@@ -829,6 +832,12 @@ test('a court value that is no round sum joins copies filed under another postco
   assert.deepEqual(lot.also, ['https://example.org/kopie']);
   assert.equal(mergeOffers([court(), copy({ state: 'sn' })]).length, 2);
   assert.equal(mergeOffers([court({ area_m2: 1000 }), copy()]).length, 2);
+  // The cents may be rounded or cut off.
+  for (const price_eur of [5713, 5714])
+    assert.equal(
+      mergeOffers([court({ price_eur: 5713.5 }), copy({ price_eur, postcode: '98693' })]).length,
+      1,
+    );
   // Round sums name nobody.
   assert.equal(mergeOffers([court({ price_eur: 24000 }), copy({ price_eur: 24000 })]).length, 2);
 });

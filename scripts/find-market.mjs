@@ -33,6 +33,7 @@ const {
   scanMarket,
   markNew,
   marketMarkdown,
+  mergeOffers,
   namedFailures,
   refitKind,
 } = await import('../src/market-scan.mjs');
@@ -61,7 +62,7 @@ if (values.stored) {
   // Stored parcel checks and offers are judged again by today's rules.
   collect(sales, last.offers.map(runningLot));
   // Lots whose text says a house stands there are no offers any more.
-  last.offers = last.offers.filter((o) => !houseStands(o.text));
+  last.offers = mergeOffers(last.offers.filter((o) => !houseStands(o.text)));
   namedFailures(last.offers, last.errors ?? []);
   for (const list of [last.offers, last.court_lapsed ?? []]) {
     for (const o of list) {
