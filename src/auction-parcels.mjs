@@ -31,7 +31,7 @@ import { lessFee, feeOf } from './commission.mjs';
 import { halfFits } from './lapsed-lots.mjs';
 import { turnedDown } from './lot-reviews.mjs';
 import { isLapsedLot } from './market-sources.mjs';
-import { allSharesSold, isParkingLot, shareOnly } from './court-details.mjs';
+import { allSharesSold, isParkingLot, partOfArea, shareOnly } from './court-details.mjs';
 import { documentBlocks, documentCautions, documentDenies } from './court-documents.mjs';
 import { farmPlaceValue } from './land-values.mjs';
 import { fetchPublic } from './network.mjs';
@@ -39,6 +39,7 @@ import {
   buildingValue,
   floodAt,
   judgePlot,
+  parcelsBySizeURL,
   parcelSlope,
   PLOT_FINDER,
   widthOf,
@@ -65,6 +66,11 @@ export const AUCTION_PARCELS = {
   near_km: 15,
   // A lot without a number: one parcel of exactly its size this close to the exact point.
   by_size_m: 250,
+  // The point of the source is often that of the town. Further out only a size that hardly occurs
+  // twice, or the named village, tells the parcel.
+  wide_m: 10_000,
+  wide_min_m2: 5000,
+  wide_states: ['br', 'sn', 'mv'],
   pause_ms: 1000,
 };
 
@@ -223,6 +229,40 @@ export function parcelBySize(list, o, spot) {
     parcel: null,
     why: `${hits.length ? `${hits.length} Flurstücke` : 'Kein Flurstück'} mit genau ${num(o.area_m2)} m² im Umkreis von ${AUCTION_PARCELS.by_size_m} m: Nummer beim Gericht erfragen.`,
   };
+}
+
+const OPEN_LAND = {
+  wald: /wald/i,
+  acker: /acker|landwirtschaft/i,
+  gruen: /grünland|landwirtschaft|wiese|brach/i,
+  landforst: /acker|grünland|landwirtschaft|wald/i,
+};
+const VILLAGE = /(?<!\p{L})(?:OT|Ortsteil|Gemarkung)\s+(\p{Lu}[\p{L}-]+(?: \p{Lu}[\p{L}-]+)?)/gu;
+// The same size to the square metre within ten kilometres.
+export function parcelBySizeWide(list, o, spot) {
+  const said = `${o.location ?? ''}, ${o.title ?? ''}, ${o.text ?? ''}`;
+  const villages = [...said.matchAll(VILLAGE)].flatMap((m) => [
+    districtName(m[1]),
+    districtName(m[1].split(' ')[0]),
+  ]);
+  const inVillage = (p) => villages.includes(districtName(p.district));
+  const kind = OPEN_LAND[o.kind];
+  const fits = list.filter(
+    (p) =>
+      p.rings.length &&
+      p.area_m2 === o.area_m2 &&
+      share([p], /verkehr|gewässer|fließ|^(?:weg|platz)/i) <= 0.5 &&
+      (kind ? share([p], kind) > 0.5 : !/ \d+(?: ?[a-z])?$/i.test(p.name)),
+  );
+  const named = fits.filter(inVillage);
+  const hits = villages.length
+    ? named
+    : o.area_m2 >= AUCTION_PARCELS.wide_min_m2 && kind
+      ? fits
+      : [];
+  if (hits.length !== 1) return null;
+  const [x, y] = centre(hits);
+  return { parcel: hits[0], by_size_m: Math.round(Math.hypot(x - spot[0], y - spot[1])) };
 }
 
 const literal = (s) => String(s).replace(/[<>&*]/g, '');
@@ -482,7 +522,7 @@ export function judgeLot(o, facts, { budget_eur = 30000 } = {}) {
   const warnings = [
     ...(guessed
       ? [
-          `Flurstück nur über Größe und Lage gefunden (${facts.by_size_m} m neben dem Punkt der Quelle): Nummer beim Gericht bestätigen.`,
+          `Flurstück nur über ${facts.by_size_m > AUCTION_PARCELS.by_size_m ? 'die genaue Größe im weiteren Umkreis' : 'Größe und Lage'} gefunden (${num(facts.by_size_m)} m neben dem Punkt der Quelle): Nummer beim Gericht bestätigen.`,
         ]
       : []),
     ...(note ? [note] : []),
@@ -767,7 +807,14 @@ async function facts(o, stated, fetcher, from = null, districts = null) {
       REGISTER,
     );
     if (!/FeatureCollection/.test(text ?? '')) throw new Error('Kataster nicht lesbar');
-    const found = parcelBySize(readParcels(text), o, spot);
+    let found = parcelBySize(readParcels(text), o, spot);
+    if (!found.parcel && AUCTION_PARCELS.wide_states.includes(state) && !partOfArea(o)) {
+      const wide = await fetcher(
+        parcelsBySizeURL(state, spot, o.area_m2, AUCTION_PARCELS.wide_m),
+        REGISTER,
+      );
+      found = parcelBySizeWide(readParcels(wide.text ?? ''), o, spot) ?? found;
+    }
     if (!found.parcel) return { why: found.why };
     parcels.push(found.parcel);
     ({ by_size_m } = found);

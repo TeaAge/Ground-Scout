@@ -424,7 +424,7 @@ const SEVERAL_PLOTS =
 export const partOfArea = (o) =>
   Boolean(o.area_m2) &&
   (o.court?.parcels?.length ?? 0) < 2 &&
-  !o.url.includes('#los-') &&
+  !o.url?.includes('#los-') &&
   o.area_basis !== 'bestandsverzeichnis' &&
   SEVERAL_PLOTS.test(`${o.title ?? ''} ${o.text ?? ''}`);
 

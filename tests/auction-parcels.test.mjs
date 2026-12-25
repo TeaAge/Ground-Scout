@@ -11,6 +11,7 @@ import {
   mixedValue,
   openZoneSection,
   parcelBySize,
+  parcelBySizeWide,
   piecesOf,
   rejudge,
   saysBuildable,
@@ -620,4 +621,41 @@ test('a garden in a building zone is listed for a question to the town, never wi
   assert.equal(listed({ zone: { eur_m2: 12 } }), '');
   assert.equal(listed({ flood: ['HQ100'] }), '');
   assert.equal(listed({}, '2027-01-15'), '');
+});
+
+test('further out only a rare size or the named village tells the parcel', () => {
+  const parcel = (district, number, area_m2, use, name = '') => ({
+    district,
+    section: '1',
+    number,
+    area_m2,
+    name,
+    rings: [
+      [
+        [5000, 0],
+        [5100, 0],
+        [5100, 100],
+        [5000, 0],
+      ],
+    ],
+    uses: [{ use, area_m2 }],
+  });
+  const wood = parcel('Kiefernau', '37', 26896, 'Wald (Nadelholz)');
+  const lot = { title: 'Waldfläche', location: '16259 Musterstadt', kind: 'wald', area_m2: 26896 };
+  const field = parcel('Kiefernau', '38', 26896, 'Ackerland');
+  assert.equal(parcelBySizeWide([wood, field], lot, [0, 0]).parcel, wood);
+  assert.ok(parcelBySizeWide([wood], lot, [0, 0]).by_size_m > 5000);
+  assert.equal(parcelBySizeWide([wood, { ...wood, number: '9' }], lot, [0, 0]), null);
+  // A small size occurs by chance; the village makes it one parcel.
+  const small = parcel('Kiefernau', '5', 981, 'Grünanlage');
+  const plot = { ...lot, title: 'Unbebautes Grundstück', kind: 'sonstiges', area_m2: 981 };
+  assert.equal(parcelBySizeWide([small], plot, [0, 0]), null);
+  const there = { ...plot, location: '16259 Musterstadt OT Kiefernau' };
+  assert.equal(parcelBySizeWide([small], there, [0, 0]).parcel, small);
+  assert.equal(
+    parcelBySizeWide([small], { ...there, location: 'Stadt OT Birkenau' }, [0, 0]),
+    null,
+  );
+  const house = parcel('Kiefernau', '6', 981, 'Wohnbaufläche', 'Dorfstraße 8');
+  assert.equal(parcelBySizeWide([house], there, [0, 0]), null);
 });
