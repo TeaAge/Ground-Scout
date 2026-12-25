@@ -211,6 +211,45 @@ export function diiaList(html, url) {
   });
 }
 
+// Several auctions run at once, but the list shows twenty lots of the next one only, and its page
+// numbers work by form alone. The filters of the same page work by address, so every auction is
+// read by kind of property; houses and flats are left out.
+const DIIA_RUNNING = 'https://www.diia.de/?page=objectListRunning&thema=auctions';
+const DIIA_KINDS = ['estateTypeLand', 'estateTypeEtc', 'estateTypeBusiness'];
+const DIIA_FULL = 20;
+export const diiaAuctions = (html) =>
+  [
+    ...String(html ?? '').matchAll(/<option\s[^>]*value="(\d+)"[^>]*>\s*Auktion am [^<]{5,40}/g),
+  ].map((m) => m[1]);
+export const diiaListURL = (auction, kind) => {
+  const url = new URL(DIIA_RUNNING);
+  url.searchParams.set('a_searchData::auctionId__searchSelectAuctionId', auction);
+  url.searchParams.set('a_searchData::estateType__equal', kind);
+  return url.href;
+};
+
+export async function diiaRunning(read) {
+  const first = await read.get(DIIA_RUNNING, (html, url) => ({
+    lots: diiaList(html, url),
+    auctions: diiaAuctions(html),
+  }));
+  if (!first) return [];
+  const byURL = new Map(first.lots.map((o) => [o.url, o]));
+  if (!first.auctions.length && first.lots.length >= DIIA_FULL)
+    read.limit?.('DIIA: Auswahl der Auktionen nicht erkannt, nur die erste Seite gelesen.');
+  for (const auction of first.auctions)
+    for (const kind of DIIA_KINDS) {
+      // A kind without lots in this auction is an empty list, not a changed page.
+      const lots = await read.get(diiaListURL(auction, kind), (html, url) =>
+        /Keine Einträge vorhanden/.test(html) ? [] : diiaList(html, url),
+      );
+      for (const o of lots ?? []) if (!byURL.has(o.url)) byURL.set(o.url, o);
+      if (lots?.length >= DIIA_FULL)
+        read.limit?.(`DIIA: Auktion ${auction} hat mehr Lose, als die Liste auf einmal zeigt.`);
+    }
+  return [...byURL.values()];
+}
+
 // Once bids stand, the running bid is the price; the start price stays for the record.
 export function applyBids(lot, detail) {
   const bid = detail.bid_eur ?? lot.bid_eur;
@@ -1205,8 +1244,7 @@ export const SOURCES = {
   async diia(read, { sales = { lots: {} }, today = new Date().toISOString().slice(0, 10) } = {}) {
     // One request for the ended lots: results for the collection and lots nobody bid on.
     collect(sales, (await read.get(ENDED_URL, diiaEnded, { detail: true })) ?? []);
-    const url = 'https://www.diia.de/?page=objectListRunning&thema=auctions';
-    const lots = (await read.get(url, diiaList)) ?? [];
+    const lots = await diiaRunning(read);
     for (const lot of lots) {
       const detail = await read.get(lot.url, diiaDetail, { detail: true });
       if (!detail) continue;

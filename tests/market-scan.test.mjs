@@ -33,6 +33,7 @@ import {
   zvnowDetail,
   diiaDetail,
   diiaList,
+  diiaRunning,
   hlgCards,
   immoweltCards,
   lgsaCards,
@@ -67,6 +68,30 @@ test('DIIA: start price stays a start price, the running bid and dealer limit ar
     true,
   );
   assert.throws(() => diiaList('<p></p>', AT), /nicht erkannt/);
+});
+
+test('DIIA: every running auction is read, not only the first page of the next one', async () => {
+  const pick =
+    '<select><option selected value="__all__">Auktionstitel<option  value="487">Auktion am 12. Januar 2027</option><option  value="488">Auktion am 21. Januar 2027</option></select>';
+  const lot = (id) =>
+    `<li class="object-list-item" id="object-${id}"><h2><a href="./?loadObjectId=${id}">Wiese</a></h2><span class="postal-code">14621</span> <span class="locality">Musterdorf</span><span>1.200 EUR Startpreis</span></li>`;
+  const asked = [];
+  const fetcher = async (url) => {
+    const q = new URL(url).searchParams;
+    const auction = q.get('a_searchData::auctionId__searchSelectAuctionId');
+    const kind = q.get('a_searchData::estateType__equal');
+    asked.push(`${auction} ${kind}`);
+    const ids = !auction ? [1] : kind !== 'estateTypeLand' ? [] : auction === '487' ? [1, 2] : [3];
+    return { text: `${pick}<ul>${ids.map(lot).join('') || 'Keine Einträge vorhanden.'}</ul>` };
+  };
+  const read = reader('diia', { fetcher, pauseMs: 0 });
+  const lots = await diiaRunning(read);
+  assert.deepEqual(
+    lots.map((o) => o.url.match(/Id=(\d)/)[1]),
+    ['1', '2', '3'],
+  );
+  assert.equal(asked.length, 7);
+  assert.deepEqual(read.errors, []);
 });
 
 test('BImA: sales and yearly leases, no flats for rent', () => {

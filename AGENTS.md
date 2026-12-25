@@ -194,7 +194,7 @@ Gartenzonen (`gardens`, `market`): `src/garden-zone-list.json` hält alle amtlic
 
 Provision: Nennt der Text eine Käuferprovision, zählt sie zu den Kosten und senkt den Höchstpreis (`src/commission.mjs`; ohne Betrag 3,57 %). Von der Sparkasse werden die Exposés gelesen (höchstens 80 je Lauf, 2 s Pause, 30 Tage wiederverwendet). `src/land-values.json` hält Bauland- und Landwirtschaftswerte aus Thüringen und Brandenburg (Stand 01.01.2026, erneuert mit demselben Skript wie die Gartenzonen). Ein Bauplatz ohne Flurstück, der unter 60 % des niedrigsten Ortswerts liegt, ist nur eine Rückfrage wert: Außenbereich, Teilfläche und Ortsteil selbst prüfen.
 
-DIIA: Ein Abruf der beendeten Lose je Lauf; echte Zuschläge sammeln sich in `ergebnis/zuschlaege/diia.json` (nicht eingecheckt, Stand im Repo: `src/auction-sales.json`, ohne Adressen). Daraus kommen der erwartete Zuschlag, der Hinweis „Schon am … angeboten“ (gleiche PLZ, Fläche ±1 %) und „Ohne Gebot geblieben“ (60 Tage, Nachverkauf beim Haus erfragen).
+DIIA: Mehrere Auktionen laufen gleichzeitig; gelesen werden alle, je Auktion nach Immobilienart (Blättern geht nur per Formular). Ein Abruf der beendeten Lose je Lauf; echte Zuschläge sammeln sich in `ergebnis/zuschlaege/diia.json` (nicht eingecheckt, Stand im Repo: `src/auction-sales.json`, ohne Adressen). Daraus kommen der erwartete Zuschlag, der Hinweis „Schon am … angeboten“ (gleiche PLZ, Fläche ±1 %) und „Ohne Gebot geblieben“ (60 Tage, Nachverkauf beim Haus erfragen).
 
 `npm run market -- --stored` bewertet die Angebote des letzten Laufs neu, ohne Netzabruf (nach einer Änderung am Werkzeug, beliebig oft).
 
