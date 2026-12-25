@@ -2,6 +2,7 @@
 import { checkedSection } from './auction-parcels.mjs';
 import { feeOf } from './commission.mjs';
 import { courtHints } from './court-details.mjs';
+import { lapsedSection } from './lapsed-lots.mjs';
 import { firstLookList, hintsOf } from './market-compare.mjs';
 import {
   askBack,
@@ -48,10 +49,8 @@ function parkingShort(rows) {
     : 'Keine.';
 }
 
-export function marketShort(
-  { scanned_at, offers, court_parking = [], court_packages = [] },
-  runs = [],
-) {
+export function marketShort(found, runs = []) {
+  const { scanned_at, offers, court_parking = [], court_packages = [] } = found;
   const invest = investSection(runs, { today: new Date().toISOString().slice(0, 10) });
   const near = [
     ...invest.near_list,
@@ -78,6 +77,7 @@ export function marketShort(
       near.map((o) => row(o, [o.missing, ...courtHints(o)])),
     ),
     ...checkedSection(offers, 15),
+    ...lapsedSection(found),
     ...table(
       'Lohnt eine Rückfrage',
       askBack(offers)

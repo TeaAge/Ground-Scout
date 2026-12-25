@@ -515,11 +515,32 @@ export function zvnowDetail(html) {
 const PILOT_LAND =
   /unbebaut|baureif|bauland|bauplatz|land- und forst|acker|wald|garten|stellplatz|garage|gewerblich genutztes grundstück|gewerbefläche|gewerbegrundstück|lagerplatz|lagerfläche/i;
 const PILOT_BUILT = /haus|wohnung|wohnen|hofstelle|gebäude(?! und freifläche)/i;
+// Repeated dates without value limits are read whatever the valuation: land, garages, yards and
+// stores, never anything to live in.
+export const LAPSED = { up_to_eur: 250_000 };
+const OPEN_KIND =
+  /unbebaut|baureif|bauland|bauplatz|land- und forst|landwirtschaft|acker|wiese|wald|garten|stellplatz|garage|gewerblich genutztes grundstück|gewerbefläche|gewerbegrundstück|lagerplatz|lagerfläche|lagergebäude/i;
+const DWELLING =
+  /(?<!garten|geräte|gewächs)(?:haus|häuser)|wohn|hofstelle|hofreite|resthof|hofbebauung|teileigentum|einheit|büro|loft/i;
+export const openKind = (kind, text = '') =>
+  OPEN_KIND.test(kind) &&
+  !DWELLING.test(kind) &&
+  !/bebaut mit [^.]{0,60}(?:wohn|familien)haus/i.test(text);
+export const isLapsedLot = (o) =>
+  o.source === 'zvg-pilot' &&
+  o.price_kind === 'verkehrswert' &&
+  o.price_eur > 0 &&
+  o.price_eur <= LAPSED.up_to_eur &&
+  /Wertgrenzen laut Quelle weggefallen/.test(o.note ?? '') &&
+  openKind(String(o.title).split(':')[0]);
+
 export function pilotOffers(items, today = new Date().toISOString().slice(0, 10)) {
   return items.flatMap((item) => {
     const lot = parseCourtLot(item);
     const kind = item.objektart ?? '';
-    if (!PILOT_LAND.test(kind) || PILOT_BUILT.test(kind)) return [];
+    const said = `${item.beschreibung ?? ''} ${item.detaillierteBeschreibung ?? ''}`;
+    const open = lot.limits_lapsed && openKind(kind, said);
+    if (!open && (!PILOT_LAND.test(kind) || PILOT_BUILT.test(kind))) return [];
     if (lot.auction_date && lot.auction_date < today) return [];
     return [
       {

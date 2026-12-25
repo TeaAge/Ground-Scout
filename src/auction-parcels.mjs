@@ -23,6 +23,7 @@ import {
 } from './cadastre.mjs';
 import { coarseNote } from './coarse-slope.mjs';
 import { lessFee, feeOf } from './commission.mjs';
+import { isLapsedLot } from './market-sources.mjs';
 import { isParkingLot } from './court-details.mjs';
 import { farmPlaceValue } from './land-values.mjs';
 import { fetchPublic } from './network.mjs';
@@ -55,7 +56,7 @@ export const AUCTION_PARCELS = {
 const NUM = String.raw`\d+(?:\/\d+)?(?![\d\/])(?!\.\d)(?!\s*(?:m²|m2|qm|€|euro|ha\b))`;
 const SIZE = String.raw`(?:\s*\((?:ca\.\s*)?([\d.]+)\s*m²\))?`;
 const NUMS = String.raw`${NUM}${SIZE}(?:\s*(?:,|\+|&|und)\s*${NUM}${SIZE})*`;
-const PARCEL = String.raw`(?:Flurst(?:ück(?:en?|s?-?nummern?|s?-?nr\.?)?|\.)?|Flst\.?)(?![\p{L}])[\s:]*(?:Nrn?\.?[\s:]*)?`;
+const PARCEL = String.raw`(?:Flurst(?:ück(?:en?|s?-?nummern?|s?-?nr\.?)?|\.)?|Flst(?:e?n)?\.?)(?![\p{L}])[\s:]*(?:Nrn?\.?[\s:]*)?`;
 const FLUR = String.raw`Flur(?![\p{L}])\s*(?:Nr\.?\s*)?(\d{1,3})`;
 const NAME = String.raw`\p{Lu}[\p{L}-]+(?:\s(?:\p{Lu}[\p{L}-]+|b\.\s\p{Lu}[\p{L}-]+))?`;
 const patterns = () => ({
@@ -354,6 +355,8 @@ export function judgeLot(o, facts, { budget_eur = 30000 } = {}) {
   const area = sum(parcels);
   const stated = o.area_m2;
   const warnings = [...(note ? [note] : [])];
+  const refused = /§ 85a ZVG versagt/.test(o.note ?? '');
+  if (refused) warnings.push('Früherer Termin: Zuschlag nach § 85a ZVG versagt.');
   const unsure = stated && !near(area, stated);
   if (unsure)
     warnings.push(`Fläche unsicher: Kataster ${num(area)} m², Angebot ${num(stated)} m².`);
@@ -436,7 +439,7 @@ export function judgeLot(o, facts, { budget_eur = 30000 } = {}) {
       'abgelehnt',
       `Stand schon zu hoch: nächstes Gebot ${euro(floor)}, höchstens ${euro(max)}.`,
     );
-  if (o.price_kind === 'verkehrswert' && max < o.price_eur / 2) {
+  if (o.price_kind === 'verkehrswert' && max < o.price_eur / 2 && !isLapsedLot(o)) {
     status = 'knapp';
     warnings.push('Höchstgebot unter 5/10 des Verkehrswerts: im ersten Termin kein Zuschlag.');
   }
@@ -592,9 +595,18 @@ export async function auctionParcelChecks(
   const read = limited(fetcher, { pauseMs });
   const rate = (o) => (o.area_m2 ? o.price_eur / o.area_m2 : Infinity);
   const open = offers
-    .filter((o) => isCandidate(o, budget_eur) && !fresh(o, today) && o.latitude != null)
+    .filter(
+      (o) =>
+        // Without value limits a bid within the budget may win whatever the valuation.
+        isCandidate(o, isLapsedLot(o) ? Infinity : budget_eur) &&
+        !fresh(o, today) &&
+        o.latitude != null,
+    )
     .sort(
-      (a, b) => (a.deadline ?? '9999').localeCompare(b.deadline ?? '9999') || rate(a) - rate(b),
+      (a, b) =>
+        isLapsedLot(b) - isLapsedLot(a) ||
+        (a.deadline ?? '9999').localeCompare(b.deadline ?? '9999') ||
+        rate(a) - rate(b),
     );
   log(`Flurstücksprüfung für ${Math.min(open.length, limit)} Auktions- und Gerichtslose`);
   if (open.length > limit)
@@ -614,7 +626,22 @@ export async function auctionParcelChecks(
       const check = found.why
         ? { status: 'nicht prüfbar', reasons: [found.why], parcels: [], max_bid_eur: null }
         : judgeLot(o, found, { budget_eur });
-      applyParcelCheck(o, { ...check, checked_at: today, spot: found.point });
+      const { value, flood, zoned, monument, note, parcels } = found;
+      applyParcelCheck(o, {
+        ...check,
+        checked_at: today,
+        spot: found.point,
+        ...(!found.why && {
+          facts: {
+            parcels,
+            value,
+            flood: flood && { hits: [...flood], unread: flood.unread ?? null },
+            zoned,
+            monument,
+            note,
+          },
+        }),
+      });
     } catch (e) {
       if (e.code === 'LIMIT') {
         if (!full.has(e.message))
@@ -629,6 +656,66 @@ export async function auctionParcelChecks(
     }
   }
   return read.counts;
+}
+
+// Warnings judgeLot writes itself; whatever else stands there is a note from the reading.
+const OWN_WARNING =
+  /^(?:Früherer Termin|Fläche unsicher|Laut Kataster|Zufahrt ungeprüft|Hang |Hochwasser|Bodendenkmal|Höchstgebot unter)/;
+// Older checks kept no facts: what the warnings and fields still say.
+function factsOf(check) {
+  if (check.facts) {
+    const { flood } = check.facts;
+    return {
+      ...check.facts,
+      flood: flood && Object.assign([...flood.hits], flood.unread && { unread: flood.unread }),
+    };
+  }
+  const said = check.warnings ?? [];
+  const flood = said.find((w) => w.startsWith('Hochwasser: '));
+  return {
+    parcels: check.parcels.map((p) => ({ ...p, rings: [], uses: [] })),
+    value: check.value_eur_m2 ? { eur_m2: check.value_eur_m2, basis: check.value_basis } : null,
+    flood: said.includes('Hochwasser ungeprüft.')
+      ? null
+      : flood
+        ? flood.slice(12, -1).split(', ')
+        : [],
+    zoned: check.reasons.some((r) => r.startsWith('Im Flächennutzungsplan')) ? false : null,
+    monument: said.includes('Bodendenkmal eingetragen.'),
+    note: said.filter((w) => !OWN_WARNING.test(w)).join(' ') || null,
+  };
+}
+
+// A stored check is judged again by today's rules, without any request.
+export function rejudge(o, { budget_eur }) {
+  const old = o.parcel_check;
+  if (!old?.parcels?.length) return o;
+  const stored = factsOf(old);
+  const use = old.use;
+  let next = judgeLot(
+    o,
+    { ...stored, use, road_access: old.road_access, slope_pct: old.slope_pct },
+    {
+      budget_eur,
+    },
+  );
+  // A building value needs the advert's word; open land cannot be valued without a request.
+  if (use === 'bau' && !saysBuildable(o) && /^Baulandrichtwert/.test(old.value_basis ?? ''))
+    next = {
+      ...next,
+      status: 'nicht prüfbar',
+      max_bid_eur: null,
+      reasons: ['Baulandwert nicht mehr ansetzbar: neu prüfen.', ...next.reasons],
+    };
+  // Without the borders nothing can become better than before.
+  else if (!old.facts && use === 'bau' && old.status === 'knapp' && /^nur bis/.test(next.status))
+    next.status = 'knapp';
+  return applyParcelCheck(o, {
+    ...next,
+    checked_at: old.checked_at,
+    spot: old.spot,
+    ...(old.facts && { facts: old.facts }),
+  });
 }
 
 // Confirmed parcels, the widest gap between highest bid and start or standing bid first.

@@ -16,11 +16,12 @@ import {
   UNREAD_COURT,
   unreadCourt,
 } from './court-details.mjs';
+import { bidWithin, leaseDeal, leaseLines } from './auction-land.mjs';
+import { lapsedSection } from './lapsed-lots.mjs';
 import { buildingPlaceValue, PLACE_SOURCE } from './land-values.mjs';
 import { notForBuilding, plotFaults } from './court-plots.mjs';
-import { SOURCES, reader, zvnowDetail } from './market-sources.mjs';
+import { isLapsedLot, SOURCES, reader, zvnowDetail } from './market-sources.mjs';
 import { fetchPublic } from './network.mjs';
-import { leaseDeal, leaseLines } from './auction-land.mjs';
 import {
   comparisonOf,
   firstLook,
@@ -45,8 +46,6 @@ import { investSection, nearMissLines } from './near-miss.mjs';
 
 export const MARKET = {
   hammer_far: 2,
-  // Buyer's premium of the DGA auction houses (DIIA among them) below 20,000 euro.
-  auction_fee_pct: 17.85,
   // Plots with a parcel search; each asks several state services.
   check_limit: 60,
   // Upper bound for every official service (they are run by the states) and run.
@@ -481,7 +480,8 @@ export function assess(o, result) {
   const fee = result.commission_included ? null : feeOf(o);
   const limit =
     max && auctionLike(o)
-      ? Math.floor(max / (1 + MARKET.auction_fee_pct / 100) / 100) * 100
+      ? // Buyer's premium of the DGA auction houses (DIIA among them), by the size of the bid.
+        Math.floor(bidWithin(max) / 100) * 100
       : (lessFee(max, fee) ?? null);
   const notPrice = o.price_kind !== 'fest';
   let status = {
@@ -655,6 +655,7 @@ export async function scanMarket({
   lookups = sources === SOURCES,
   earlier = [],
   earlier_court = [],
+  earlier_lapsed = [],
   earlier_at = null,
   earlier_budget = null,
   today = new Date().toISOString().slice(0, 10),
@@ -710,7 +711,7 @@ export async function scanMarket({
   );
   const listed = new Set(all.map((o) => o.url));
   const age = (day) => (Date.parse(today) - Date.parse(day)) / 86_400_000;
-  for (const old of [...earlier, ...earlier_court]) {
+  for (const old of [...earlier, ...earlier_court, ...earlier_lapsed]) {
     const seen_at = old.seen_at ?? earlier_at;
     if (!down.has(old.source) || listed.has(old.url) || !(age(seen_at) <= MARKET.reuse_days))
       continue;
@@ -739,9 +740,18 @@ export async function scanMarket({
     await addCourtDetails(
       [
         ...offers,
-        ...courtAbove(all, budget_eur).flatMap((a) => all.filter((o) => o.url === a.url)),
+        ...[...courtAbove(all, budget_eur), ...all.filter(isLapsedLot)].flatMap((a) =>
+          all.filter((o) => o.url === a.url),
+        ),
       ],
-      { budget_eur, earlier: [...earlier, ...earlier_court], fetcher, today, errors, log },
+      {
+        budget_eur,
+        earlier: [...earlier, ...earlier_court, ...earlier_lapsed],
+        fetcher,
+        today,
+        errors,
+        log,
+      },
     );
   for (const o of all) applyCourt(o);
   // The middle price per square metre of every kind, including offers above the budget.
@@ -765,8 +775,12 @@ export async function scanMarket({
   }
   const reused = takeOver(offers, earlier, { earlier_at, today, earlier_budget, budget_eur });
   if (reused) log(`${reused} frühere Prüfergebnisse übernommen`);
+  // Lots without value limits: those in the budget are offers already, the others run beside.
+  const court_lapsed = courtLapsed(all, offers);
+  const beside = court_lapsed.filter((o) => !offers.includes(o));
+  takeOver(beside, earlier_lapsed, { earlier_at, today, earlier_budget, budget_eur });
   if (lookups)
-    await auctionParcelChecks(offers, {
+    await auctionParcelChecks([...offers, ...beside], {
       budget_eur,
       fetcher,
       errors,
@@ -807,12 +821,13 @@ export async function scanMarket({
     await pointValues(offers, { fetcher, pauseMs, errors, today, log });
     await gardenChecks(offers, { budget_eur, fetcher, pauseMs, errors, today, log });
     await localValues(offers, { fetcher, pauseMs, errors, today, log });
-    await districtsOf(offers, { fetcher, pauseMs: 400, errors, log });
+    await districtsOf([...offers, ...beside], { fetcher, pauseMs: 400, errors, log });
     await forestChecks(offers, { budget_eur, fetcher, pauseMs, errors, today, log });
   }
   const court_parking = courtParking(all, offers, budget_eur);
   const court_packages = judgeCourtPackages(court_parking, all, { budget_eur });
   finishOffers(offers);
+  finishOffers(beside);
   if (lookups) await coarseSlopeChecks(offers, { fetcher, pauseMs, errors, log });
   return {
     budget_eur,
@@ -821,10 +836,28 @@ export async function scanMarket({
     medians,
     offers,
     court_above: courtAbove(all, budget_eur).map(applyCourt),
+    court_lapsed,
     court_parking,
     court_packages,
     errors,
   };
+}
+
+// Every lot without value limits, merged; an entry that is an offer stays that object.
+export function courtLapsed(all, offers) {
+  const listed = new Map(offers.map((o) => [o.url, o]));
+  return mergeOffers(all.filter(isLapsedLot)).map(
+    (o) =>
+      listed.get(o.url) ??
+      applyCourt({
+        ...o,
+        eur_m2: perM2(o),
+        status: 'nicht prüfbar',
+        max_price_eur: null,
+        reasons: ['Nicht geprüft.'],
+        faults: faultsOf(o),
+      }),
+  );
 }
 
 // All court garages, whatever their value: the highest bid is bounded by the budget anyway.
@@ -1237,6 +1270,7 @@ export function marketMarkdown(
     medians,
     offers,
     court_above = [],
+    court_lapsed,
     court_parking = [],
     court_packages = [],
     errors,
@@ -1297,6 +1331,7 @@ export function marketMarkdown(
     'Scheitern knapp an der Regel; das Urteil bleibt.',
     near.join('\n') || 'Keines.',
     ...checkedSection(offers),
+    ...lapsedSection({ budget_eur, offers, court_above, court_lapsed, court_parking }),
     ...askSection(offers),
     ...parkingSection(court_parking, court_packages),
     '| Quelle | gelesen | Grundstücke | im Budget | davon eigene | Fehler |\n| --- | --- | --- | --- | --- | --- |\n' +
@@ -1315,7 +1350,11 @@ export function marketMarkdown(
           table(soonest, medians),
         ]
       : []),
-    ...courtSection(court_above, budget_eur),
+    // Lots without value limits stand in their own section.
+    ...courtSection(
+      court_above.filter((o) => !court_lapsed?.some((l) => l.url === o.url)),
+      budget_eur,
+    ),
     ...(asking.length ? ['## Preis erfragen', table(asking, medians)] : []),
     ...(unclear.length
       ? ['## Preis unklar (nicht als auffällig gewertet)', table(unclear, medians)]

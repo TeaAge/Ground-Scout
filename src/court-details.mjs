@@ -2,7 +2,7 @@
 // feed. Only facts and fixed notes are kept: the text itself can name persons.
 import { withoutNoLeasehold } from './core.mjs';
 import { evaluateAuctionGarage, AUCTION_GARAGE_SCHEMA } from './auction-garages.mjs';
-import { freeArea, reader } from './market-sources.mjs';
+import { freeArea, isLapsedLot, reader } from './market-sources.mjs';
 import { fetchPublic } from './network.mjs';
 import { statedParcels } from './auction-parcels.mjs';
 import { namedParcels } from './plot-finder.mjs';
@@ -100,6 +100,14 @@ const RIGHTS = [
   ['Dienstbarkeit', /dienstbarkeit/i],
   ['Vorkaufsrecht', /vorkaufsrecht/i],
 ];
+const SITE = [
+  ['abriss', /baufällig|abrissobjekt|abbruchreif|einsturzgefähr/i],
+  ['insel', /insellage|gefangenes? (?:grundstück|flurstück)/i],
+  [
+    'lasten',
+    /(?<!keine )(?:bestehen ?bleibende[nr]? (?:recht|belastung)|(?:recht|belastung)\p{L}* bleib\p{L}* (?:\p{L}+ )?bestehen)/iu,
+  ],
+];
 export const KO = {
   baulast: 'Baulast: Stellplätze oder Zufahrt müssen anderen zur Verfügung stehen.',
   leasehold: 'Erbbaurecht laut Gericht.',
@@ -193,6 +201,7 @@ export function courtFacts(detail) {
     unbuildable,
     built: /gebäude- und freifläche|(?<!un)bebaut mit/i.test(text),
     appraisal: detail.appraisal ?? null,
+    site: SITE.filter(([, p]) => p.test(text)).map(([name]) => name),
     ko: [...new Set(ko)],
     warnings: [...new Set(warnings)],
   };
@@ -431,7 +440,7 @@ export async function addCourtDetails(
     if (
       o.source === 'zvg-pilot' &&
       o.price_eur > 0 &&
-      o.price_eur <= Math.max(budget_eur, COURT_DETAILS.up_to_eur)
+      (o.price_eur <= Math.max(budget_eur, COURT_DETAILS.up_to_eur) || isLapsedLot(o))
     )
       lots.set(o.url, [...(lots.get(o.url) ?? []), o]);
   const fresh = (c) =>
@@ -439,23 +448,29 @@ export async function addCourtDetails(
   const recent = earlier.filter((o) => fresh(o.court));
   // Facts read before the appraisal figures were kept are read once more.
   const known = new Map(recent.map((o) => [o.url, o.court]));
-  const done = new Set(recent.filter((o) => 'appraisal' in o.court).map((o) => o.url));
+  const done = new Set(
+    recent
+      .filter((o) => 'appraisal' in o.court && (!isLapsedLot(o) || 'site' in o.court))
+      .map((o) => o.url),
+  );
   const put = (url, court) => lots.get(url).forEach((o) => (o.court = court));
   for (const url of lots.keys()) if (known.has(url)) put(url, known.get(url));
   // Garages, trade and unbuilt land that a bid within the budget may win come first,
   // each group by date; tiny shares come last.
   const rank = ([, [o]]) =>
-    o.price_eur < 1000
-      ? 3
-      : isParkingLot(o) ||
-          (o.price_eur <= budget_eur &&
-            /gewerb|lager|stellpl|garage|unbebaut|baugrund|bauland|bauplatz/i.test(
-              String(o.title).split(':')[0],
-            ))
-        ? 0
-        : o.price_eur <= budget_eur
-          ? 1
-          : 2;
+    isLapsedLot(o)
+      ? -1
+      : o.price_eur < 1000
+        ? 3
+        : isParkingLot(o) ||
+            (o.price_eur <= budget_eur &&
+              /gewerb|lager|stellpl|garage|unbebaut|baugrund|bauland|bauplatz/i.test(
+                String(o.title).split(':')[0],
+              ))
+          ? 0
+          : o.price_eur <= budget_eur
+            ? 1
+            : 2;
   const open = [...lots]
     .filter(([url]) => !done.has(url))
     .sort(

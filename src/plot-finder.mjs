@@ -529,7 +529,7 @@ export const exactSize = (area) => Number.isInteger(area) && area % 50 !== 0;
 // "Flurstücke 238/1 und 850/238"; a number followed by a unit is a size or a price.
 const NUMBER = String.raw`\d+(?:\/\d+)?(?![\d.,/]*\d)(?!\s*(?:m²|m2|qm|€|euro))`;
 const NAMED = new RegExp(
-  String.raw`(?:Flurst(?:ück(?:en?|s?nummern?)?|\.)?|Fl(?:st)?\.)[\s:-]*(?:Nrn?\.?[\s:]*)?(${NUMBER}(?:\s*(?:,|\+|&|und)\s*${NUMBER})*)`,
+  String.raw`(?:Flurst(?:ück(?:en?|s?nummern?)?|\.)?|Fl(?:st(?:e?n)?)?\.)[\s:-]*(?:Nrn?\.?[\s:]*)?(${NUMBER}(?:\s*(?:,|\+|&|und)\s*${NUMBER})*)`,
   'gi',
 );
 export const namedParcels = (said) =>

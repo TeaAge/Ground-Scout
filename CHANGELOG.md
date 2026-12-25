@@ -4,6 +4,8 @@ Neueste Änderungen zuerst. Ältere Prüfberichte liegen in [docs/archiv](docs/a
 
 ## Investitionssuche für kleine Budgets
 
+- `npm run market`: Abschnitt „Wiederholter Termin ohne Wertgrenzen“ für Grundstücke, Acker, Gärten, Garagen und Lager ohne Wohnhaus bis 250.000 € Verkehrswert, mit Flurstücksprüfung, Höchstgebot oder nötigem Bodenwert. `--stored` beurteilt gespeicherte Flurstücksprüfungen neu.
+- Behoben: Aufgeld im Marktlauf folgt der Gebotshöhe; „Flsten.“ wird als Flurstück gelesen.
 - Grober Hang (25-m-Raster) für Länder ohne Höhendienst, vor allem Gärten in Baden-Württemberg.
 - Behoben: „nicht um ein Baugrundstück“ u. Ä. gilt nicht als bebaubar; Aufgeldsatz folgt dem Gebot (auch bei laufender Pacht); Bruchteilseigentum ohne Höchstgebot; kein Bauland-Ortswert bei bestätigtem Flurstück; Flur/Flurstück-Paare, „1 200 €“ und „165,568“ m² richtig gelesen; „Preis je Grundstück“ macht die Gesamtfläche unsicher.
 - Gärten ohne Hütte und ohne Recht darauf werden nur noch mit Gärten ohne Hütte verglichen.

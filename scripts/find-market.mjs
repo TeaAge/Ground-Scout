@@ -23,8 +23,9 @@ const { values } = parseArgs({
     stored: { type: 'boolean', default: false },
   },
 });
-const { finishOffers, scanMarket, markNew, marketMarkdown } =
+const { applyCoarseSlope, finishOffers, scanMarket, markNew, marketMarkdown } =
   await import('../src/market-scan.mjs');
+const { rejudge } = await import('../src/auction-parcels.mjs');
 const { marketShort } = await import('../src/market-short.mjs');
 const { marketQuestions, readParking } = await import('../src/market-questions.mjs');
 const data = join(values.dir, 'daten.json');
@@ -32,7 +33,16 @@ const last = existsSync(data) ? JSON.parse(readFileSync(data, 'utf8')) : null;
 const earlier = last?.offers ?? [];
 const earlierCourt = last?.court_above ?? [];
 if (values.stored && !last) throw new Error(`Kein früherer Lauf in ${values.dir}.`);
-if (values.stored) finishOffers(last.offers);
+if (values.stored) {
+  // Stored parcel checks and offers are judged again by today's rules.
+  for (const list of [last.offers, last.court_lapsed ?? []]) {
+    for (const o of list) {
+      rejudge(o, { budget_eur: last.budget_eur });
+      if (o.slope_coarse_pct != null) applyCoarseSlope(o, o.slope_coarse_pct);
+    }
+    finishOffers(list);
+  }
+}
 const found = values.stored
   ? last
   : await scanMarket({
@@ -40,6 +50,7 @@ const found = values.stored
       check: Number(values.check),
       earlier,
       earlier_court: earlierCourt,
+      earlier_lapsed: last?.court_lapsed ?? [],
       earlier_budget: last?.budget_eur,
       earlier_at: last
         ? (last.scanned_at ?? statSync(data).mtime.toISOString().slice(0, 10))

@@ -536,13 +536,13 @@ const landPasses = (o, { base, stress }) =>
   base.capital_eur <= o.budget_eur;
 
 // Where no official value can be read: the value per square metre from which the reserve price pays.
-export function neededValue(input) {
+export function neededValue(input, { up_to_cent = 2000 } = {}) {
   const o = validate(LAND_SCHEMA, { ...input, value_eur_m2: 1 });
   const pays = (cent) => {
     const x = { ...o, value_eur_m2: cent / 100 };
     return landPasses(x, landCases(x));
   };
-  let [low, high] = [1, 2000];
+  let [low, high] = [1, up_to_cent];
   if (!pays(high)) return null;
   while (low < high) {
     const middle = Math.floor((low + high) / 2);
