@@ -3,7 +3,7 @@
 import { parseHTML } from 'linkedom';
 import { bimaPage } from './adapters.mjs';
 import REGIONS from './classified-regions.json' with { type: 'json' };
-import { clean, deNumber } from './core.mjs';
+import { clean, deNumber, withoutNoLeasehold } from './core.mjs';
 import { appraisalOf, isUnitShare } from './court-details.mjs';
 import { courtLots, parseCourtLot } from './court-flats.mjs';
 import { neighbourPostcode, postalLocation, stateAt, stateNear } from './geography.mjs';
@@ -83,15 +83,24 @@ const BIDS =
 // A title that offers to rent is no sale; "vermietet" names the running rent of a sale.
 const RENTAL = /vermiet(?!et|bar)|zu\s?mieten|zur\s+miete|(?<![\p{L}-])miete(?![\p{L}-])/iu;
 const SALE = /verkauf|zu\s?kaufen|kaufpreis|(?<!un)vermietet|kapitalanlage|rendite|mieteinnahmen/i;
-export const forRent = (title) => RENTAL.test(title ?? '') && !SALE.test(title);
+// "Ideal zur Vermietung" praises the use, "keine Versteigerung" denies the sale by bids.
+const RENTAL_PRAISE =
+  /(?:ideal|geeignet|perfekt|optimal)\s+(?:auch\s+)?(?:zur|zum|für die|als)\s+\p{L}*(?:vermiet\p{L}*|miete)|(?:zur|zum)\s+\p{L}*(?:vermiet\p{L}*|miete)\s+(?:(?:sehr\s+)?(?:ideal|geeignet)|(?:möglich\s+)?gewesen)/giu;
+const NO_AUCTION =
+  /(?<!\p{L})(?:kein(?:e[rn]?)?|ohne|nicht\s+(?:per|zur))\s+\p{L}*(?:versteigerung|auktion)\p{L}*/giu;
+export const forRent = (title) => {
+  const said = String(title ?? '').replace(RENTAL_PRAISE, ' ');
+  return RENTAL.test(said) && !SALE.test(said);
+};
 
 function priceKind(fields, said) {
   if (fields.price_kind && fields.price_kind !== 'fest') return fields.price_kind;
   if (forRent(fields.title)) return 'pacht_jahr';
   if (fields.price_eur != null && fields.price_eur < 10) return 'unklar';
-  if (/erbbau|erbpacht/i.test(said)) return 'erbbau';
-  if (COURT.test(said)) return 'verkehrswert';
-  if (AUCTION.test(said)) return 'start';
+  if (/erbbau|erbpacht/i.test(withoutNoLeasehold(said))) return 'erbbau';
+  const sold = said.replace(NO_AUCTION, ' ');
+  if (COURT.test(sold)) return 'verkehrswert';
+  if (AUCTION.test(sold)) return 'start';
   if (BIDS.test(said)) return 'mindest';
   // One euro or a few hundred for a whole plot is a placeholder or a rate per square metre.
   const { price_eur: price, area_m2: size } = fields;

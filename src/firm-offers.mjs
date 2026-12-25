@@ -261,6 +261,8 @@ export function textPrice(text = '') {
 }
 
 const REFUSED = /HTTP 4(01|03|29)|captcha/i;
+// The lists of nexxt-change come only from an interface that closes itself to programs.
+const NEXXT_SEARCH = 'https://www.nexxt-change.org/suche/verkaufsangebote';
 
 async function classifiedFirms({ budget_eur, fetchImpl, wait, detail_limit, errors }) {
   const read = async (url) => {
@@ -284,6 +286,11 @@ async function classifiedFirms({ budget_eur, fetchImpl, wait, detail_limit, erro
     }
     await wait();
   }
+  if (!cards.size && !errors.some((e) => e.source === classifiedFirmURL(1)))
+    errors.push({
+      source: 'Kleinanzeigen',
+      error: 'Keine Anzeigen erkannt (Seitenaufbau prüfen).',
+    });
   const priced = (c) => (c.price_eur >= PLACEHOLDER_EUR ? c.price_eur : null);
   // Adverts with a real price within the budget are read in full first.
   const wanted = [...cards.values()]
@@ -368,6 +375,8 @@ export async function findFirms({
     }
     await wait();
   }
+  if (!ids.size && !errors.length)
+    errors.push({ source: 'nexxt-change', error: 'Keine Angebote erkannt (Antwort prüfen).' });
   const firms = [];
   for (const id of refused ? [] : [...ids].slice(0, limit)) {
     try {
@@ -436,6 +445,12 @@ export function firmsMarkdown({ firms, found, adverts = 0, errors }) {
     ...(shown.length > ROWS ? ['', `${shown.length - ROWS} weitere stehen in daten.json.`] : []),
     '',
     'Vor jedem Kauf: drei Jahre Steuerbescheide und BWA, Kundenliste mit Umsatzanteilen, Vertragslaufzeiten, eigene Stunden des Inhabers, Grund des Verkaufs. Einen Teil des Preises erst zahlen, wenn die Kunden nach sechs bis zwölf Monaten noch da sind.',
+    ...(errors.some((e) => String(e.source).startsWith('nexxt-change'))
+      ? [
+          '',
+          `**nexxt-change wurde nicht (vollständig) gelesen.** Verkaufsangebote selbst suchen: ${NEXXT_SEARCH}`,
+        ]
+      : []),
     ...(errors.length
       ? ['', '## Nicht gelesen', '', ...errors.map((e) => `- ${e.source}: ${e.error}`)]
       : []),

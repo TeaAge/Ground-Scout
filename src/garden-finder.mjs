@@ -9,6 +9,7 @@ import {
   portalCards,
   portalURL,
   readPages,
+  noCards,
 } from './live-offers.mjs';
 import { fetchPublic } from './network.mjs';
 import { withAge, youngerThan } from './offer-age.mjs';
@@ -217,7 +218,13 @@ export async function findGardens({
     read,
   );
   details.pages.push(...brief.map((c) => ({ url: c.url, value: c })));
-  const errors = [...list.errors, ...portal.errors, ...details.errors];
+  const errors = [
+    ...list.errors,
+    ...noCards('Kleinanzeigen', list),
+    ...portal.errors,
+    ...noCards('immobilo.de', portal),
+    ...details.errors,
+  ];
   const candidates = [];
   for (const { url, value } of details.pages) {
     if (!value || value.unavailable) continue;

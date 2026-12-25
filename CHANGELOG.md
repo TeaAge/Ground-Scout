@@ -4,6 +4,10 @@ Neueste Änderungen zuerst. Ältere Prüfberichte liegen in [docs/archiv](docs/a
 
 ## Investitionssuche für kleine Budgets
 
+- Fehler aus einer Prüfung behoben: Mängel im Text und ungelesene Gerichtsseiten verhindern das Höchstgebot für Gerichtsgaragen; Jahresmieten und Monatsbeträge werden richtig gelesen; „kein Erbbaurecht“, „zur Vermietung ideal“ und „keine Versteigerung“ ändern die Preisart nicht; „2.50 €/m²“ sind 2,50 €; früheres Gartenland hebt ein genanntes Baurecht nicht auf; Brandenburg zählt bei Altpachten zum Osten.
+- `npm run market`: neuer Abschnitt „Bestanden“; vergangene Termine entfallen; Einträge ausgefallener Quellen bleiben als „alter Stand“; ein anderes Budget oder ein gesperrter Dienst führt zu neuer Prüfung; die Gerichtsliste beginnt bei kleinem Budget entsprechend tiefer.
+- Richtwert in Hessen und Niedersachsen ersatzweise von grundradar.de (nicht amtlich), ohne Flurstück am Punkt der Anzeige, höchstens ein Abruf je Angebot.
+- Seiten ohne eine einzige Anzeige erscheinen als Fehler; auch Kartenabrufe und Datendateien sperren einen verweigernden Host für den Lauf; Hinweis auf die Handsuche bei nexxt-change.
 - Alle automatischen Abrufe beachten robots.txt (404 erlaubt; 401, 403, 429 oder Sperrseite sperren den Host), auch Luftbilder, Baumkarten und Vergabedaten. „observe“ gilt nur noch für einzeln angefragte Seiten im Webclient; Durchläufe und Hintergrundaufträge beachten die Regel immer.
 - Kataster und Richtwert in Niedersachsen sowie Richtwert und Luftbild in Hessen sind damit nicht abrufbar; die Berichte nennen das und werten solche Angebote als „nicht prüfbar“. Flurstücke in Hessen kommen vom INSPIRE-Dienst.
 - DIIA: Gebotsstand, Zahl der Gebote und Korrekturen der Objektseite ersetzen den Startpreis.

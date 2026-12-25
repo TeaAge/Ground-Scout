@@ -184,3 +184,9 @@ export function quantile(values, q) {
   const lo = Math.floor(pos);
   return s[lo] + (s[Math.min(lo + 1, s.length - 1)] - s[lo]) * (pos - lo);
 }
+
+// Pages that answer but hold no advert: the layout changed or the site sends something else.
+export const noCards = (source, list) =>
+  list.pages.length && !list.errors.length && !list.pages.some((p) => p.value.length)
+    ? [{ url: source, error: 'Keine Anzeigen erkannt (Seitenaufbau prüfen).' }]
+    : [];

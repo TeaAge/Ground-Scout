@@ -81,7 +81,10 @@ export function deadlineOf(said, today) {
     dates.push(`${m[3]}-${String(month).padStart(2, '0')}-${m[1].padStart(2, '0')}`);
   }
   const last = dates.sort().at(-1) ?? null;
-  return { deadline: last, expired: Boolean(last && last < today && !OPEN_END.test(said)) };
+  const past = Boolean(last && last < today);
+  const open = OPEN_END.test(said);
+  // A passed date on an offer that stays open is no deadline any more.
+  return { deadline: past && open ? null : last, expired: past && !open };
 }
 
 // Turns one stretch of text into an offer, or null if it is none.

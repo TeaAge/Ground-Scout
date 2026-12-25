@@ -1,5 +1,6 @@
 // Garden and leisure land below the local price of comparable plots: buy, tidy up by hand,
 // then sell or lease. No building, no tenants in a home, hardly any running costs.
+import { fetchData } from './network.mjs';
 import { clean } from './core.mjs';
 import { validate } from './finance.mjs';
 import { DECISION_RULE, calculateIRR } from './investment-models.mjs';
@@ -571,7 +572,7 @@ export function evaluateGarden(input) {
 // Nature and water protection areas at the exact point, from the state environment agency
 // of Baden-Württemberg. Only useful when the advert gives coordinates.
 const LUBW = 'https://rips-gdi.lubw.baden-wuerttemberg.de/arcgis/rest/services/wms/';
-export async function protectionAt(point, fetchImpl = fetch) {
+export async function protectionAt(point, fetchImpl = fetchData) {
   const { latitude: la, longitude: lo } = point;
   const names = [];
   for (const service of ['GDI_Schutzgebiete_Natur', 'GDI_Schutzgebiete_Wasser']) {

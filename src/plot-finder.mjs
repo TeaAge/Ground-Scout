@@ -17,13 +17,14 @@ import {
   closedNote,
 } from './cadastre.mjs';
 import { deNumber as number } from './core.mjs';
-import { evaluatePlot, notForBuilding, officialLandValue, plotFaults } from './court-plots.mjs';
+import { evaluatePlot, notForBuilding, plotFaults, officialLandValue } from './court-plots.mjs';
 import {
   classifiedCards,
   classifiedOffer,
   portalCards,
   portalURL,
   readPages,
+  noCards,
 } from './live-offers.mjs';
 import { fetchPublic } from './network.mjs';
 import { withAge, youngerThan } from './offer-age.mjs';
@@ -232,13 +233,24 @@ export async function lowestAround(state, spots, fetcher) {
 }
 
 export async function buildingValue(state, spot, fetcher) {
-  if (state === 'he') return hesseValue(spot, fetcher);
   if (state === 'th') return thuringiaValue(spot, fetcher);
   const point = fromUTM(spot, zoneOf(state));
-  if (state === 'ni')
-    return officialLandValue({ state, latitude: point.lat, longitude: point.lon }, fetcher);
+  const published = async () => {
+    const value = await publishedValue(point, fetcher);
+    return value && { ...value, source: 'grundradar.de' };
+  };
+  // Hesse and Lower Saxony close their own services to programs; the public page is its own offer.
+  if (['he', 'ni'].includes(state))
+    try {
+      return state === 'he'
+        ? await hesseValue(spot, fetcher)
+        : await officialLandValue({ state, latitude: point.lat, longitude: point.lon }, fetcher);
+    } catch (e) {
+      if (e.code !== 'BLOCKED') throw e;
+      return published();
+    }
   if (state === 'mv' && (await outsideZone(spot, fetcher))) return null;
-  if (['rp', 'mv', 'nw'].includes(state)) return publishedValue(point, fetcher);
+  if (['rp', 'mv', 'nw'].includes(state)) return published();
   return state === 'sn'
     ? saxonyValue(point, fetcher, 'building')
     : brandenburgWithPast(point, fetcher);
@@ -952,7 +964,13 @@ export async function findPlots({
   return {
     cards: all.length,
     candidates,
-    errors: [...list.errors, ...portal.errors, ...errors],
+    errors: [
+      ...list.errors,
+      ...noCards('Kleinanzeigen', list),
+      ...portal.errors,
+      ...noCards('immobilo.de', portal),
+      ...errors,
+    ],
   };
 }
 
@@ -978,18 +996,6 @@ export function samePlots(cards) {
       ...(ages.length ? { age_days: Math.max(...ages) } : {}),
     };
   });
-}
-
-// Hesse and Lower Saxony have closed their value services before; ask once before searching.
-async function closedService(offer, fetcher) {
-  if (!['he', 'ni'].includes(offer.state)) return null;
-  const at = offer.point ?? { lat: offer.latitude, lon: offer.longitude };
-  try {
-    await buildingValue(offer.state, toUTM(at, zoneOf(offer.state)), fetcher);
-    return null;
-  } catch (e) {
-    return closedNote(e, 'Kataster/Richtwert', offer.state);
-  }
 }
 
 export async function checkPlots(
@@ -1034,20 +1040,31 @@ export async function checkPlots(
     };
     const matches = [];
     let floor = null;
-    const closed = await closedService(offer, fetcher);
-    if (closed) {
-      const faults = textFaults(offer);
-      const verdict = faults.length ? 'REJECT' : 'UNKNOWN';
-      candidates.push({ offer, matches, verdict, reasons: [closed, ...faults] });
-      return;
-    }
     try {
-      for (const parcels of (await findParcels(offer, fetcher)).slice(0, 12)) {
-        const [parcel] = parcels;
-        const spot = centre([parcel]);
-        const value = await buildingValue(offer.state, spot, fetcher);
-        if (value) matches.push({ parcel, parcels, spot, value });
-      }
+      const found = (await findParcels(offer, fetcher)).slice(0, 12);
+      if (['he', 'ni'].includes(offer.state)) {
+        // One request per advert to the public value page: parcels close together share it.
+        const local = found.filter((parcels) => !otherPlace(offer, parcels));
+        const near = local.length ? local : found;
+        const spots = near.map((parcels) => centre([parcels[0]]));
+        if (spots.some(([x, y]) => Math.hypot(x - spots[0][0], y - spots[0][1]) > 500)) {
+          const reason =
+            'Mehrere Flurstücke dieser Größe an verschiedenen Stellen: Flurstück erfragen.';
+          candidates.push({ offer, matches, verdict: 'UNKNOWN', reasons: [reason] });
+          return;
+        }
+        const value = near.length && (await buildingValue(offer.state, spots[0], fetcher));
+        if (value)
+          matches.push(
+            ...near.map((parcels, i) => ({ parcel: parcels[0], parcels, spot: spots[i], value })),
+          );
+      } else
+        for (const parcels of found) {
+          const [parcel] = parcels;
+          const spot = centre([parcel]);
+          const value = await buildingValue(offer.state, spot, fetcher);
+          if (value) matches.push({ parcel, parcels, spot, value });
+        }
       const here = matches.filter((m) => !otherPlace(offer, m.parcels));
       if (here.length === 1) {
         const [m] = here;
@@ -1071,10 +1088,21 @@ export async function checkPlots(
           fetcher,
         );
     } catch (e) {
-      errors.push({ url, error: String(e.message || e).slice(0, 200) });
+      const closed = closedNote(e, 'Kataster/Richtwert', offer.state);
+      if (closed) {
+        const faults = textFaults(offer);
+        const verdict = faults.length ? 'REJECT' : 'UNKNOWN';
+        candidates.push({ offer, matches: [], verdict, reasons: [closed, ...faults] });
+      } else errors.push({ url, error: String(e.message || e).slice(0, 200) });
       return;
     }
-    candidates.push({ offer, matches, ...judgePlot({ offer, matches, budget_eur, floor }) });
+    const judged = judgePlot({ offer, matches, budget_eur, floor });
+    if (matches.some((m) => m.value.source))
+      judged.reasons = [
+        ...judged.reasons,
+        'Richtwert von grundradar.de, nicht amtlich: vor dem Kauf bestätigen.',
+      ];
+    candidates.push({ offer, matches, ...judged });
   };
   // Three at a time: every plot asks several state services in turn.
   const queue = [...details.pages];

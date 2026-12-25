@@ -354,6 +354,14 @@ export async function assertAllowed(raw) {
   if (!allowedByRobots(robot.text, u.pathname + u.search))
     throw closed(`${u.hostname} schließt diesen Abruf über robots.txt aus.`);
 }
+// Downloads past fetchPublic obey robots.txt and put a refusing host on the same list.
+export async function fetchData(url, init) {
+  await assertAllowed(url);
+  const answer = await fetch(url, init);
+  if ([401, 403, 429].includes(answer.status))
+    refuse(new URL(answer.url || url).hostname, `HTTP ${answer.status}`);
+  return answer;
+}
 function isMarketplace(u) {
   return /(^|\.)(kleinanzeigen|immobilienscout24|immowelt)\.de$/.test(u.hostname);
 }

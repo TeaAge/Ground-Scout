@@ -282,7 +282,7 @@ export function comparisonOf(o) {
   if (o.value_eur_m2)
     return against(
       o.value_eur_m2,
-      `dem Richtwert ${num(o.value_eur_m2)} €/m² (${o.parcel_doubt ? 'Flurstück unsicher' : 'Flurstück'})`,
+      `dem Richtwert ${num(o.value_eur_m2)} €/m² (${o.value_source ? `${o.value_source}, nicht amtlich, Punkt der Anzeige` : o.parcel_doubt ? 'Flurstück unsicher' : 'Flurstück'})`,
     );
   const mixed = mixedUse(o);
   if (mixed) {
@@ -335,6 +335,7 @@ export function hintsOf(o) {
   const said = `${o.title} ${o.text ?? ''}`;
   return [
     ...courtHints(o),
+    o.stale && `alter Stand (zuletzt gelesen ${o.seen_at})`,
     /verpachtet|pachtvertrag|\bpächter/i.test(said) && 'verpachtet: Laufzeit und Kündigung prüfen',
     /teilfläche|teilstück|noch (?:zu )?(?:vermess|abzutrenn|teil)/i.test(said) &&
       'Teilfläche: Teilung offen',

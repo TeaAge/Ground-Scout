@@ -1,5 +1,6 @@
 // Reads many plot sources in one run, merges the offers and checks what the data allows.
 // A start price or a court value is never treated as a price one can buy at.
+import { neighbourPostcode, postalLocation } from './geography.mjs';
 import {
   addCourtDetails,
   applyCourt,
@@ -8,6 +9,8 @@ import {
   judgeCourtPackages,
   judgeCourtParking,
   PACKAGE,
+  UNREAD_COURT,
+  unreadCourt,
 } from './court-details.mjs';
 import { notForBuilding, plotFaults } from './court-plots.mjs';
 import { SOURCES, reader, zvnowDetail } from './market-sources.mjs';
@@ -22,7 +25,7 @@ import {
   localValues,
   districtsOf,
 } from './market-compare.mjs';
-import { checkPlots, exactSize, namedParcels, textFaults } from './plot-finder.mjs';
+import { checkPlots, exactSize, namedParcels, textFaults, publishedValue } from './plot-finder.mjs';
 import { quantile } from './live-offers.mjs';
 
 import { investSection, nearMissLines } from './near-miss.mjs';
@@ -35,6 +38,7 @@ export const MARKET = {
   // Upper bound for every official service (they are run by the states) and run.
   checks_per_state: 20,
   values_per_state: 40,
+  point_values: 60,
   garden_checks: 20,
   district_lookups: 200,
   // Below the yardstick by this much, or the advert is not worth a first look.
@@ -133,7 +137,8 @@ export function kindOf({ title: head, text: body, category, location }) {
 
 // Many adverts carry a rate per square metre in the price field, or only the first of two sums.
 const SQM = String.raw`\s*(?:\/|je|pro)\s*(?:m²|m2\b|qm\b|Quadratmeter)`;
-const AMOUNT = String.raw`(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d{1,2}|-))?`;
+// A dot before one or two last digits is a decimal point, before three a thousands mark.
+const AMOUNT = String.raw`(?<!\d[.,]?)(\d{1,3}(?:\.\d{3})+|\d+)(?:(?:,|\.(?=\d{1,2}(?!\d)))(\d{1,2}|-))?`;
 const RATE = new RegExp(
   String.raw`${AMOUNT}\s*(?:\.\.\.\s*)?(?:€|EUR|Euro)${SQM}|€\s*${AMOUNT}${SQM}`,
   'gi',
@@ -212,6 +217,19 @@ export function priceCheck(o) {
 // The advert itself rules out a house, so a building-land value must not be applied.
 const NO_BUILDING =
   /nicht\s+bebaubar|baulich\s+nicht\s+(?:mehr\s+)?nutzbar|stellplatzbaulast|grünfläche|gartenland|landwirtschaftliche[sn]?\s+(?:grundstück|fläche|nutzfläche)/i;
+// What the land looked like or was used as does not undo a right to build that the advert names.
+const BEFORE_BUILDING = /gartenland|grünfläche/i;
+const LOOKS_ONLY = /früher|bisher|bislang|ehemals|derzeit|zurzeit|aktuell|lageplan/i;
+const BUILD_RIGHT =
+  /bauvorbescheid(?![^.]{0,60}(?:abgelehnt|negativ|nicht))|§\s?34|(?<!\p{L})(?:darf|kann)(?!\p{L})(?:(?!(?<!\p{L})(?:nicht|kein))[^!?]){0,120}?(?<!\p{L})bebaut/iu;
+function saysNoBuilding(said) {
+  if (!NO_BUILDING.test(said)) return false;
+  if (!BUILD_RIGHT.test(said)) return true;
+  const past = said.replace(new RegExp(BEFORE_BUILDING, 'gi'), (word, at) =>
+    LOOKS_ONLY.test(said.slice(Math.max(0, at - 90), at)) ? ' ' : word,
+  );
+  return NO_BUILDING.test(past);
+}
 const BUILDING_LAND =
   /bauland|bauplatz|baugrundstück|baureif|baugebiet|baulücke|wohnbau|(?<!nicht )bebaubar|baugenehmigung|bauvorbescheid/i;
 
@@ -328,7 +346,7 @@ export function whyUnchecked(o) {
     return 'Richtwert fehlt: nur Ort bekannt, Lage des Flurstücks offen.';
   if (o.source === 'hlg') return 'Ab-Preis eines Baugebiets, kein bestimmter Platz.';
   if (notForBuilding(o.title)) return 'Laut Titel kein Bauplatz.';
-  if (NO_BUILDING.test(`${o.title} ${o.text}`))
+  if (saysNoBuilding(`${o.title} ${o.text}`))
     return 'Laut Text kein Bauland: kein Bauland-Richtwert angesetzt.';
   if (!o.state || !o.latitude) return 'Richtwert fehlt: Ort nicht zugeordnet.';
   if (!MARKET.value_states.includes(o.state))
@@ -501,6 +519,7 @@ export function applyCheck(o, c, today) {
     ...(c.value_area_m2 != null ? { value_area_m2: c.value_area_m2 } : {}),
     ...(m?.slope_pct != null ? { slope_pct: m.slope_pct } : {}),
   });
+  if (o.reasons.some((r) => CLOSED.test(r))) delete o.checked_at;
   return o;
 }
 
@@ -534,6 +553,7 @@ export async function scanMarket({
   earlier = [],
   earlier_court = [],
   earlier_at = null,
+  earlier_budget = null,
   today = new Date().toISOString().slice(0, 10),
   log = () => {},
 } = {}) {
@@ -575,11 +595,34 @@ export async function scanMarket({
       );
     }
     errors.push(...read.errors);
-    all.push(...land.map(({ land: _, ...o }) => ({ ...priceCheck(o), kind: kindOf(o) })));
+    all.push(
+      ...land.map(({ land: _, ...o }) => ({ ...priceCheck(o), kind: kindOf(o), seen_at: today })),
+    );
   }
+  // A source that failed is no empty market: its offers of the last runs stay, marked as old.
+  const down = new Set(
+    results
+      .filter(({ rows, read }) => !rows.length || read.errors.some((e) => !e.limit))
+      .map(({ name }) => name),
+  );
+  const listed = new Set(all.map((o) => o.url));
+  const age = (day) => (Date.parse(today) - Date.parse(day)) / 86_400_000;
+  for (const old of [...earlier, ...earlier_court]) {
+    const seen_at = old.seen_at ?? earlier_at;
+    if (!down.has(old.source) || listed.has(old.url) || !(age(seen_at) <= MARKET.reuse_days))
+      continue;
+    listed.add(old.url);
+    all.push({ ...old, kind: kindOf(old), seen_at, stale: true });
+    stats[old.source].stale = (stats[old.source].stale ?? 0) + 1;
+  }
+  const over = (o) => /^\d{4}-\d\d-\d\d/.test(o.deadline ?? '') && o.deadline.slice(0, 10) < today;
+  all.splice(0, all.length, ...all.filter((o) => !over(o)));
   // Fuller sources come first, so their entry is the one that stays.
   const order = Object.keys(SOURCES);
-  all.sort((a, b) => order.indexOf(a.source) - order.indexOf(b.source));
+  all.sort(
+    (a, b) =>
+      Boolean(a.stale) - Boolean(b.stale) || order.indexOf(a.source) - order.indexOf(b.source),
+  );
   // Offers without a named price are kept and shown as "Preis erfragen".
   const within = (o) =>
     o.price_kind === 'anfrage' || (o.price_eur > 0 && o.price_eur <= budget_eur);
@@ -617,7 +660,7 @@ export async function scanMarket({
       faults: faultsOf(o),
     });
   }
-  const reused = takeOver(offers, earlier, { earlier_at, today });
+  const reused = takeOver(offers, earlier, { earlier_at, today, earlier_budget, budget_eur });
   if (reused) log(`${reused} frühere Prüfergebnisse übernommen`);
   const perState = {};
   const checkable = offers.filter((o) => !o.checked_at && !whyUnchecked(o));
@@ -649,6 +692,7 @@ export async function scanMarket({
       o.reasons = ['Von der Bauplatzprüfung nicht erfasst (Titel, Größe oder Verkaufsart).'];
   for (const o of offers.filter((x) => x.kind === 'garage')) judgeGarage(o, budget_eur);
   if (lookups) {
+    await pointValues(offers, { fetcher, pauseMs, errors, today, log });
     await gardenChecks(offers, { budget_eur, fetcher, pauseMs, errors, today, log });
     await localValues(offers, { fetcher, pauseMs, errors, today, log });
     await districtsOf(offers, { fetcher, pauseMs: 400, errors, log });
@@ -674,7 +718,13 @@ export async function scanMarket({
 export function courtParking(all, offers, budget_eur) {
   const lots = new Map(all.filter(isParkingLot).map((o) => [caseOf(o) ?? o.url, o]));
   const order = ['nur bis Höchstgebot', 'abgelehnt', 'nicht prüfbar'];
-  const rows = [...lots.values()].map((o) => judgeCourtParking(o, { budget_eur }));
+  // Flaws named in the advert count as doubts, like the warnings of the court.
+  const rows = [...lots.values()].map((o) =>
+    judgeCourtParking(
+      { ...o, faults: [...new Set([...(o.faults ?? []), ...faultsOf(o)])] },
+      { budget_eur },
+    ),
+  );
   const byURL = new Map(rows.map((r) => [r.url, r]));
   for (const o of offers) {
     const row = byURL.get(o.url);
@@ -737,6 +787,8 @@ export function finishOffers(offers) {
     const out = CLAIM_ONLY.test(`${o.title} ${o.text}`) ? NO_TITLE : noAccess(o) ? NO_WAY : null;
     if (out) Object.assign(o, { status: 'abgelehnt', max_price_eur: null, reasons: [out] });
     applyCourt(o);
+    if (o.kind === 'garage' && unreadCourt(o) && /Höchst/.test(o.status))
+      Object.assign(o, { status: 'nicht prüfbar', max_price_eur: null, reasons: [UNREAD_COURT] });
     const hammer = expectedHammer(o);
     delete o.compare;
     if (hammer) o.expected_hammer = hammer;
@@ -759,8 +811,14 @@ export function finishOffers(offers) {
   return offers;
 }
 
+// A smaller budget moves the lower bound of the list down with it.
+const courtRange = (budget_eur) => [
+  Math.min(MARKET.court_above_eur[0], budget_eur),
+  MARKET.court_above_eur[1],
+];
+
 export function courtAbove(all, budget_eur) {
-  const [from, to] = MARKET.court_above_eur;
+  const [from, to] = courtRange(budget_eur);
   const list = all.filter(
     (o) =>
       ['zvg-pilot', 'zvnow'].includes(o.source) &&
@@ -774,7 +832,7 @@ export function courtAbove(all, budget_eur) {
     .sort((a, b) => (a.deadline ?? '9999').localeCompare(b.deadline ?? '9999'));
 }
 
-function courtSection(list) {
+function courtSection(list, budget_eur) {
   if (!list.length) return [];
   const rows = list.slice(0, MARKET.court_shown).map((o) => {
     const lapsed = /Wertgrenzen laut Quelle weggefallen/.test(o.note ?? '');
@@ -790,7 +848,7 @@ function courtSection(list) {
     return `| ${o.deadline ?? '–'} | [${safe(o.title).slice(0, 80)}](${o.url}) | ${safe(o.location)} | ${euro(o.price_eur)} | ${o.area_m2 ? num(o.area_m2) : '–'} | ${limit(0.5)} | ${limit(0.7)} | ${safe(hints)} |`;
   });
   return [
-    `## Zwangsversteigerungen mit Verkehrswert ${euro(MARKET.court_above_eur[0])} bis ${euro(MARKET.court_above_eur[1])}: Zuschlag darunter möglich`,
+    `## Zwangsversteigerungen mit Verkehrswert ${courtRange(budget_eur).map(euro).join(' bis ')}: Zuschlag darunter möglich`,
     `${list.length} Termine${list.length > rows.length ? `, gezeigt ${rows.length} (alle in daten.json)` : ''}. Kein Höchstpreis: Der Wert des Loses ist ungeprüft. Im ersten Termin gibt es unter 5/10 keinen Zuschlag (§ 85a ZVG), unter 7/10 kann ein Gläubiger ihn verhindern (§ 74a ZVG). Gezählt wird das Bargebot samt bestehen bleibender Rechte. Ob es ein wiederholter Termin ohne diese Grenzen ist, steht hier nur, wenn die Quelle es nennt.`,
     [
       '| Termin | Angebot | Ort | Verkehrswert | m² | 5/10 | 7/10 | Hinweis |',
@@ -814,8 +872,11 @@ const KEPT = [
   'value_asked_at',
   'checked_at',
 ];
+const CLOSED = /Dienst sperrt/;
 // The same address at the same price and size: its earlier result still holds for a month.
-export function takeOver(offers, earlier, { earlier_at, today }) {
+export function takeOver(offers, earlier, { earlier_at, today, earlier_budget, budget_eur }) {
+  // Highest prices depend on the budget: under another one everything is judged again.
+  const rejudge = Boolean(earlier_budget && budget_eur && earlier_budget !== budget_eur);
   const known = new Map(earlier.map((o) => [o.url, o]));
   let count = 0;
   for (const o of offers) {
@@ -835,13 +896,82 @@ export function takeOver(offers, earlier, { earlier_at, today }) {
     const fresh = (day) =>
       day && (Date.parse(today) - Date.parse(day)) / 86_400_000 <= MARKET.reuse_days;
     if (fresh(asked)) Object.assign(o, { value_asked_at: asked, local_value: old.local_value });
-    if (!fresh(checked)) continue;
+    if (fresh(old.point_asked_at)) Object.assign(o, pointFields(old));
+    // A closed service is no result: the next run asks again.
+    if (rejudge || !fresh(checked) || old.reasons?.some((r) => CLOSED.test(r))) continue;
     for (const key of KEPT) if (old[key] !== undefined) o[key] = old[key];
     o.checked_at = checked;
     reopen(o);
     count++;
   }
   return count;
+}
+
+const pointFields = (o) =>
+  Object.fromEntries(
+    ['point_asked_at', 'value_eur_m2', 'value_source', 'parcel_doubt']
+      .filter((key) => o[key] !== undefined)
+      .map((key) => [key, o[key]]),
+  );
+
+const PRICED_KINDS = ['fest', 'start', 'mindest', 'verkehrswert'];
+export const POINT_DOUBT =
+  'Richtwert am Punkt der Anzeige (grundradar.de, nicht amtlich, vor Kauf bestätigen), Flurstück und genaue Lage offen.';
+// Where no parcel could be checked in Hesse or Lower Saxony, the zone at the advert's own
+// coordinates gives a rough yardstick. A postcode centre says nothing about a plot.
+export async function pointValues(
+  offers,
+  { fetcher, pauseMs, errors, today, log = () => {}, limit = MARKET.point_values },
+) {
+  const known = (o) => {
+    const code = /\b\d{5}\b/.exec(o.location ?? '')?.[0];
+    const centre = code && (postalLocation(code) ?? neighbourPostcode(code));
+    return o.latitude != null && !(centre && Math.abs(centre.latitude - o.latitude) < 1e-4);
+  };
+  const open = offers.filter(
+    (o) =>
+      ['he', 'ni'].includes(o.state) &&
+      ['bauplatz', 'sonstiges'].includes(o.kind) &&
+      PRICED_KINDS.includes(o.price_kind) &&
+      o.price_eur > 0 &&
+      o.area_m2 >= 100 &&
+      o.status !== 'abgelehnt' &&
+      !o.checked_at &&
+      !o.point_asked_at &&
+      !o.value_eur_m2 &&
+      o.source !== 'hlg' &&
+      !notForBuilding(o.title) &&
+      !saysNoBuilding(`${o.title} ${o.text}`) &&
+      !CLAIM_ONLY.test(`${o.title} ${o.text}`) &&
+      known(o),
+  );
+  log(`Richtwert am Punkt für ${Math.min(open.length, limit)} Angebote`);
+  for (const [i, o] of open.slice(0, limit).entries()) {
+    if (i && pauseMs) await new Promise((r) => setTimeout(r, Math.max(pauseMs, 2000)));
+    try {
+      const value = await publishedValue({ lat: o.latitude, lon: o.longitude }, fetcher);
+      o.point_asked_at = today;
+      if (value)
+        Object.assign(o, {
+          value_eur_m2: value.eur_m2,
+          value_source: 'grundradar.de',
+          parcel_doubt: POINT_DOUBT,
+        });
+    } catch (e) {
+      errors.push({
+        source: 'grundradar.de',
+        url: o.url,
+        error: String(e.message || e).slice(0, 200),
+      });
+      if (e.code === 'BLOCKED') return;
+    }
+  }
+  if (open.length > limit)
+    errors.push({
+      source: 'grundradar.de',
+      limit: true,
+      error: `Grenze von ${limit} je Lauf erreicht: ${open.length - limit} Angebote ohne Richtwert.`,
+    });
 }
 
 export function markNew(offers, earlier) {
@@ -889,6 +1019,7 @@ function row(o, median) {
       ? `erwarteter Zuschlag ${euro(o.expected_hammer.eur)} (${euro(o.expected_hammer.low_eur)} bis ${euro(o.expected_hammer.high_eur)}, ${o.expected_hammer.cases} Fälle, ${AUCTION_RESULTS.source}; nur verkaufte Lose gezählt, eher zu hoch)`
       : null,
     o.note,
+    o.stale ? `alter Stand (zuletzt gelesen ${o.seen_at})` : null,
     ...(o.lease ? leaseLines(o.lease) : []),
     o.parcel_doubt,
     ...courtHints(o),
@@ -900,6 +1031,15 @@ function row(o, median) {
   return `| ${o.is_new ? 'NEU, ' : ''}${o.status} | [${safe(o.title).slice(0, 90)}](${o.url}) | ${safe(o.location)} | ${priceCell(o)} | ${o.area_m2 ? num(o.area_m2) : '–'} | ${o.eur_m2 != null ? num(o.eur_m2) : '–'} | ${o.max_price_eur ? euro(o.max_price_eur) : '–'} | ${safe(hints.join('; '))} |`;
 }
 const table = (list, medians) => [HEAD, ...list.map((o) => row(o, medians[o.kind]))].join('\n');
+
+// Meets the rule at the price asked (or the bid standing), not only below it.
+export const passedAtPrice = (o) =>
+  /^(?:besteht|nur bis Höchst)/.test(o.status ?? '') &&
+  o.max_price_eur >= Math.max(o.price_eur ?? 0, o.bid_eur ?? 0);
+export const PASSED_NOTE =
+  'Erfüllen die Regel zum genannten Preis. Gegenprüfung nötig, vorher keine Empfehlung; ein Start- oder Verkehrswert ist kein Kaufpreis.';
+export const passedLine = (o) =>
+  `- [${safe(o.title).slice(0, 80)}](${o.url}) (${safe(o.location) || '?'}): ${priceCell(o)}, ${o.status} ${euro(o.max_price_eur)}${o.stale ? `, alter Stand (${o.seen_at})` : ''}. Gegenprüfung nötig.`;
 
 export function marketMarkdown(
   {
@@ -920,7 +1060,7 @@ export function marketMarkdown(
     ...invest.near,
     ...nearMissLines(
       offers
-        .filter((o) => !invest.urls.has(o.url) && o.max_price_eur)
+        .filter((o) => !invest.urls.has(o.url) && o.max_price_eur && !passedAtPrice(o))
         .map((o) => ({
           ...o,
           verdict: /Höchst/.test(o.status) ? 'BID_LIMIT' : 'REJECT',
@@ -955,6 +1095,9 @@ export function marketMarkdown(
   return [
     `# Grundstücksmarkt bis ${euro(budget_eur)}`,
     `${offers.length} Angebote nach Entdoppelung. Ein niedriger Preis je m² ist nur ein Anlass zum Nachsehen: Zufahrt, Baurecht, Zustand und Verkaufsstand sind ungeprüft.`,
+    '## Bestanden',
+    PASSED_NOTE,
+    offers.filter(passedAtPrice).map(passedLine).join('\n') || 'Keines.',
     '## Zuerst ansehen',
     'Nur feste Preise mit sicherer Fläche und ohne bekanntes K.-o., nach Abstand zum Vergleichswert. Keine Empfehlung: Zufahrt, Zustand, Baurecht und Verkaufsstand sind ungeprüft.',
     firstLook(offers.filter((o) => !invest.urls.has(o.url))),
@@ -982,7 +1125,7 @@ export function marketMarkdown(
           table(soonest, medians),
         ]
       : []),
-    ...courtSection(court_above),
+    ...courtSection(court_above, budget_eur),
     ...(asking.length ? ['## Preis erfragen', table(asking, medians)] : []),
     ...(unclear.length
       ? ['## Preis unklar (nicht als auffällig gewertet)', table(unclear, medians)]

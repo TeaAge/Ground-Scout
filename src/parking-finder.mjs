@@ -1,5 +1,5 @@
 // Garages and parking spaces for sale, judged by the rent and the monthly fee named in the advert.
-import { clean, deNumber } from './core.mjs';
+import { clean, deNumber, withoutNoLeasehold } from './core.mjs';
 import { classifiedCards, classifiedOffer, classifiedURL, readPages } from './live-offers.mjs';
 import { DECISION_RULE, evaluateInvestmentModel } from './investment-models.mjs';
 
@@ -32,15 +32,32 @@ export const parkingPages = (pages = 3) =>
     ),
   );
 
-const MONEY = String.raw`(\d{1,3}(?:[.,]\d{2})?)(?:,-+)?\s*(?:€|eur\b|euro\b)`;
+const MONEY = String.raw`(\d{1,2}\.\d{3}|\d{1,4}(?:[.,]\d{2})?)(?:,-+)?\s*(?:€|eur\b|euro\b)`;
 const amount = (text) => {
   const n = deNumber(text);
   return Number.isFinite(n) ? n : null;
 };
+// A sum per year, said before the amount ("Jahresmiete") or after it ("im Jahr").
+const YEARLY_AFTER =
+  /^\s*(?:netto|brutto|kalt)?\s*(?:(?:\/|pro|im|je|per)\s*jahr(?!\p{L})|jährlich|p\.\s?a\.)/iu;
+const YEARLY_BEFORE =
+  /jahres-?(?:netto|brutto)?-?(?:kalt|grund)?-?(?:miet|pacht|ertrag|einnahm)|jährlich/i;
+const perYear = (text, m) => {
+  const end = m.index + m[0].length;
+  const head = text
+    .slice(Math.max(0, m.index - 25), end)
+    .split(/[.;!?]\s/)
+    .at(-1);
+  return (
+    YEARLY_AFTER.test(text.slice(end, end + 25)) ||
+    (YEARLY_BEFORE.test(head) && !/^\s*(?:\/|pro|im|je)?\s*(?:monat|mtl)/i.test(text.slice(end)))
+  );
+};
 const first = (text, patterns, min, max) => {
   for (const pattern of patterns)
     for (const m of text.matchAll(new RegExp(pattern, 'gi'))) {
-      const n = amount(m[1]);
+      const sum = amount(m[1]);
+      const n = sum != null && perYear(text, m) ? Math.round((sum / 12) * 100) / 100 : sum;
       if (n != null && n >= min && n <= max) return n;
     }
   return null;
@@ -87,7 +104,7 @@ export function parkingTerms(offer) {
     units,
     rent_eur_month: rent && rent * times,
     fee_eur_month: fee && fee * times,
-    leased_land: LEASED_LAND.test(text),
+    leased_land: LEASED_LAND.test(withoutNoLeasehold(text)),
   };
 }
 
@@ -197,10 +214,27 @@ export async function findParking({
       .filter((p) => p.value)
       .map((p) => ({ url: p.url ?? p.value.url, read_at: today, advert: p.value })),
   ];
+  // A list or advert that could not be read is no sale: keep what was read before, marked as old.
+  const listed = lists.pages.some((p) => p.value.length);
+  const errors = [...lists.errors, ...details.errors];
+  if (!listed && !lists.errors.length)
+    errors.push({ url: 'Kleinanzeigen', error: 'Keine Anzeigen erkannt (Seitenaufbau prüfen).' });
+  const failed = !listed || lists.errors.length > 0;
+  const got = new Set(adverts.map((x) => x.url));
+  const unread = new Set(details.errors.map((e) => e.url));
+  const kept = [...seen.values()].filter(
+    (x) =>
+      !got.has(x.url) &&
+      (failed || unread.has(x.url)) &&
+      (x.advert ?? x.row).price_eur <= budget_eur,
+  );
   const order = ['besteht', 'nur bis Höchstpreis', 'nicht prüfbar', 'abgelehnt'];
-  const offers = adverts
+  const offers = [...adverts, ...kept]
     .filter((x) => x.row || x.advert.price_eur)
-    .map((x) => x.row ?? judgeParking(x.advert, { budget_eur }))
+    .map((x) => {
+      const { stale_since: _, ...row } = x.row ?? judgeParking(x.advert, { budget_eur });
+      return kept.includes(x) ? { ...row, stale_since: x.read_at } : row;
+    })
     .filter((o) => order.includes(o.verdict))
     .sort(
       (a, b) =>
@@ -212,21 +246,33 @@ export async function findParking({
     read: details.pages.length,
     reused: old.length,
     unread: Math.max(0, fresh.length - PARKING_DETAIL_LIMIT),
-    adverts,
+    adverts: [...adverts, ...kept],
+    stale: kept.length,
     offers,
-    errors: [...lists.errors, ...details.errors],
+    errors,
   };
 }
 
 const eur = (n) => (n == null ? '–' : `${Math.round(n).toLocaleString('de-DE')} €`);
 const pct = (n) => (n == null ? '–' : `${n.toFixed(1).replace('.', ',')} %`);
 
-export function parkingMarkdown({ cards, read, reused = 0, unread = 0, offers, errors }) {
+export function parkingMarkdown({
+  cards,
+  read,
+  reused = 0,
+  unread = 0,
+  stale = 0,
+  offers,
+  errors,
+}) {
   const priced = offers.filter((o) => o.rent_eur_month);
   return [
     '# Stellplätze und Garagen zum Vermieten',
     '',
     `${cards} Angebote gefunden, ${read} Anzeigen gelesen, ${reused} aus dem letzten Lauf übernommen, ${unread} nicht gelesen, ${priced.length} nennen eine Miete.`,
+    ...(stale
+      ? [`${stale} Anzeigen stammen aus einem früheren Lauf (alter Stand, nicht neu gelesen).`]
+      : []),
     '',
     `Regel: im Plan mindestens ${DECISION_RULE.base_irr_min_pct} % im Jahr nach Steuern, im schlechten Fall mindestens ${DECISION_RULE.stress_irr_min_pct} %. Gerechnet wird mit Verkauf nach zehn Jahren zum Kaufpreis, ohne Wertzuwachs.`,
     '',
@@ -234,7 +280,7 @@ export function parkingMarkdown({ cards, read, reused = 0, unread = 0, offers, e
     '| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |',
     ...priced.map(
       (o) =>
-        `| ${o.verdict} | [${o.title.replace(/[|[\]]/g, ' ').slice(0, 70)}](${o.url}) | ${o.location} | ${eur(o.price_eur)} | ${eur(o.rent_eur_month)} | ${eur(o.fee_eur_month)} | ${eur(o.capital_eur)} | ${pct(o.base_irr_pct)} | ${pct(o.stress_irr_pct)} | ${eur(o.max_price_eur)} |`,
+        `| ${o.verdict}${o.stale_since ? ` (alter Stand ${o.stale_since})` : ''} | [${o.title.replace(/[|[\]]/g, ' ').slice(0, 70)}](${o.url}) | ${o.location} | ${eur(o.price_eur)} | ${eur(o.rent_eur_month)} | ${eur(o.fee_eur_month)} | ${eur(o.capital_eur)} | ${pct(o.base_irr_pct)} | ${pct(o.stress_irr_pct)} | ${eur(o.max_price_eur)} |`,
     ),
     '',
     `${offers.length - priced.length} Anzeigen ohne genannte Miete stehen in daten.json.`,

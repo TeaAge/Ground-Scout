@@ -32,6 +32,7 @@ const found = await scanMarket({
   check: Number(values.check),
   earlier,
   earlier_court: earlierCourt,
+  earlier_budget: last?.budget_eur,
   earlier_at: last ? (last.scanned_at ?? statSync(data).mtime.toISOString().slice(0, 10)) : null,
   log: (line) => console.error(line),
 });

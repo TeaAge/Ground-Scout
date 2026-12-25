@@ -1,7 +1,15 @@
 // The three lists worth acting on, on one page.
 import { courtHints } from './court-details.mjs';
 import { firstLookList, hintsOf } from './market-compare.mjs';
-import { askBack, packageLines, PARKING_HEAD, parkingRow } from './market-scan.mjs';
+import {
+  askBack,
+  packageLines,
+  PARKING_HEAD,
+  parkingRow,
+  passedAtPrice,
+  passedLine,
+  PASSED_NOTE,
+} from './market-scan.mjs';
 import { investSection, nearMisses } from './near-miss.mjs';
 
 const safe = (s) =>
@@ -45,7 +53,7 @@ export function marketShort(
     ...invest.near_list,
     ...nearMisses(
       offers
-        .filter((o) => !invest.urls.has(o.url) && o.max_price_eur)
+        .filter((o) => !invest.urls.has(o.url) && o.max_price_eur && !passedAtPrice(o))
         .map((o) => ({ ...o, verdict: /Höchst/.test(o.status) ? 'BID_LIMIT' : 'REJECT' })),
     ),
   ].slice(0, 8);
@@ -53,6 +61,9 @@ export function marketShort(
   return [
     `# Kurzliste${scanned_at ? ` (Stand ${scanned_at})` : ''}`,
     'Keine Empfehlung: Zufahrt, Zustand, Baurecht und Verkaufsstand sind ungeprüft. Verkehrs- und Startwerte sind keine Kaufpreise.',
+    '## Bestanden',
+    PASSED_NOTE,
+    offers.filter(passedAtPrice).map(passedLine).join('\n') || 'Keine.',
     ...table(
       'Zuerst ansehen',
       first.map((o) => row(o, hintsOf(o))),

@@ -197,6 +197,8 @@ test('court garages get a highest bid, measured against the legal limits', () =>
   const garage = (extra, a = {}) =>
     lot('g', {
       title: 'Garage: ',
+      // The court's page has been read.
+      court: courtFacts({ text: '' }),
       state: 'nw',
       price_eur: 7000,
       appraisal: { rent_eur_month: 150, let_now: false, ...a },

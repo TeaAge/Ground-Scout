@@ -364,13 +364,17 @@ const LEASE_WORDS =
   /Garagen|Stellpl|Kleingart|Gartengrundstück|Erholung|Bungalow|Datsche|Lauben|Erbbau|Fremdeigentum|Mobilfunk|Funkmast|Trafo|Werbe(?:tafel|anlage|fläche)/i;
 const LEASE_RENT =
   /(?:Jahres(?:netto|brutto)?(?:kalt)?(?:pacht|miete)|(?:Pacht|Miet)einnahmen|Erbbauzins)(?!\s*mtl)([^\d€]{0,60}?)(€|EUR)?\s*(\d{1,3}(?:\.\d{3})+|\d+)(?:,(?:\d\d|[–-]))?\s*(€|EUR)?/gi;
+const PER_MONTH = /^\s*(?:netto|brutto|kalt|warm)?\s*(?:\/|pro|je|im)?\s*(?:mtl|monat)/i;
 // The yearly rent the text names; monthly amounts and numbers without a currency do not count.
 export function leaseRent(text) {
-  for (const m of String(text ?? '').matchAll(LEASE_RENT))
-    if ((m[2] || m[4]) && !/mtl|monatlich/i.test(m[1])) return Number(m[3].replace(/\./g, ''));
+  for (const m of String(text ?? '').matchAll(LEASE_RENT)) {
+    const after = m.input.slice(m.index + m[0].length, m.index + m[0].length + 30);
+    if ((m[2] || m[4]) && !/mtl|monatlich/i.test(m[1]) && !PER_MONTH.test(after))
+      return Number(m[3].replace(/\./g, ''));
+  }
   return null;
 }
-const EAST = ['be', 'bb', 'mv', 'sn', 'st', 'th'];
+const EAST = ['be', 'br', 'mv', 'sn', 'st', 'th'];
 export function leaseDeal({ text, limit_eur, state }) {
   const said = String(text ?? '').replace(/\s+/g, ' ');
   const rent = LEASE_WORDS.test(said) ? leaseRent(said) : null;

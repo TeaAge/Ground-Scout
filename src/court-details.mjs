@@ -1,5 +1,6 @@
 // The court's own description stands in the source of the object page of zvg-pilot, not in the
 // feed. Only facts and fixed notes are kept: the text itself can name persons.
+import { withoutNoLeasehold } from './core.mjs';
 import { evaluateAuctionGarage, AUCTION_GARAGE_SCHEMA } from './auction-garages.mjs';
 import { freeArea, reader } from './market-sources.mjs';
 import { fetchPublic } from './network.mjs';
@@ -119,7 +120,7 @@ function loads(text) {
       found.ko.push(KO.baulast);
     else found.warnings.push('Baulast genannt: Inhalt prüfen.');
   }
-  if (/(?<!kein\s)erbbau(?!zins\s+nicht)/i.test(text)) found.ko.push(KO.leasehold);
+  if (/erbbau(?!zins\s+nicht)/i.test(withoutNoLeasehold(text))) found.ko.push(KO.leasehold);
   return found;
 }
 
@@ -358,8 +359,16 @@ export function judgeCourtParking(o, { budget_eur }) {
   if (!max_bid_eur) return end('abgelehnt', 'Kein Gebot erfüllt die Regel.');
   if (!lapsed && max_bid_eur < value * 0.5)
     return end('abgelehnt', 'Höchstgebot unter der 5/10-Grenze.');
+  // Flaws named in the advert and an unread page stand in the way of a bid, not of a rejection.
+  if (o.faults?.length) return end('nicht prüfbar', ...o.faults);
+  if (unreadCourt(o)) return end('nicht prüfbar', UNREAD_COURT);
   return end('nur bis Höchstgebot');
 }
+
+export const UNREAD_COURT = 'Gerichtstext nicht gelesen.';
+// Without the court's page neither encumbrances nor shares are known.
+export const unreadCourt = (o) =>
+  (o.source === 'zvg-pilot' && !o.court) || (o.source === 'zvnow' && !o.text);
 
 // What the court says is put onto the offer; applying it twice changes nothing.
 export function applyCourt(o) {

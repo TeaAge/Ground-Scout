@@ -1011,3 +1011,8 @@ export function assessLand(input) {
     };
   });
 }
+
+// "Kein Erbbaurecht" and "erbbaufrei" say the opposite of the word they contain.
+const NO_LEASEHOLD =
+  /(?:(?<!\p{L})(?:kein(?:e[rsmn]?|erlei)?|ohne)\s+(?:(?:bestehende|eingetragene)[rsn]?\s+)?(?:erbbau|erbpacht)\p{L}*)|(?:erbbau|erbpacht)\p{L}*frei\p{L}*|(?:erbbau|erbpacht)\p{L}*\s+(?:besteht|bestehen|ist|liegt)\s+nicht(?:\s+(?:vor|vorhanden|eingetragen))?/giu;
+export const withoutNoLeasehold = (text) => String(text ?? '').replace(NO_LEASEHOLD, ' ');
