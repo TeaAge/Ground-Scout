@@ -31,6 +31,7 @@ import {
   COURT_FEES_MIN_EUR,
   evaluateLand,
   leaseDeal,
+  thinLease,
   leaseLines,
 } from './auction-land.mjs';
 import { lapsedSection } from './lapsed-lots.mjs';
@@ -1446,9 +1447,22 @@ export function repeatHints(offers, sales) {
   }
 }
 
+// Building land may be worth its price whatever the present rent.
+function tooLittleRent(o) {
+  const thin =
+    o.kind !== 'bau' && thinLease({ text: `${o.title} ${o.text}`, limit_eur: o.price_eur });
+  return thin
+    ? `Boden unter fremden Lauben oder Garagen: nur ${thin.rent_eur_year} € Pacht im Jahr, ${String(thin.share_pct).replace('.', ',')} % des Preises.`
+    : null;
+}
+
 export function finishOffers(offers, sales) {
   for (const o of offers) {
-    const out = CLAIM_ONLY.test(`${o.title} ${o.text}`) ? NO_TITLE : noAccess(o) ? NO_WAY : null;
+    const out = CLAIM_ONLY.test(`${o.title} ${o.text}`)
+      ? NO_TITLE
+      : noAccess(o)
+        ? NO_WAY
+        : tooLittleRent(o);
     if (out) Object.assign(o, { status: 'abgelehnt', max_price_eur: null, reasons: [out] });
     applyCourt(o);
     if (o.area_m2 && oddValue(o)) o.area_odd = true;

@@ -384,6 +384,8 @@ export const LEASE_SALES = {
   // Roughly what still bears the 9 % after tax; an approximation, not a calculation per lot.
   bearable: 6,
   min_rent_share: 0.1,
+  // Below this the rent does not even pay for keeping the ground safe.
+  thin_rent_share: 0.03,
 };
 const LEASE_WORDS =
   /Garagen|Stellpl|Kleingart|Gartengrundstück|Erholung|Bungalow|Datsche|Lauben|Erbbau|Fremdeigentum|Mobilfunk|Funkmast|Trafo|Werbe(?:tafel|anlage|fläche)/i;
@@ -399,6 +401,17 @@ export function leaseRent(text) {
   }
   return null;
 }
+// Ground under other people's huts or garages earns its rent and nothing else. Where the rent
+// is far too small for the asked price, the lot says so instead of staying silent.
+const USERS_OWN =
+  /General(?:pacht|zwischenpacht)|(?:Aufbauten|Lauben|Garagen|Bungalows|Gebäude)[^.]{0,80}(?:Eigentum der (?:Pächter|Nutzer|Mieter)|Fremdeigentum)/i;
+export function thinLease({ text, limit_eur }) {
+  const said = String(text ?? '').replace(/\s+/g, ' ');
+  const rent = LEASE_WORDS.test(said) && USERS_OWN.test(said) ? leaseRent(said) : null;
+  if (!rent || !(limit_eur > 0) || rent >= limit_eur * LEASE_SALES.thin_rent_share) return null;
+  return { rent_eur_year: rent, share_pct: Math.round((rent / limit_eur) * 1000) / 10 };
+}
+
 const EAST = ['be', 'br', 'mv', 'sn', 'st', 'th'];
 export function leaseDeal({ text, limit_eur, state }) {
   const said = String(text ?? '').replace(/\s+/g, ' ');

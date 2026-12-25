@@ -568,9 +568,11 @@ export async function thuringianParcel(asked, spot, fetcher, code) {
   // Number, Flur and size together mean one parcel, so the first hit ends the search. With less,
   // a second parcel of that number may lie further out: the near squares are all read first.
   const certain = asked.section && asked.area_m2 && !asked.soft;
+  // A lot of one parcel names that parcel's size: number and size together also mean one.
+  const fits = (p) => p && asked.area_m2 && near(p.area_m2, asked.area_m2);
   const found = new Map();
   let last = null;
-  for (const tile of tilesAround(spot, certain ? 2 : 1)) {
+  for (const tile of tilesAround(spot, asked.area_m2 ? 2 : 1)) {
     // A little wider than the grid, so that a parcel on the line is whole.
     const { text } = await fetcher(parcelsURL('th', tile, TILE_M / 2 + 10), REGISTER);
     if (!/FeatureCollection/.test(text ?? '')) throw new Error('Kataster nicht lesbar');
@@ -578,7 +580,7 @@ export async function thuringianParcel(asked, spot, fetcher, code) {
       if (p.number === asked.number && (!code || p.district === code))
         found.set(`${p.district}|${p.section}|${p.number}`, p);
     last = pickParcel([...found.values()], asked, { spot });
-    if (certain && last.parcel) return last;
+    if (last.parcel && (certain || fits(last.parcel))) return last;
   }
   return last;
 }

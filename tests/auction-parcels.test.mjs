@@ -231,4 +231,8 @@ test('Thuringia: squares of one grid are read from the address outwards', async 
   const loose = { district: 'Musterdorf', section: null, number: '1592', area_m2: null };
   assert.ok((await thuringianParcel(loose, spot, fetcher)).parcel);
   assert.equal(asked.length, 9);
+  asked.length = 0;
+  // The size of a lot of one parcel ends the search like a size said for the parcel.
+  await thuringianParcel({ ...loose, area_m2: 3929, soft: true }, spot, fetcher);
+  assert.ok(asked.length < 9);
 });

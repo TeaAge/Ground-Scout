@@ -14,6 +14,7 @@ import {
   parseLandList,
   premiumPct,
   leaseDeal,
+  thinLease,
   leaseLines,
   leaseRent,
 } from '../src/auction-land.mjs';
@@ -206,4 +207,14 @@ test('a court lot pays no notary: at least 200 € instead of 450 €', () => {
   const court = evaluateLand({ ...small, premium_pct: 0, fees_min_eur: COURT_FEES_MIN_EUR });
   assert.equal(house.base.capital_eur - court.base.capital_eur, 250);
   assert.ok(court.max_purchase_price_eur > house.max_purchase_price_eur);
+});
+
+test('says so where the rent of ground under foreign huts is far too small', () => {
+  const text =
+    'Kleingartenanlage mit 11 Parzellen, über einen Generalpachtvertrag verpachtet. Jahrespacht: ca. € 52,- Mindestgebot: € 7.000,–';
+  assert.deepEqual(thinLease({ text, limit_eur: 7000 }), { rent_eur_year: 52, share_pct: 0.7 });
+  // A fair rent, own garages and a leased field are other cases.
+  assert.equal(thinLease({ text, limit_eur: 1000 }), null);
+  assert.equal(thinLease({ text: 'Garagen vermietet. Jahresmiete: € 52', limit_eur: 7000 }), null);
+  assert.equal(thinLease({ text: 'Acker. Jahrespacht: € 94', limit_eur: 17500 }), null);
 });
