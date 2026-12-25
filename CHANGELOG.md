@@ -4,6 +4,7 @@ Neueste Änderungen zuerst. Ältere Prüfberichte liegen in [docs/archiv](docs/a
 
 ## Investitionssuche für kleine Budgets
 
+- Neuer Befehl `npm run market` (`src/market-sources.mjs`, `src/market-scan.mjs`): liest zehn Grundstücksquellen in einem Lauf, entdoppelt sie, sortiert Häuser aus und prüft Bauplätze mit genauer Fläche gegen den amtlichen Richtwert. Start-, Mindest- und Gerichtswerte sowie Erbbaurecht zählen nicht als Kaufpreis; jede Quelle steht mit Zahlen und Fehlern im Bericht.
 - Behoben: `npm run option` hielt Miet- und Pachtangebote (etwa „ab 350 €/Monat“) für Verkäufe.
 - Behoben: `npm run forest` brach ab, wenn nur die Baumartenkarte nicht lesbar war. Höhe und Masse werden jetzt trotzdem gemessen.
 - Bauplatzsuche: Anzeigen mit einem über 120 Tage alten Katalogstand gelten als vermutlich verkauft und heißen „nicht prüfbar“ statt „knapp“.

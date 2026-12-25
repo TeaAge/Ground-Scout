@@ -1,0 +1,275 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  assess,
+  isHouse,
+  kindOf,
+  markNew,
+  marketMarkdown,
+  mergeOffers,
+  scanMarket,
+} from '../src/market-scan.mjs';
+import {
+  LANDS,
+  SOURCES,
+  bimaOffers,
+  diiaDetail,
+  diiaList,
+  hlgCards,
+  immoweltCards,
+  lgsaCards,
+  marktCards,
+  offer,
+  ohneMaklerCards,
+  pilotOffers,
+  reader,
+  sueddeutscheCards,
+  zvnowArea,
+  zvnowCards,
+} from '../src/market-sources.mjs';
+
+const AT = 'https://example.test/';
+
+test('DIIA: start price stays a start price, the running bid and dealer limit are kept', () => {
+  const [lot] = diiaList(
+    `<ul><li class="object-list-item" id="object-1"><h2><a href="./?loadObjectId=1">Waldfläche</a></h2>
+    <div>Zuschlag am 12.01.2027 ab 11:00 Uhr</div><ul><li>Grundstücksgröße: 2.009 m²</li></ul>
+    <span class="postal-code">14621</span> <span class="locality">Musterdorf</span>
+    <span>1.200 EUR Startpreis</span><span>1.600 EUR Höchstgebot</span></li></ul>`,
+    AT,
+  );
+  assert.deepEqual(
+    [lot.price_eur, lot.price_kind, lot.bid_eur, lot.area_m2, lot.deadline, lot.state],
+    [1200, 'start', 1600, 2009, '2027-01-12', 'br'],
+  );
+  assert.equal(
+    diiaDetail('<main>Das Objekt steht nur für inländische Händler zur Verfügung.</main>')
+      .dealers_only,
+    true,
+  );
+  assert.throws(() => diiaList('<p></p>', AT), /nicht erkannt/);
+});
+
+test('BImA: sales and yearly leases, no flats for rent', () => {
+  const item = (id, extra) => ({ id, attributes: { offer_id: id, title: 'Grundstück', ...extra } });
+  const offers = bimaOffers(
+    {
+      meta: { total: 3 },
+      data: [
+        item('1', {
+          commercialization_type: 'BUY',
+          property_type: 'buy_site',
+          display_price: 9000,
+          display_price_attribute_name: 'buy_price',
+          display_area: 800,
+          display_area_attribute_name: 'plot_area',
+          city: 'Musterdorf',
+          postcode: '39164',
+          federal_state: 'sachsen_anhalt',
+        }),
+        item('2', {
+          commercialization_type: 'LEASE',
+          display_price: 100,
+          display_price_attribute_name: 'lease_per_year',
+        }),
+        item('3', { commercialization_type: 'RENT', property_type: 'rent_apartment' }),
+      ],
+    },
+    AT,
+  );
+  assert.deepEqual(
+    offers.map((o) => [o.price_eur, o.price_kind, o.area_m2]),
+    [
+      [9000, 'fest', 800],
+      [100, 'pacht_jahr', null],
+    ],
+  );
+});
+
+test('LGSA and HLG cards', () => {
+  const [lot] = lgsaCards(
+    `<a class="grundstueckTeaser" href="/x/1/"><div class="text"><h3 class="titel">Forstfläche</h3>
+    <div class="ort">06917 Musterdorf</div><div><strong>Fläche: </strong>13.761 m² Wald<br>
+    <strong>Kaufpreis: </strong>Gebotsverfahren; Mindestgebot 11.600,00 €</div></div></a>`,
+    AT,
+  );
+  assert.deepEqual([lot.price_eur, lot.price_kind, lot.area_m2], [11600, 'mindest', 13761]);
+  const [plot] = hlgCards(
+    `<div class="line_bottom"><a href="${AT}#objekt,BG1"></a><h2>Wohngebiet »A«</h2>
+    <p><strong>36219 Musterdorf</strong></p><p>Bauplätze ab:</p><p>536 m²</p><p>Preise ab:</p>
+    <p>41,00 €/m²</p></div>`,
+  );
+  assert.deepEqual([plot.price_eur, plot.area_m2, plot.postcode], [21976, 536, '36219']);
+});
+
+test('portals: immowelt, sueddeutsche, ohne-makler, markt', () => {
+  const [iw] = immoweltCards(
+    `<div data-testid="serp-core-classified-card-testid"><a href="${AT}expose/a?x=1"
+    title="Grundstück zum Kauf - Musterdorf - 4.700 € - 6.520 m² Grundstück"></a>
+    <div data-testid="cardmfe-description-box-address">Ortsteil, Musterdorf (02943)</div></div>`,
+    AT,
+  );
+  assert.deepEqual(
+    [iw.price_eur, iw.area_m2, iw.postcode, iw.url],
+    [4700, 6520, '02943', `${AT}expose/a`],
+  );
+  const [sz] = sueddeutscheCards(
+    `<div class="js-serp-item"><button class="js-bookmark-btn" data-id="GWHS8Q" data-title="Acker"
+    data-url="/immobilien/a" data-price="15.990,00 €" data-space="8.081" data-address="83125 Musterdorf">
+    </button><p class="js-show-more-item">Ein Zuschlag ist gegebenenfalls schon ab 11.193 € möglich.</p></div>`,
+    'https://immobilienmarkt.sueddeutsche.de/suche/x',
+  );
+  assert.equal(sz.url, 'https://immobilienmarkt.sueddeutsche.de/immobilien/a');
+  // A broker advert for a forced sale shows a court value, not a price.
+  assert.equal(sz.price_kind, 'verkehrswert');
+  assert.match(sz.note, /ab 11\.193 €/);
+  const [om] = ohneMaklerCards(
+    `<a data-om-id="1" data-om-type="SELL" href="/immobilie/1/"><span class="text-primary-500">9.000 €</span>
+    <h4>Grundstück</h4><span> 32257 Musterdorf </span><div title="Grundstücksfläche">659m²</div></a>`,
+    AT,
+  );
+  assert.deepEqual([om.price_eur, om.area_m2, om.postcode], [9000, 659, '32257']);
+  const item = (category, title, price) =>
+    `<li class="clsy-c-result-list-item"><div class="clsy-c-result-list-item__date">Gestern, 08:00</div>
+    <h2><a href="${AT}a/1/">${title}</a></h2><span class="clsy-visually-hidden">2 Bilder, Kategorie: ${category}</span>
+    <div class="clsy-c-result-list-item__price-amount">${price}</div>
+    <div class="clsy-c-result-list-item__location">85540&#160;Musterdorf</div></li>`;
+  const cards = marktCards(
+    item('Freizeitgrundstücke', 'Garten 400 m²', '1.200 €') + item('Wohnungen', 'Wohnung', '900 €'),
+    AT,
+  );
+  assert.deepEqual(
+    cards.map((c) => [c.land, c.price_eur, c.area_m2, c.age]),
+    [
+      [true, 1200, 400, 1],
+      [false, 900, null, 1],
+    ],
+  );
+});
+
+test('court lists: zvnow and zvg-pilot give court values, houses are left out', () => {
+  const card = (slug, title) =>
+    `<a href="/zwangsversteigerungen/${slug}-07952-x.a1"><p class="truncate">${title}</p>
+    <p class="truncate">Musterdorf, Sachsen</p><time datetime="2027-03-16T09:00:00.000Z"></time>
+    <p class="font-bold">3.300 € </p></a>`;
+  const [plot, house] = zvnowCards(card('a', 'unbebautes Grundstück') + card('b', 'Wohnhaus'), AT);
+  assert.deepEqual(
+    [plot.price_eur, plot.price_kind, plot.postcode, plot.deadline, plot.land, house.land],
+    [3300, 'verkehrswert', '07952', '2027-03-16', true, false],
+  );
+  assert.equal(zvnowArea('<html><body><div>Grundstück<b>2.880 m²</b></div></body></html>'), 2880);
+  const lots = pilotOffers(
+    [
+      {
+        slug: 's',
+        objektart: 'unbebautes Grundstück',
+        plz: '04178',
+        ort: 'Musterstadt',
+        bundesland: 'sachsen',
+        verkehrswertCent: 1200000,
+        grundstueckQm: '612.00',
+        termin: '2027-01-05T09:00:00.000Z',
+      },
+      { slug: 't', objektart: 'Einfamilienhaus', verkehrswertCent: 100 },
+    ],
+    '2026-12-25',
+  );
+  assert.deepEqual(
+    lots.map((o) => [o.price_eur, o.area_m2, o.price_kind, o.state]),
+    [[12000, 612, 'verkehrswert', 'sn']],
+  );
+});
+
+test('what is no price: leasehold, placeholder, bids', () => {
+  const kind = (text, price_eur, area_m2 = 500) =>
+    offer({ title: 'Grundstück', text, price_eur, area_m2 }).price_kind;
+  assert.equal(kind('Erbbaurecht', 3000), 'erbbau');
+  assert.equal(kind('', 390, 2800), 'unklar');
+  assert.equal(kind('Gegen Mindestgebot', 5000), 'mindest');
+  assert.equal(kind('Versteigerung im Juni', 5000), 'start');
+  assert.equal(kind('ruhig', 5000), 'fest');
+});
+
+test('houses out, kinds from the title first', () => {
+  assert.equal(isHouse({ title: 'Grundstück mit saniertem Einfamilienhaus' }), true);
+  assert.equal(isHouse({ title: 'Wohnhausruine' }), true);
+  assert.equal(isHouse({ title: 'Bauplatz für Ihr Einfamilienhaus' }), false);
+  assert.equal(isHouse({ title: 'Wiese zwischen Wohnhäusern' }), false);
+  assert.equal(kindOf({ title: 'Garten am Waldrand' }), 'garten');
+  assert.equal(kindOf({ title: 'Unbebautes Grundstück', text: 'mit Garage' }), 'sonstiges');
+});
+
+const make = (source, url, extra) =>
+  offer({
+    source,
+    url,
+    title: 'Bauplatz',
+    location: '39164 Musterdorf',
+    price_eur: 9000,
+    ...extra,
+  });
+
+test('the same land on two sources is one offer', () => {
+  const merged = mergeOffers([
+    make('bima', 'u1', { area_m2: 837 }),
+    make('markt', 'u2', { area_m2: 837, price_eur: 9500 }),
+    make('markt', 'u3', { area_m2: 600 }),
+    make('markt', 'u4', { area_m2: 600, price_eur: 8000 }),
+  ]);
+  assert.deepEqual(
+    merged.map((o) => o.url),
+    ['u1', 'u3', 'u4'],
+  );
+  assert.deepEqual(merged[0].also, ['u2']);
+  assert.equal(markNew(merged, [{ url: 'u2' }])[0].is_new, false);
+});
+
+test('a start price never passes; the limit leaves room for the auction fee', () => {
+  const found = { verdict: 'MAX_BID', max_price_eur: 11785, reasons: [] };
+  const lot = make('diia', 'https://www.diia.de/1', { price_eur: 1200, price_kind: 'start' });
+  assert.deepEqual(
+    [assess(lot, found).status, assess(lot, found).max_price_eur],
+    ['nur bis Höchstgebot', 10000],
+  );
+  assert.equal(assess({ ...lot, bid_eur: 12000 }, found).status, 'abgelehnt');
+  assert.equal(assess({ ...lot, faults: ['Außenbereich.'] }, found).status, 'nicht prüfbar');
+});
+
+test('one failing source stays visible and does not stop the run; a refusal ends a source', async () => {
+  let calls = 0;
+  const fetcher = async (url) => {
+    calls++;
+    if (url.includes('refused')) throw new Error('HTTP 403');
+    return { text: '' };
+  };
+  const found = await scanMarket({
+    fetcher,
+    pauseMs: 0,
+    check: 5,
+    checker: async () => ({ candidates: [], errors: [] }),
+    sources: {
+      lgsa: async (read) => {
+        await read.get(`${AT}refused/1`, () => []);
+        await read.get(`${AT}refused/2`, () => []);
+        return [];
+      },
+      bima: async () => {
+        throw new Error('kaputt');
+      },
+      markt: async () => [make('markt', 'm1', { area_m2: 837, land: true })],
+    },
+  });
+  assert.equal(calls, 1);
+  assert.equal(found.offers.length, 1);
+  assert.equal(found.stats.lgsa.errors, 1);
+  assert.match(
+    marketMarkdown(found),
+    /Quelle abgebrochen[\s\S]*kaputt|kaputt[\s\S]*Quelle abgebrochen/,
+  );
+});
+
+test('every source reader is wired to a state list', () => {
+  assert.equal(LANDS.length, 16);
+  assert.equal(Object.keys(SOURCES).length, 10);
+  assert.equal(typeof reader('x').get, 'function');
+});

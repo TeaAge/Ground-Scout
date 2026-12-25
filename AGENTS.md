@@ -122,6 +122,14 @@ npm run landuse -- --budget 25000
 
 Ergebnis in `ergebnis/landnutzung/`. „Nebenverdienst möglich“ ist keine Kapitalanlage: Nach bezahlter eigener Arbeit bleibt keine Rendite.
 
+Viele Grundstücksquellen in einem Lauf (DIIA, BImA, Landgesellschaften, Zwangsversteigerungen, Portale; entdoppelt, Bauplätze mit genauer Fläche gegen den amtlichen Richtwert; rund 5 Minuten, höchstens einmal am Tag):
+
+```bash
+npm run market -- --budget 25000
+```
+
+Ergebnis in `ergebnis/markt/`. Start-, Mindest- und Gerichtswerte sind keine Kaufpreise. Von immowelt wird je Land nur die erste Seite gelesen (weiter blättert die Seite nur per Skript), ihre Exposés sind gesperrt (403). Ein niedriger Preis je m² ist nur ein Anlass zum Nachsehen.
+
 Jede Suche schreibt in ihren eigenen Ordner. Unabhängige Suchen können gleichzeitig laufen.
 
 ## Tägliche Suche
