@@ -5,6 +5,7 @@ import { courtHints } from './court-details.mjs';
 import { lapsedSection } from './lapsed-lots.mjs';
 import { firstLookList, hintsOf } from './market-compare.mjs';
 import {
+  afterSaleSection,
   askBack,
   packageLines,
   PARKING_HEAD,
@@ -93,6 +94,7 @@ export function marketShort(found, runs = []) {
           ),
         ),
     ),
+    ...afterSaleSection(offers),
     '## Garagen und Stellplätze vor Gericht',
     parkingShort(court_parking),
     ...packageLines(court_packages),

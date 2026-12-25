@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { afterSale, collect, diiaEnded, repeatNote } from '../src/diia-sales.mjs';
 import {
   faultsOf,
   finishOffers,
@@ -520,7 +521,7 @@ test('court values above the budget are listed apart, without a highest price', 
 
 test('auction lots show what sold lots paid above the limit', () => {
   const lot = (price_eur, extra) => ({
-    ...make('diia', 'https://www.diia.de/x', { price_eur }),
+    ...make('bima', 'https://www.dga-ag.de/x', { price_eur }),
     price_kind: 'start',
     ...extra,
   });
@@ -680,4 +681,89 @@ test('DIIA: the running bid and a correction replace the start price', () => {
     diiaDetail('<main>x</main><script>var jsStartwertN = 1500; var bidExists = false;</script>'),
   );
   assert.deepEqual(untouched, { price_eur: 1500 });
+});
+
+const ENDED = (items) =>
+  `<ol><li><h1><div>Auktion am 03. Dezember 2026</div></h1></li>${items
+    .map(
+      ([n, size, plz, start, end], i) =>
+        `<li class="object-list-item" id="object-${n}"><h2><a href="./?loadObjectId=${n}">Waldfläche ${i}</a></h2>
+        <span class="all-copy">486-00${i}</span><ul><li>Grundstücksgröße: ${size} m²</li></ul>
+        <div><span class="postal-code">${plz}</span> <span class="locality">Musterdorf</span>, Sachsen-Anhalt</div>
+        <span>${start} EUR Startpreis</span>${end}</li>`,
+    )
+    .join('')}</ol>`;
+const HAMMER = '<span>10 Gebote - Zugeschlagen 1.300 EUR Höchstgebot von 0AB1C2D3</span>';
+
+test('DIIA ended lots: results, unsold ones as offers, repeats and no bidder code', () => {
+  const lots = diiaEnded(
+    ENDED([
+      [1, '2.910', '14669', 400, HAMMER],
+      [2, '2.472', '06466', 800, '<span>Ohne Gebot</span>'],
+      [3, '634', '45549', 100, '<span>Neu freigegeben</span>'],
+    ]),
+  );
+  assert.deepEqual(
+    lots.map((l) => [l.status, l.sold_eur, l.bids, l.area_m2, l.state, l.auction_date]),
+    [
+      ['verkauft', 1300, 10, 2910, 'st', '2026-12-03'],
+      ['ohne Gebot', null, 0, 2472, 'st', '2026-12-03'],
+      ['neu freigegeben', null, 0, 634, 'st', '2026-12-03'],
+    ],
+  );
+  assert.ok(!JSON.stringify(lots).includes('0AB1C2D3'));
+  assert.throws(() => diiaEnded('<p></p>'), /nicht erkannt/);
+
+  const ledger = collect({}, lots);
+  const [left, ...more] = afterSale(ledger, { today: '2026-12-25' });
+  assert.equal(more.length, 0);
+  assert.deepEqual([left.price_eur, left.price_kind, left.postcode], [800, 'start', '06466']);
+  assert.match(left.note, /Nachverkauf möglich, beim Auktionshaus erfragen/);
+  assert.equal(afterSale(ledger, { today: '2027-03-01' }).length, 0);
+
+  const running = (n, postcode, area_m2, price_eur) => ({
+    url: `https://www.diia.de/?loadObjectId=${n}`,
+    postcode,
+    area_m2,
+    price_eur,
+    deadline: '2027-01-12',
+  });
+  // Running again under a new number: merged into the running lot.
+  assert.equal(
+    afterSale(ledger, { today: '2026-12-25', running: [running(9, '06466', 2480, 400)] }).length,
+    0,
+  );
+  assert.match(repeatNote(running(9, '06466', 2480, 400), ledger), /800 € angeboten, nicht/);
+  assert.match(repeatNote(running(8, '14669', 2910, 200), ledger), /1\.300 € zugeschlagen/);
+  assert.equal(repeatNote(running(8, '14669', 3000, 200), ledger), null);
+  collect(ledger, [{ ...lots[0], status: 'laufend' }]);
+  assert.equal(ledger.lots[1].status, 'verkauft');
+});
+
+test('DIIA hammer: measured by kind from eight sales, otherwise all kinds, else the old factor', () => {
+  const lot = (kind, sold_eur) => ({
+    kind,
+    status: sold_eur ? 'verkauft' : 'ohne Gebot',
+    start_eur: 1000,
+    sold_eur,
+    area_m2: 1000,
+  });
+  const lots = [
+    ...Array.from({ length: 8 }, () => lot('wald', 2000)),
+    lot('wald', null),
+    ...Array.from({ length: 3 }, () => lot('acker', 5000)),
+    lot('haus', 90_000),
+  ];
+  const offer = (kind) => ({
+    source: 'diia',
+    url: 'https://www.diia.de/x',
+    price_kind: 'start',
+    price_eur: 500,
+    kind,
+  });
+  const wood = expectedHammer(offer('wald'), lots);
+  assert.deepEqual([wood.eur, wood.cases, wood.offered, wood.basis], [1000, 8, 9, 'wald']);
+  const field = expectedHammer(offer('acker'), lots);
+  assert.deepEqual([field.cases, field.offered, field.basis], [11, 12, 'alle Arten']);
+  assert.equal(expectedHammer(offer('wald'), lots.slice(0, 5)).cases, 12);
 });

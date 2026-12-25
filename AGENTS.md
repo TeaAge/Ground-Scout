@@ -160,6 +160,8 @@ Gartenzonen (`gardens`, `market`): `src/garden-zone-list.json` hält alle amtlic
 
 Provision: Nennt der Text eine Käuferprovision, zählt sie zu den Kosten und senkt den Höchstpreis (`src/commission.mjs`; ohne Betrag 3,57 %). Von der Sparkasse werden die Exposés gelesen (höchstens 80 je Lauf, 2 s Pause, 30 Tage wiederverwendet). `src/land-values.json` hält Bauland- und Landwirtschaftswerte aus Thüringen und Brandenburg (Stand 01.01.2026, erneuert mit demselben Skript wie die Gartenzonen). Ein Bauplatz ohne Flurstück, der unter 60 % des niedrigsten Ortswerts liegt, ist nur eine Rückfrage wert: Außenbereich, Teilfläche und Ortsteil selbst prüfen.
 
+DIIA: Ein Abruf der beendeten Lose je Lauf; echte Zuschläge sammeln sich in `ergebnis/zuschlaege/diia.json` (nicht eingecheckt, Stand im Repo: `src/auction-sales.json`, ohne Adressen). Daraus kommen der erwartete Zuschlag, der Hinweis „Schon am … angeboten“ (gleiche PLZ, Fläche ±1 %) und „Ohne Gebot geblieben“ (60 Tage, Nachverkauf beim Haus erfragen).
+
 `npm run market -- --stored` bewertet die Angebote des letzten Laufs neu, ohne Netzabruf (nach einer Änderung am Werkzeug, beliebig oft).
 
 Jede Suche schreibt in ihren eigenen Ordner. Unabhängige Suchen können gleichzeitig laufen.
@@ -269,6 +271,8 @@ Bestanden heißt: am Angebotspreis NICHT SCHLECHT oder GUT.
 - Der Verkehrswert gemischter Flächen (Acker, Wiese, Gehölz) entspricht oft dem Wiesenwert. „Unter dem Ackerwert“ ist dann kein Abschlag.
 - Wiederholter Gerichtstermin ohne Wertgrenzen: Ein ebener Bauplatz in einem Dorf mit rund 500 Einwohnern (Verkehrswert 27 €/m², Richtwert 29 €/m²) galt einem Prüfer bei 22 % des Verkehrswerts knapp als `SCHLECHTES INVESTMENT` (55 %), bei 40 % klar (82 %), vertretbar rund 4 €/m². Grund: keine Käufer; das Neubaugebiet im selben Ort stand seit 1999 fast leer. Zuerst freie Bauplätze der Gemeinde zählen. Auch ohne Wertgrenzen kann der Gläubiger nach § 30 ZVG einstellen lassen. „Bauerwartungsland“ im Kataster nachsehen: In einem anderen Fall war es zur Hälfte Gehölz.
 - Gartenstück in einer Baulandzone am Stadtrand (280 €/m²) war laut Bebauungsplan Wald, Prüfer: `SCHLECHTES INVESTMENT` schon bei 3.000 € (70 %). Bei Auktions- und Gerichtslosen zählt der Baulandwert nur, wenn der Text Bauland sagt und das Kataster nicht widerspricht.
+- Ein 486-m²-Streifen mit „positivem Bauvorbescheid zur Zufahrt“ für 500 € Startpreis galt einem Prüfer bei jedem Preis als `SCHLECHTES INVESTMENT` (70 bis 97 %): Straßenböschung, kein Wohnhaus erlaubt, vorher für 3.500 € ohne Käufer.
+- Startpreise der DIIA sind keine Kaufpreise: Am 03.12.2026 gingen 13 von 20 Losen weg (3 ohne Gebot, 4 neu freigegeben), im Median zum 2,8-Fachen des Startpreises (1- bis 61-Fach). Die Faktoren stammen von kleinen Startpreisen; die beiden Lose ab 5.000 € Startpreis blieben ohne Zuschlag.
 
 ## Regeln
 

@@ -1,5 +1,14 @@
 // Reads many plot sources in one run, merges the offers and checks what the data allows.
 // A start price or a court value is never treated as a price one can buy at.
+import SALES from './auction-sales.json' with { type: 'json' };
+import {
+  AFTER_SALE,
+  afterSaleOpen,
+  collect,
+  measuredFor,
+  repeatNote,
+  runningLot,
+} from './diia-sales.mjs';
 import { centre, fromUTM, zoneOf } from './cadastre.mjs';
 import { COARSE, coarseNote, coarseSlopes, steep } from './coarse-slope.mjs';
 import { feeOf, lessFee } from './commission.mjs';
@@ -261,12 +270,44 @@ export const AUCTION_RESULTS = {
   all: { median: 1.24, low: 1.0, high: 1.8, cases: 23 },
   small: { limit_eur: 10_000, median: 1.8, low: 1.0, high: 2.67, cases: 12 },
 };
-export function expectedHammer(o) {
+// The collection of this machine counts once it knows more than the checked-in summary.
+export function salesLots(sales) {
+  const own = Object.values(sales?.lots ?? {})
+    .filter((l) => l.status && l.status !== 'laufend')
+    .map((l) => ({ ...l, kind: saleKind(l) }));
+  return own.length > SALES.diia.lots.length ? own : SALES.diia.lots;
+}
+export const saleKind = (l) => (isHouse(l) ? 'haus' : kindOf(l));
+
+// DIIA lots by their own measured results, the other houses by AUCTION_RESULTS.
+function diiaHammer(o, start, lots) {
+  const m = measuredFor(o.kind, lots);
+  if (!m) return null;
+  const at = (factor) => {
+    const sum = start * factor;
+    const step = sum < 1000 ? 10 : 100;
+    return Math.max(Math.round(sum / step) * step, o.bid_eur ?? 0);
+  };
+  return {
+    eur: at(m.median),
+    low_eur: at(m.low),
+    high_eur: at(m.high),
+    cases: m.cases,
+    offered: m.offered,
+    basis: m.basis,
+    ...(start > m.max_start_eur && { beyond_eur: m.max_start_eur }),
+    ...(m.eur_m2 && { sold_eur_m2: m.eur_m2 }),
+  };
+}
+
+export function expectedHammer(o, lots = SALES.diia.lots) {
   const auction = ['diia', 'bima', 'lgsa'].includes(o.source) || /dga-ag\.de/.test(o.url);
   if (!auction || !['start', 'mindest'].includes(o.price_kind) || !(o.price_eur > 0)) return null;
   const { small, all } = AUCTION_RESULTS;
   // The factors were measured against the reserve price, not against a running bid.
   const start = o.start_eur ?? o.price_eur;
+  const measured = o.source === 'diia' && diiaHammer(o, start, lots);
+  if (measured) return measured;
   const by = start <= small.limit_eur ? small : all;
   // Never below the bid that already stands.
   const at = (factor) => Math.max(Math.round((start * factor) / 100) * 100, o.bid_eur ?? 0);
@@ -704,14 +745,17 @@ export async function scanMarket({
   earlier_budget = null,
   today = new Date().toISOString().slice(0, 10),
   log = () => {},
+  // The collection of DIIA results, extended by this run.
+  sales = { lots: {} },
 } = {}) {
+  collect(sales, earlier.map(runningLot));
   const errors = [];
   const results = await Promise.all(
     Object.entries(sources).map(async ([name, load]) => {
       const read = reader(name, { fetcher, pauseMs });
       let rows = [];
       try {
-        rows = await load(read, { budget_eur, fetcher, pauseMs, earlier, today });
+        rows = await load(read, { budget_eur, fetcher, pauseMs, earlier, today, sales });
       } catch (e) {
         read.errors.push({ source: name, error: String(e.message || e).slice(0, 200) });
       }
@@ -780,7 +824,9 @@ export async function scanMarket({
     all.push({ ...old, kind: kindOf(old), seen_at, stale: true });
     stats[old.source].stale = (stats[old.source].stale ?? 0) + 1;
   }
-  const over = (o) => /^\d{4}-\d\d-\d\d/.test(o.deadline ?? '') && o.deadline.slice(0, 10) < today;
+  const over = (o) =>
+    (/^\d{4}-\d\d-\d\d/.test(o.deadline ?? '') && o.deadline.slice(0, 10) < today) ||
+    Boolean(o.aftersale && !afterSaleOpen(o.aftersale, today));
   for (const o of all.filter(over)) books.drop(o.source, 'termin', o, 'Termin vorbei.');
   all.splice(0, all.length, ...all.filter((o) => !over(o)));
   // Fuller sources come first, so their entry is the one that stays.
@@ -895,8 +941,11 @@ export async function scanMarket({
     beside: [...courtAbove(all, budget_eur), ...court_lapsed],
   });
   const court_packages = judgeCourtPackages(court_parking, all, { budget_eur });
-  finishOffers(offers);
-  finishOffers(beside);
+  collect(sales, all.map(runningLot));
+  const measured = salesLots(sales);
+  repeatHints(offers, sales);
+  finishOffers(offers, measured);
+  finishOffers(beside, measured);
   if (lookups) await coarseSlopeChecks(offers, { fetcher, pauseMs, errors, log });
   return {
     budget_eur,
@@ -1049,7 +1098,15 @@ const oddValue = (o) =>
   o.price_kind === 'verkehrswert' && o.price_eur > 0 && o.price_eur / o.area_m2 < ODD_M2;
 
 // What follows from the text and the yardsticks alone, without any request.
-export function finishOffers(offers) {
+export function repeatHints(offers, sales) {
+  for (const o of offers) {
+    const repeat = repeatNote(o, sales);
+    delete o.repeat;
+    if (repeat) o.repeat = repeat;
+  }
+}
+
+export function finishOffers(offers, sales) {
   for (const o of offers) {
     const out = CLAIM_ONLY.test(`${o.title} ${o.text}`) ? NO_TITLE : noAccess(o) ? NO_WAY : null;
     if (out) Object.assign(o, { status: 'abgelehnt', max_price_eur: null, reasons: [out] });
@@ -1062,7 +1119,7 @@ export function finishOffers(offers) {
     }
     if (o.kind === 'garage' && unreadCourt(o) && /Höchst/.test(o.status))
       Object.assign(o, { status: 'nicht prüfbar', max_price_eur: null, reasons: [UNREAD_COURT] });
-    const hammer = expectedHammer(o);
+    const hammer = o.aftersale ? null : expectedHammer(o, sales);
     delete o.compare;
     delete o.hammer_note;
     // A factor on the start price says nothing where the land is worth a multiple of it.
@@ -1301,6 +1358,26 @@ const priceCell = (o) => {
   const bids = o.bids ? `${o.bids} ${o.bids === 1 ? 'Gebot' : 'Gebote'}, ` : '';
   return `${euro(o.price_eur)} Gebotsstand (${bids}Start ${euro(o.start_eur)})`;
 };
+const hammerBasis = (h) =>
+  h.basis
+    ? `mittlere Hälfte; ${h.cases} von ${h.offered} DIIA-Losen verkauft, ${h.basis}${h.sold_eur_m2 ? `, Median ${num(h.sold_eur_m2)} €/m²` : ''}; gilt nur, wenn jemand bietet${h.beyond_eur ? `; verkauft wurde nur bis ${euro(h.beyond_eur)} Startpreis, hier unsicher` : ''}`
+    : `${h.cases} Fälle, ${AUCTION_RESULTS.source}; nur verkaufte Lose gezählt, eher zu hoch`;
+
+export function afterSaleSection(offers) {
+  const rows = offers.filter((o) => o.aftersale && o.status !== 'abgelehnt');
+  if (!rows.length) return [];
+  return [
+    '## Ohne Gebot geblieben',
+    `Startpreis der letzten Auktion, kein Kaufpreis. ${AFTER_SALE.note}`,
+    rows
+      .map(
+        (o) =>
+          `- [${safe(o.title).slice(0, 80)}](${o.url}) (${safe(o.location) || '?'}): Startpreis ${euro(o.price_eur)}${o.area_m2 ? `, ${num(o.area_m2)} m²` : ''}. ${o.note}`,
+      )
+      .join('\n'),
+  ];
+}
+
 function row(o, median) {
   const hints = [
     median && o.eur_m2 && o.price_kind === 'fest'
@@ -1319,8 +1396,9 @@ function row(o, median) {
     o.compare?.text,
     o.bid_eur ? `Höchstgebot bisher ${euro(o.bid_eur)}` : null,
     o.expected_hammer
-      ? `erwarteter Zuschlag ${euro(o.expected_hammer.eur)} (${euro(o.expected_hammer.low_eur)} bis ${euro(o.expected_hammer.high_eur)}, ${o.expected_hammer.cases} Fälle, ${AUCTION_RESULTS.source}; nur verkaufte Lose gezählt, eher zu hoch)`
+      ? `erwarteter Zuschlag ${euro(o.expected_hammer.eur)} (${euro(o.expected_hammer.low_eur)} bis ${euro(o.expected_hammer.high_eur)}, ${hammerBasis(o.expected_hammer)})`
       : null,
+    o.repeat,
     o.hammer_note,
     o.note,
     o.stale ? `alter Stand (zuletzt gelesen ${o.seen_at})` : null,
@@ -1415,6 +1493,7 @@ export function marketMarkdown(
     ...checkedSection(offers),
     ...lapsedSection({ budget_eur, offers, court_above, court_lapsed, court_parking }),
     ...askSection(offers),
+    ...afterSaleSection(offers),
     ...parkingSection(court_parking, court_packages),
     accountTable(stats),
     '## Mit amtlichem Richtwert bis zu einem Höchstpreis vertretbar',

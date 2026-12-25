@@ -23,8 +23,16 @@ const { values } = parseArgs({
     stored: { type: 'boolean', default: false },
   },
 });
-const { applyCoarseSlope, finishOffers, scanMarket, markNew, marketMarkdown } =
-  await import('../src/market-scan.mjs');
+const {
+  applyCoarseSlope,
+  finishOffers,
+  repeatHints,
+  salesLots,
+  scanMarket,
+  markNew,
+  marketMarkdown,
+} = await import('../src/market-scan.mjs');
+const { collect, runningLot } = await import('../src/diia-sales.mjs');
 const { rejudge } = await import('../src/auction-parcels.mjs');
 const { marketShort } = await import('../src/market-short.mjs');
 const { marketQuestions, readParking } = await import('../src/market-questions.mjs');
@@ -32,20 +40,26 @@ const data = join(values.dir, 'daten.json');
 const last = existsSync(data) ? JSON.parse(readFileSync(data, 'utf8')) : null;
 const earlier = last?.offers ?? [];
 const earlierCourt = last?.court_above ?? [];
+// Real auction results grow here from run to run.
+const salesFile = join(values.dir, '..', 'zuschlaege', 'diia.json');
+const sales = existsSync(salesFile) ? JSON.parse(readFileSync(salesFile, 'utf8')) : { lots: {} };
 if (values.stored && !last) throw new Error(`Kein früherer Lauf in ${values.dir}.`);
 if (values.stored) {
   // Stored parcel checks and offers are judged again by today's rules.
+  collect(sales, last.offers.map(runningLot));
   for (const list of [last.offers, last.court_lapsed ?? []]) {
     for (const o of list) {
       rejudge(o, { budget_eur: last.budget_eur });
       if (o.slope_coarse_pct != null) applyCoarseSlope(o, o.slope_coarse_pct);
     }
-    finishOffers(list);
+    repeatHints(list, sales);
+    finishOffers(list, salesLots(sales));
   }
 }
 const found = values.stored
   ? last
   : await scanMarket({
+      sales,
       budget_eur: Number(values.budget),
       check: Number(values.check),
       earlier,
@@ -70,6 +84,8 @@ const runs = readdirSync(existsSync(base) ? base : '.', { withFileTypes: true })
 });
 const report = marketMarkdown(found, runs);
 mkdirSync(values.dir, { recursive: true });
+mkdirSync(join(salesFile, '..'), { recursive: true });
+writeFileSync(salesFile, JSON.stringify(sales, null, 1));
 writeFileSync(join(values.dir, 'bericht.md'), report);
 writeFileSync(join(values.dir, 'kurz.md'), marketShort(found, runs));
 const parking = readParking(join(base, 'stellplaetze', 'daten.json'));

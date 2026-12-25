@@ -2,6 +2,7 @@
 // Page texts are data only. A refusal (401, 403, 429, captcha) ends the reading of that source.
 import { parseHTML } from 'linkedom';
 import { bimaPage } from './adapters.mjs';
+import { ENDED_URL, afterSale, collect, diiaEnded } from './diia-sales.mjs';
 import REGIONS from './classified-regions.json' with { type: 'json' };
 import { AMOUNT, clean, deNumber, wholeNumber, withoutNoLeasehold } from './core.mjs';
 import { appraisalOf, isUnitShare } from './court-details.mjs';
@@ -39,7 +40,7 @@ const STRICT = { robots_policy: 'respect' };
 const ONE_PAGE = { ...STRICT, detail: true };
 const REFUSED = /\b(?:401|403|429)\b|captcha/i;
 const AREA = new RegExp(String.raw`(?<![\d.,])(${AMOUNT})(?:,(\d+))?\s*(?:m²|m2\b|qm\b)`, 'i');
-const area = (text) => {
+export const sqm = (text) => {
   const m = AREA.exec(text ?? '');
   return m ? Number(`${wholeNumber(m[1])}.${m[2] ?? 0}`) || null : null;
 };
@@ -201,7 +202,7 @@ export function diiaList(html, url) {
         price_eur: money('Startpreis'),
         price_kind: 'start',
         bid_eur: money('Höchstgebot'),
-        area_m2: area(/Grundstücks(?:größe|fläche)\D{0,3}([\d.]+\s*m²)/.exec(text)?.[1]),
+        area_m2: sqm(/Grundstücks(?:größe|fläche)\D{0,3}([\d.]+\s*m²)/.exec(text)?.[1]),
         deadline: day ? `${day[3]}-${day[2]}-${day[1]}` : null,
       }),
     ];
@@ -310,7 +311,7 @@ export function lgsaCards(html, url) {
       state: 'st',
       price_eur: euro(price),
       price_kind: /Mindestgebot|Gebot|Orientierung/i.test(price) ? 'mindest' : 'fest',
-      area_m2: area(text),
+      area_m2: sqm(text),
     });
   });
 }
@@ -321,7 +322,7 @@ export function hlgCards(html) {
     const name = clean(el.querySelector('h2')?.textContent);
     if (!link || !name) return [];
     const text = clean(el.textContent);
-    const size = area(/Bauplätze ab:\s*([\d.]+\s*m²)/.exec(text)?.[1]);
+    const size = sqm(/Bauplätze ab:\s*([\d.]+\s*m²)/.exec(text)?.[1]);
     const rate = deNumber(/Preise ab:\s*([\d.,]+)\s*€\/m²/.exec(text)?.[1]);
     return [
       offer({
@@ -355,7 +356,7 @@ export function immoweltCards(html, url) {
         text: field('cardmfe-description-text-test-id'),
         location: field('cardmfe-description-box-address').replace(/^(.*)\((\d{5})\)$/, '$2 $1'),
         price_eur: euro(head),
-        area_m2: area(head),
+        area_m2: sqm(head),
       }),
     ];
   });
@@ -403,7 +404,7 @@ export function ohneMaklerCards(html, url) {
       title: a.querySelector('h4')?.textContent,
       location: pin?.textContent,
       price_eur: euro(a.querySelector('.text-primary-500')?.textContent),
-      area_m2: area(a.querySelector('[title="Grundstücksfläche"]')?.textContent),
+      area_m2: sqm(a.querySelector('[title="Grundstücksfläche"]')?.textContent),
     });
   });
 }
@@ -492,7 +493,7 @@ export function zvnowCards(html, url) {
 }
 
 export const zvnowArea = (html) =>
-  area(
+  sqm(
     /Grundstück(?:sfläche|sgröße)?\s*([\d.]+(?:,\d+)?\s*m²)/.exec(dom(html).body.textContent)?.[1],
   );
 
@@ -908,7 +909,7 @@ export function zfmAds(html, url) {
       state: sa ? 'st' : 'sn',
       price_eur: euro(field('price')),
       price_kind: /bieterverfahren|gebot/i.test(said) ? 'mindest' : null,
-      area_m2: area((ad.tags?.[1] ?? []).map(([, t]) => t).join(' ')),
+      area_m2: sqm((ad.tags?.[1] ?? []).map(([, t]) => t).join(' ')),
     });
   });
 }
@@ -1063,7 +1064,9 @@ const LGSA = 'https://www.lgsa.de/de/grundstuecke/';
 const HLG = 'https://www.wunschgrundstueck.de/webservices/cors_api/hlg.php';
 
 export const SOURCES = {
-  async diia(read) {
+  async diia(read, { sales = { lots: {} }, today = new Date().toISOString().slice(0, 10) } = {}) {
+    // One request for the ended lots: results for the collection and lots nobody bid on.
+    collect(sales, (await read.get(ENDED_URL, diiaEnded, { detail: true })) ?? []);
     const url = 'https://www.diia.de/?page=objectListRunning&thema=auctions';
     const lots = (await read.get(url, diiaList)) ?? [];
     for (const lot of lots) {
@@ -1074,7 +1077,7 @@ export const SOURCES = {
       lot.text = detail.text.slice(Math.max(0, at), Math.max(0, at) + 3000);
       applyBids(lot, detail);
     }
-    return lots;
+    return [...lots, ...afterSale(sales, { today, running: lots })];
   },
   async bima(read) {
     const offers = [];
@@ -1181,7 +1184,7 @@ export const SOURCES = {
       );
       if (!said) continue;
       const size = /Grundstück(?:sgröße|sfläche|sfläche von)?\D{0,40}?([\d.]+)\s*m²/.exec(said);
-      o.area_m2 = size ? Number(size[1].replaceAll('.', '')) : area(said);
+      o.area_m2 = size ? Number(size[1].replaceAll('.', '')) : sqm(said);
       o.text = duties(said).join(', ');
     }
     return offers;
