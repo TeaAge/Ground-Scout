@@ -801,3 +801,34 @@ test('DIIA hammer: measured by kind from eight sales, otherwise all kinds, else 
   assert.deepEqual([field.cases, field.offered, field.basis], [11, 12, 'alle Arten']);
   assert.equal(expectedHammer(offer('wald'), lots.slice(0, 5)).cases, 12);
 });
+
+test('a court value that is no round sum joins copies filed under another postcode', () => {
+  const court = (extra) => ({
+    source: 'zvg-pilot',
+    url: 'https://example.org/gericht',
+    title: 'Wiese',
+    postcode: '98693',
+    state: 'th',
+    price_eur: 24677.1,
+    price_kind: 'verkehrswert',
+    area_m2: null,
+    ...extra,
+  });
+  const copy = (extra) =>
+    court({
+      source: 'portal',
+      url: 'https://example.org/kopie',
+      postcode: '98704',
+      price_eur: 24677,
+      area_m2: 45308,
+      ...extra,
+    });
+  const [lot, ...rest] = mergeOffers([court(), copy()]);
+  assert.equal(rest.length, 0);
+  assert.equal(lot.area_m2, 45308);
+  assert.deepEqual(lot.also, ['https://example.org/kopie']);
+  assert.equal(mergeOffers([court(), copy({ state: 'sn' })]).length, 2);
+  assert.equal(mergeOffers([court({ area_m2: 1000 }), copy()]).length, 2);
+  // Round sums name nobody.
+  assert.equal(mergeOffers([court({ price_eur: 24000 }), copy({ price_eur: 24000 })]).length, 2);
+});

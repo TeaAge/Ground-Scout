@@ -420,6 +420,15 @@ const caseOf = (o) =>
 const otherCase = (a, b) =>
   a.source === b.source && caseOf(a) && caseOf(b) && caseOf(a) !== caseOf(b);
 
+const unevenValue = (o) =>
+  o.state &&
+  o.price_kind === 'verkehrswert' &&
+  !o.lot_total_eur &&
+  o.price_eur >= 1000 &&
+  Math.round(o.price_eur) % 10 !== 0;
+const sizesDiffer = (a, b) =>
+  a.area_m2 && b.area_m2 && Math.abs(a.area_m2 - b.area_m2) > a.area_m2 * 0.02;
+
 // Same postcode and size: an exact size is the same land, a round one needs the same price too.
 export function mergeOffers(offers) {
   const seen = new Map();
@@ -436,13 +445,20 @@ export function mergeOffers(offers) {
     // Court lists without a size: postcode and court value name the lot. Portals round it.
     if (place && o.price_eur && o.price_kind === 'verkehrswert')
       keys.push(`${place} v${Math.round(o.price_eur)}`);
+    // Portals often give another postcode of the town. A value that is no round sum (24,677 euros)
+    // still names one lot of the state, unless the sizes contradict.
+    const odd = unevenValue(o) && `${o.state} odd${Math.round(o.price_eur)}`;
     // Court and file number; the single plots of a proceeding are lots of their own.
     const proceeding = COURT_SOURCES.includes(o.source) && !o.lot_total_eur && proceedingOf(o);
     const known = proceeding && seen.get(`az ${proceeding}`);
     if (proceeding) keys.push(`az ${proceeding}`);
-    const first = keys
+    let first = keys
       .map((k) => seen.get(k))
       .find((f) => f && !otherCase(f, o) && !(f === known && !sameValue(f, o)));
+    const twin = !first && odd ? seen.get(odd) : null;
+    if (twin && twin.source !== o.source && !otherCase(twin, o) && !sizesDiffer(twin, o))
+      first = twin;
+    if (odd) keys.push(odd);
     if (!first && known) {
       const hint = (x) => `Gleiches Verfahren (Gericht, Aktenzeichen): ${x.url}`;
       if (!o.note?.includes(hint(known))) o.note = [o.note, hint(known)].filter(Boolean).join(' ');

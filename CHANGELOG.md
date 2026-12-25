@@ -9,6 +9,7 @@ Neueste Änderungen zuerst. Ältere Prüfberichte liegen in [docs/archiv](docs/a
 - Bauplätze: Das Werkzeug sieht im Kataster nach, ob eine Straße an das Flurstück grenzt (Brandenburg, Mecklenburg-Vorpommern, Nordrhein-Westfalen, Rheinland-Pfalz, Sachsen, Thüringen). Ohne Straße gibt es höchstens „knapp“; offene Erschließung oder Wegerecht im Text wird gemeldet.
 - DIIA: Alle laufenden Auktionen werden vollständig gelesen (vorher nur die ersten 20 Lose der nächsten).
 - Hessische Landgesellschaft: kürzere Seiten, damit die fehlerhafte vorletzte Seite weniger Angebote verschluckt (36 statt 30 von 41).
+- Gerichtslose: Kopien in Portalen mit anderer Postleitzahl werden an einem krummen Verkehrswert erkannt; so kommen fehlende Flächen dazu.
 - `npm run reviewed` merkt sich Urteil, Frist und Ort einer Gegenprüfung; `market` zeigt vertretbare Lose oben im Bericht, auch wenn ihre Quelle im letzten Lauf nicht gelesen wurde.
 - Nach der Prüfrunde: Bodenrichtwerte aus Auszügen gelten nicht für Gärten und gemischte Flächen, Ar-Angaben und mehrere Verkehrswerte ergeben keine Fläche, Festpreise mit Flurstücksnummer werden im Kataster geprüft, und knapp zu teure Bauplätze mit unsicherem Flurstück stehen unter „Lohnt eine Rückfrage“.
 - Marktlauf: Gerichtslosen ohne Fläche sucht das Werkzeug über Postleitzahl und Aktenzeichen (oder Verkehrswert) die passende Seite im Verzeichnis von zvnow (`src/court-index.mjs`, höchstens 40 neue Seiten je Lauf); Flurstücke und Größen kommen notfalls aus dem vollen Gerichtstext.
