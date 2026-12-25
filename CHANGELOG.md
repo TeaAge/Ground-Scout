@@ -12,6 +12,7 @@ Neueste Änderungen zuerst. Ältere Prüfberichte liegen in [docs/archiv](docs/a
 - Gerichtslose: Kopien in Portalen mit anderer Postleitzahl werden an einem krummen Verkehrswert erkannt; so kommen fehlende Flächen dazu.
 - Thüringen: Flurstücke werden in festen Kacheln vom Ort nach außen gesucht. Vorher endete der Abruf bei 3.000 Flurstücken, viele galten fälschlich als nicht gefunden.
 - Wald in Brandenburg, Mecklenburg-Vorpommern und Sachsen bekommt einen groben Höchstpreis aus dem Erfahrungswert von 0,60 €/m² (höchstens Urteil `knapp`).
+- Preise wie „150 €“ werden als 150.000 € gelesen, wenn der Text es sagt; ein ehemaliges Garagengrundstück zählt als Land.
 - Verstreute Lose: Hochwasser und Weg werden an bis zu vier Stellen geprüft statt in der Mitte aller Flurstücke, Hang und Richtwert am größten Stück; bei langen Streifen reicht der Blick bis zum Ende.
 - Gemischte Lose aus Feld und Wald werden nach Flächenanteil bewertet statt ganz nach der größeren Nutzung.
 - Hang schmaler Streifen entlang der Grenze gemessen (ein Beispiel: 15 % statt fälschlich 70 %); Thüringer Kacheln werden je Lauf nur einmal geladen.

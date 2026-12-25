@@ -200,6 +200,9 @@ export const NO_KIND = [
   // A part of the land does not decide what it is.
   /(?<!\p{L})(?:etwas|teilweise|teils|zum teil)\s+(?:\p{L}*wald\p{L}*|forst\p{L}*)/giu,
 ];
+// What stood there once: "ehemaliges Garagengrundstück" is bare land today.
+const FORMER =
+  /(?<!\p{L})(?:ehemalig\p{L}*|früher\p{L}*|vormalig\p{L}*)\s+(?:als\s+)?garagen(?:grundst|hof|standort|fläche|anlage)\p{L}*/giu;
 // The title decides; the text only if the title says nothing.
 export function kindOf({ title: head, text: body, category, location }) {
   if (category === 'garage') return 'garage';
@@ -208,10 +211,9 @@ export function kindOf({ title: head, text: body, category, location }) {
     .split(/[^\p{L}]+/u)
     .filter((word) => word.length > 3 && /wald|forst|garten|acker|wiese/i.test(word));
   const strip = (said) =>
-    NO_KIND.reduce((left, pattern) => left.replace(pattern, ' '), String(said ?? '')).replace(
-      new RegExp(`(?<!\\p{L})(?:${town.join('|') || '(?!)'})(?!\\p{L})`, 'giu'),
-      ' ',
-    );
+    [FORMER, ...NO_KIND]
+      .reduce((left, pattern) => left.replace(pattern, ' '), String(said ?? ''))
+      .replace(new RegExp(`(?<!\\p{L})(?:${town.join('|') || '(?!)'})(?!\\p{L})`, 'giu'), ' ');
   const [title, text] = [strip(head), strip(body)];
   const named = KINDS.find(([, pattern]) => pattern.test(title))?.[0];
   if (['garage', 'gewerbe'].includes(named)) return named;
@@ -273,6 +275,10 @@ const TOTAL = new RegExp(
   String.raw`gesamt-?(?:kauf)?preis\w*[^€\d]{0,60}?${AMOUNT}\s*(?:€|EUR)`,
   'i',
 );
+const PRICE_SAID = new RegExp(
+  String.raw`(?:kaufpreis|verkaufspreis|preisvorstellung|festpreis|VB|VHB)[^€\d]{0,20}${AMOUNT}\s*(?:€|EUR)`,
+  'gi',
+);
 // A rate said of something else than the price of this land.
 const OTHER_RATE = /richtwert|erschlie|pacht|miete|beitr[aä]g|grundstückswert|abwasser|vermessung/i;
 const value = (whole, part) =>
@@ -319,6 +325,13 @@ export function priceCheck(o) {
     price_kind: 'unklar',
     note: note('Preis unklar: der Text nennt andere Beträge als das Preisfeld.'),
   });
+  // "150 €" in the field and "150.000 €" in the text: the portal read the dot as a decimal point.
+  const thousand = o.price_eur < 1000 && Math.round(o.price_eur * 1000);
+  if (
+    thousand &&
+    [...said.matchAll(PRICE_SAID)].some((m) => Math.abs(value(m[1], m[2]) - thousand) < 1)
+  )
+    return raised(thousand, 'Preis aus dem Text');
   if (far(total))
     return rates.size === 1 && size && Math.abs(low - total) > total * 0.05
       ? unclear()

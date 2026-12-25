@@ -832,3 +832,26 @@ test('a court value that is no round sum joins copies filed under another postco
   // Round sums name nobody.
   assert.equal(mergeOffers([court({ price_eur: 24000 }), copy({ price_eur: 24000 })]).length, 2);
 });
+
+test('a price cut at the thousands dot is read from the text', () => {
+  const offer = {
+    title: 'Baugrundstück',
+    text: 'Kaufpreisvorstellung: 150.000 € VB',
+    price_eur: 150,
+    price_kind: 'unklar',
+    area_m2: 3740,
+  };
+  const fixed = priceCheck(offer);
+  assert.equal(fixed.price_eur, 150000);
+  assert.equal(fixed.price_kind, 'fest');
+  // Another sum in the text changes nothing.
+  assert.equal(
+    priceCheck({ ...offer, text: 'Kaufpreis der Nachbarfläche: 90.000 €' }).price_eur,
+    150,
+  );
+});
+
+test('a former garage site is land, a garage stays a garage', () => {
+  assert.notEqual(kindOf({ title: 'Ehemaliges Garagengrundstück, Musterweg', text: '' }), 'garage');
+  assert.equal(kindOf({ title: 'Garage im ehemaligen Garagenhof', text: '' }), 'garage');
+});
