@@ -67,3 +67,21 @@ test('a price per plot beside a larger total leaves the size unsure', () => {
   ]);
   assert.equal(o.area_unsure, true);
 });
+
+test('a court value far below any land price marks the size as doubtful', () => {
+  const lot = (area_m2, price_kind = 'verkehrswert') => ({
+    source: 'zvg-pilot',
+    title: 'Landwirtschaftlich genutztes Grundstück (Grünland)',
+    text: '',
+    location: '03149 Wiesengrund',
+    price_eur: 1500,
+    price_kind,
+    area_m2,
+    kind: 'gruen',
+  });
+  const [odd, fine, start] = finishOffers([lot(31_422), lot(2_039), lot(31_422, 'start')]);
+  assert.equal(odd.area_unsure, true);
+  assert.equal(odd.area_odd, true);
+  assert.equal(fine.area_unsure, undefined);
+  assert.equal(start.area_odd, undefined);
+});

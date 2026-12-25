@@ -1027,13 +1027,19 @@ function severalPlots(o) {
   );
 }
 
+// No court values land this low: the size or the value of the source is wrong or for a share.
+const ODD_M2 = 0.15;
+const oddValue = (o) =>
+  o.price_kind === 'verkehrswert' && o.price_eur > 0 && o.price_eur / o.area_m2 < ODD_M2;
+
 // What follows from the text and the yardsticks alone, without any request.
 export function finishOffers(offers) {
   for (const o of offers) {
     const out = CLAIM_ONLY.test(`${o.title} ${o.text}`) ? NO_TITLE : noAccess(o) ? NO_WAY : null;
     if (out) Object.assign(o, { status: 'abgelehnt', max_price_eur: null, reasons: [out] });
     applyCourt(o);
-    if (o.area_m2 && severalPlots(o)) {
+    if (o.area_m2 && oddValue(o)) o.area_odd = true;
+    if (o.area_m2 && (o.area_odd || severalPlots(o))) {
       o.area_unsure = true;
       if (/Höchst|knapp|besteht/.test(o.status ?? ''))
         Object.assign(o, { status: 'nicht prüfbar', max_price_eur: null });
@@ -1289,7 +1295,11 @@ function row(o, median) {
     o.slope_pct != null ? `Hang ${o.slope_pct} %` : null,
     coarseNote(o.slope_coarse_pct),
     o.deadline ? `Termin ${o.deadline}` : null,
-    o.area_unsure ? 'Fläche aus dem Text, unsicher' : null,
+    o.area_odd
+      ? 'Fläche oder Wert der Quelle unglaubhaft, Gerichtstext lesen'
+      : o.area_unsure
+        ? 'Fläche aus dem Text, unsicher'
+        : null,
     o.compare?.text,
     o.bid_eur ? `Höchstgebot bisher ${euro(o.bid_eur)}` : null,
     o.expected_hammer
