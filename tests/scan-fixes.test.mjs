@@ -21,7 +21,7 @@ import {
   takeOver,
   whyUnchecked,
 } from '../src/market-scan.mjs';
-import { offer } from '../src/market-sources.mjs';
+import { offer, settlePoints } from '../src/market-sources.mjs';
 import { forgetRefusals } from '../src/network.mjs';
 import { findParking, parkingMarkdown, parkingTerms } from '../src/parking-finder.mjs';
 import { findPlots } from '../src/plot-finder.mjs';
@@ -359,4 +359,35 @@ test('a refused download closes the host for the run', async (t) => {
     await assert.rejects(mapBytes(`https://maps.example-refusing.de/wms?i=${i}`));
   assert.equal(requests, 1);
   forgetRefusals();
+});
+
+test('a point far from the postcode or the court is not used', () => {
+  const lot = (location, postcode, latitude, longitude) => ({
+    url: 'https://www.zvg-pilot.de/objekt/0061K0051-2025-amtsgericht-bayreuth',
+    location,
+    postcode,
+    latitude,
+    longitude,
+  });
+  const known = [
+    lot('95326 Kulmbach', '95326', 50.1, 11.45),
+    lot('95352 Marktleugast', '95352', 50.17, 11.63),
+    lot('95444 Bayreuth', '95444', 49.95, 11.57),
+  ];
+  const [moved, lost, near, middle] = settlePoints(
+    [
+      lot('95326 Burghaig', '95326', 48.68, 10.15),
+      lot('Pettendorf', null, 49.06, 12.01),
+      lot('Mistelgau', null, 49.91, 11.46),
+      { ...lot(null, null, 51.165691, 10.451526), url: 'https://www.zvg-pilot.de/objekt/x' },
+    ],
+    known,
+  );
+  assert.ok(Math.abs(moved.latitude - 50.1) < 0.1);
+  assert.equal(lost.latitude, null);
+  assert.ok(lost.place_conflict);
+  assert.match(lost.note, /Lage unklar/);
+  assert.equal(near.latitude, 49.91);
+  assert.ok(!near.place_conflict);
+  assert.equal(middle.latitude, null);
 });

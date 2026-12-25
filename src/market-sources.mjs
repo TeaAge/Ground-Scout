@@ -8,7 +8,7 @@ import { AMOUNT, clean, deNumber, wholeNumber, withoutNoLeasehold } from './core
 import { appraisalOf, isUnitShare } from './court-details.mjs';
 import { courtLots, parseCourtLot } from './court-flats.mjs';
 import { splitLot, statedTotal } from './court-split.mjs';
-import { neighbourPostcode, postalLocation, stateAt, stateNear } from './geography.mjs';
+import { distanceKm, neighbourPostcode, postalLocation, stateAt, stateNear } from './geography.mjs';
 import { classifiedCards, portalCards } from './live-offers.mjs';
 import { fetchPublic } from './network.mjs';
 import { withAge } from './offer-age.mjs';
@@ -658,9 +658,45 @@ export const isLapsedLot = (o) =>
 const SINGLE = 'Einzelausgebot (§ 63 ZVG), beim Gericht bestätigen.';
 const money = (n) => `${n.toLocaleString('de-DE', { useGrouping: 'always' })} €`;
 
+const courtOf = (url) =>
+  /(?:\d{4}-)(?:(?:amts|land)gericht-)?(\p{L}[\p{L}-]*)(?:#.*)?$/u.exec(url ?? '')?.[1];
+// The site looks places up by name alone: an unknown one lands in the middle of Germany, a common
+// name in the wrong region. The postcode decides, without one the other lots of the same court.
+export function settlePoints(offers, lots) {
+  const courts = new Map();
+  for (const lot of lots) {
+    const centre = lot.postcode && postalLocation(lot.postcode);
+    const court = courtOf(lot.url);
+    if (centre && court) courts.set(court, [...(courts.get(court) ?? []), centre]);
+  }
+  for (const o of offers) {
+    if (o.latitude == null) continue;
+    const centre = o.postcode && postalLocation(o.postcode);
+    if (centre) {
+      if (distanceKm(o, centre) > 25)
+        Object.assign(o, { latitude: centre.latitude, longitude: centre.longitude });
+      continue;
+    }
+    const near = courts.get(courtOf(o.url)) ?? [];
+    const lost =
+      distanceKm(o, { latitude: 51.165691, longitude: 10.451526 }) < 1 ||
+      (near.length > 2 && near.every((p) => distanceKm(o, p) > 60));
+    if (lost)
+      Object.assign(o, {
+        latitude: null,
+        longitude: null,
+        place_conflict: true,
+        note: [o.note, 'Lage unklar: Ortsname liegt weit weg vom Gericht oder fehlt.']
+          .filter(Boolean)
+          .join(' '),
+      });
+  }
+  return offers;
+}
+
 // `drop` hears of every lot that is left out, with the stage.
 export function pilotOffers(items, today = new Date().toISOString().slice(0, 10), drop = () => {}) {
-  return items.flatMap((item) => {
+  const offers = items.flatMap((item) => {
     const lot = parseCourtLot(item);
     const kind = item.objektart ?? '';
     const said = `${item.beschreibung ?? ''} ${item.detaillierteBeschreibung ?? ''}`;
@@ -749,6 +785,7 @@ export function pilotOffers(items, today = new Date().toISOString().slice(0, 10)
       },
     ];
   });
+  return settlePoints(offers, items.map(parseCourtLot));
 }
 
 const PARKING = new Set([97, 99, 101, 137]);
