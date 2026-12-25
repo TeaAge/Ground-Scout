@@ -4,6 +4,7 @@ Neueste Änderungen zuerst. Ältere Prüfberichte liegen in [docs/archiv](docs/a
 
 ## Investitionssuche für kleine Budgets
 
+- Marktlauf: Detailseiten von zvnow gelten 30 Tage weiter, 30 der 80 Seiten je Lauf bleiben für Lose ohne Flurstücksnummer. Markt und Stellplätze rechnen mit dem deutschen Kalendertag.
 - Gerichtslose aus zwei Quellen behalten Flurstück und Text der Dublette (Widersprüche werden beide genannt), weitere Lose am selben Ort stehen dabei. Verkehrswert und Startpreis heißen nicht mehr Preis, bebaute Grundstücke sind kein Bauplatz, und ohne bestätigtes Flurstück gilt ein Höchstpreis nur unter Vorbehalt.
 - Gleiche Fehler stehen im Bericht in einer Zeile. Liest `plots`, `gardens` oder `goods` gar nichts, endet der Lauf mit Fehler und lässt die alten Ergebnisse stehen; `plots` merkt sich gesehene Anzeigen auch, wenn eine Quelle einmal fehlt.
 - `GROUND_SCOUT_OHNE` lässt Quellen aus, etwa Kleinanzeigen und markt.de, deren AGB automatisches Auslesen verbieten.

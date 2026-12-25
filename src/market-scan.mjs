@@ -66,6 +66,7 @@ import {
   DEFERRED,
   EXHAUSTED,
   FLOOD_NOTE,
+  germanDay,
   homeValue,
   keptPoint,
   pointAt,
@@ -91,6 +92,8 @@ export const MARKET = {
   forest_checks: 5,
   reuse_days: 30,
   zvnow_details: 80,
+  // Of these, kept back for lots that another source lists without naming their parcel.
+  zvnow_copies: 30,
   // "Lohnt eine Rückfrage": price at most this share of value times size.
   ask_share: 0.6,
   ask_shown: 15,
@@ -753,7 +756,16 @@ export function courtTitles(offers) {
 export async function copyDetails(
   offers,
   all,
-  { budget_eur, today, earlier = [], fetcher, pauseMs, errors, max = MARKET.zvnow_details },
+  {
+    budget_eur,
+    today,
+    earlier = [],
+    pages = {},
+    fetcher,
+    pauseMs,
+    errors,
+    max = MARKET.zvnow_details,
+  },
 ) {
   const entries = new Map(all.map((o) => [o.url, o]));
   const age = (d) => (Date.parse(today) - Date.parse(d)) / 86_400_000;
@@ -780,7 +792,7 @@ export async function copyDetails(
   let left = max;
   let missed = 0;
   for (const { o, copy } of wanted) {
-    let found = known.get(copy.url);
+    let found = known.get(copy.url) ?? pages[copy.url];
     if (!found) {
       if (left <= 0) {
         missed++;
@@ -790,6 +802,7 @@ export async function copyDetails(
       const detail = await read.get(copy.url, zvnowDetail, { detail: true });
       if (!detail) continue;
       found = { url: copy.url, text: detail.text, area_m2: detail.area_m2, read_at: today };
+      pages[copy.url] = found;
     }
     o.zvnow_read = found;
     copy.text ||= found.text;
@@ -810,20 +823,35 @@ export async function copyDetails(
 const sameLotSize = (a, b) =>
   !(a.area_m2 && b.area_m2 && Math.abs(a.area_m2 - b.area_m2) > a.area_m2 * 0.05);
 
-async function addAreas(offers, read, budget_eur) {
+// Detail pages of zvnow read within the last 30 days, also of lots that were then left out.
+export function keptPages(pages, earlier, today, earlier_at) {
+  const fresh = (d) => (Date.parse(today) - Date.parse(d)) / 86_400_000 <= MARKET.reuse_days;
+  const kept = Object.fromEntries(Object.entries(pages).filter(([, p]) => fresh(p.read_at)));
+  for (const o of earlier)
+    if (o.source === 'zvnow' && o.text && o.area_m2 && fresh(earlier_at))
+      kept[o.url] ??= { url: o.url, text: o.text, area_m2: o.area_m2, read_at: earlier_at };
+  return kept;
+}
+
+export async function addAreas(offers, read, budget_eur, { pages = {}, today } = {}) {
   const wanted = offers.filter(
     (o) => o.source === 'zvnow' && !o.area_m2 && o.price_eur <= budget_eur,
   );
-  const open = wanted.slice(0, MARKET.zvnow_details);
-  if (wanted.length > open.length)
+  const unread = wanted.filter((o) => !pages[o.url]);
+  const open = unread.slice(0, MARKET.zvnow_details - MARKET.zvnow_copies);
+  if (unread.length > open.length)
     read.limit(
-      `Grenze von ${MARKET.zvnow_details} Detailseiten erreicht: Fläche von ${wanted.length - open.length} Losen nicht gelesen.`,
+      `Grenze von ${MARKET.zvnow_details - MARKET.zvnow_copies} neuen Detailseiten erreicht: Fläche von ${unread.length - open.length} Losen nicht gelesen.`,
     );
-  // The same page names the parcel and what the appraiser says about it.
   for (const o of open) {
     const detail = await read.get(o.url, zvnowDetail);
-    o.area_m2 = detail?.area_m2 ?? null;
-    if (detail?.text) o.text = detail.text;
+    if (detail)
+      pages[o.url] = { url: o.url, text: detail.text, area_m2: detail.area_m2, read_at: today };
+  }
+  // The same page names the parcel and what the appraiser says about it.
+  for (const o of wanted) {
+    o.area_m2 = pages[o.url]?.area_m2 ?? null;
+    if (pages[o.url]?.text) o.text = pages[o.url].text;
   }
   return open.length;
 }
@@ -841,9 +869,11 @@ export async function scanMarket({
   earlier = [],
   earlier_court = [],
   earlier_lapsed = [],
+  // Detail pages of zvnow by address, from the last run.
+  earlier_pages = {},
   earlier_at = null,
   earlier_budget = null,
-  today = new Date().toISOString().slice(0, 10),
+  today = germanDay(),
   log = () => {},
   // The collection of DIIA results, extended by this run.
   sales = { lots: {} },
@@ -869,6 +899,7 @@ export async function scanMarket({
   const stats = {};
   const books = account();
   let zvnowRead = 0;
+  const zvnow_pages = keptPages(earlier_pages, earlier, today, earlier_at);
   for (const { name, rows, read } of results) {
     for (const d of read.dropped) books.drop(name, d.stage, d.row, d.reason);
     const land = rows.filter((o) => {
@@ -890,6 +921,7 @@ export async function scanMarket({
         land.filter((o) => !known.has(`${o.postcode} v${o.price_eur}`)),
         read,
         budget_eur,
+        { pages: zvnow_pages, today },
       );
       for (const o of land.filter((x) => x.other && !otherIsLand(x.text))) {
         books.drop(name, 'art', o, '„Sonstiges“ ohne Land- oder Lagerwort.');
@@ -966,6 +998,7 @@ export async function scanMarket({
       budget_eur,
       today,
       earlier: [...earlier, ...earlier_court, ...earlier_lapsed],
+      pages: zvnow_pages,
       fetcher,
       pauseMs,
       errors,
@@ -1071,6 +1104,7 @@ export async function scanMarket({
   return {
     budget_eur,
     scanned_at: today,
+    zvnow_pages,
     stats,
     medians,
     offers,
@@ -1680,7 +1714,7 @@ export function marketMarkdown(
   runs = [],
 ) {
   neighbourHints([offers, court_above, court_lapsed ?? []]);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = germanDay();
   const invest = investSection(runs, { today });
   const near = [
     ...invest.near,

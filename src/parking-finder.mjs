@@ -1,4 +1,5 @@
 // Garages and parking spaces for sale, judged by the rent and the monthly fee named in the advert.
+import { germanDay } from './point-facts.mjs';
 import { errorLines } from './run-report.mjs';
 import { feeOf, TYPICAL_PCT } from './commission.mjs';
 import { clean, deNumber, withoutNoLeasehold } from './core.mjs';
@@ -253,7 +254,7 @@ export async function findParking({
   pages = 3,
   reader = readPages,
   earlier = null,
-  today = new Date().toISOString().slice(0, 10),
+  today = germanDay(),
   sparkasse = null,
 } = {}) {
   const lists = await reader(parkingPages(pages), classifiedCards);

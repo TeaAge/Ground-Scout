@@ -3,7 +3,14 @@ import assert from 'node:assert/strict';
 import { isCandidate, statedParcels } from '../src/auction-parcels.mjs';
 import { neighbourHints, settleCopies } from '../src/court-copies.mjs';
 import { comparisonOf } from '../src/market-compare.mjs';
-import { copyDetails, faultsOf, isHouse, mergeOffers } from '../src/market-scan.mjs';
+import {
+  addAreas,
+  copyDetails,
+  faultsOf,
+  isHouse,
+  keptPages,
+  mergeOffers,
+} from '../src/market-scan.mjs';
 import { hedgeLimit } from '../src/plot-finder.mjs';
 
 const lot = (source, more = {}) => ({
@@ -132,4 +139,38 @@ test('a price limit on an unconfirmed parcel is only conditional', () => {
   assert.deepEqual(hedgeLimit(o).reasons, ['Nur falls das Flurstück stimmt: höchstens 2.300 €.']);
   const sure = { ...o, parcel_doubt: undefined, reasons: ['Höchstens 2.300 € zahlen.'] };
   assert.deepEqual(hedgeLimit(sure).reasons, ['Höchstens 2.300 € zahlen.']);
+});
+
+test('a detail page read once is not read again, and copies keep their share of the pages', async () => {
+  const lots = Array.from({ length: 60 }, (_, i) => ({
+    source: 'zvnow',
+    url: `https://www.zvnow.de/zwangsversteigerungen/los-${i}`,
+    price_eur: 1000,
+    area_m2: null,
+  }));
+  const asked = [];
+  const limits = [];
+  const read = {
+    get: async (url) => (asked.push(url), { text: 'Flur 1 Flurstück 2', area_m2: 500 }),
+    limit: (line) => limits.push(line),
+  };
+  const last = [
+    { ...lots[0], text: 'Flur 3 Flurstück 4', area_m2: 700 },
+    { ...lots[1], text: 'Flur 3 Flurstück 5' },
+  ];
+  const pages = keptPages(
+    { [lots[2].url]: { text: 'alt', area_m2: 9, read_at: '2030-01-01' } },
+    last,
+    '2030-03-10',
+    '2030-03-09',
+  );
+  assert.deepEqual(Object.keys(pages), [lots[0].url]);
+  assert.equal(await addAreas(lots, read, 25000, { pages, today: '2030-03-10' }), 50);
+  assert.equal(lots[0].area_m2, 700);
+  assert.equal(lots[1].text, 'Flur 1 Flurstück 2');
+  assert.match(limits[0], /Fläche von 9 Losen/);
+  for (const o of lots) o.area_m2 = null;
+  assert.equal(await addAreas(lots, read, 25000, { pages, today: '2030-03-11' }), 9);
+  assert.equal(new Set(asked).size, asked.length);
+  assert.equal(lots[59].area_m2, 500);
 });
