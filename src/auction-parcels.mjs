@@ -85,10 +85,10 @@ const patterns = () => ({
 
 const sqm = (s) => (s ? Number(s.replaceAll('.', '')) : null);
 const numbersIn = (list) =>
-  [...list.matchAll(new RegExp(String.raw`(${NUM})${SIZE}`, 'gu'))].map((m) => ({
-    number: m[1],
-    area_m2: sqm(m[2]),
-  }));
+  [...list.matchAll(new RegExp(String.raw`(${NUM})${SIZE}`, 'gu'))]
+    .map((m) => ({ number: m[1], area_m2: sqm(m[2]) }))
+    // "Flurstück 925, 0,4000 ha": the size in hectares is no second parcel.
+    .filter((n) => n.number !== '0');
 
 const NOT_A_PLACE =
   /^(?:Der|Die|Das|Flur|Blatt|Grundbuch|Flurstück|Größe|Stadt|Gemeinde|Lage|Bei|Im|In)$/;

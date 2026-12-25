@@ -278,3 +278,15 @@ test('a scattered lot is looked at piece by piece, the largest first', () => {
   assert.equal(pieces[1].half, 250);
   assert.equal(piecesOf([box(0, 0, 5, 700)])[0].half, 380);
 });
+
+test('a size in hectares is no parcel number', () => {
+  const stated = statedParcels({
+    ...lot,
+    title: 'Wald',
+    text: 'Gemarkung Musterdorf, Flurstück 925, 0,4000 ha',
+  });
+  assert.deepEqual(
+    stated.map((p) => p.number),
+    ['925'],
+  );
+});
