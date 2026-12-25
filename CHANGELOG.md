@@ -86,6 +86,20 @@ Neueste Änderungen zuerst. Ältere Prüfberichte liegen in [docs/archiv](docs/a
 - Behoben: Die Hochwasserprüfung in Hessen übersah festgesetzte Überschwemmungsgebiete. Bauplätze mit Bauverbot im Text fallen jetzt heraus. Texte wie „Bauplatz für ein Einfamilienhaus“ werden nicht mehr als Gebäude verworfen.
 - Firmenrechnung (`npm run business`): 25 weitere Ideen für eine Person (`src/service-ideas.mjs`), etwa Bodenverlegen, rechtliche Betreuung, Haushaltshilfe, Schwimmkurse. Der Bericht zeigt dazu die Urteile unabhängiger Prüfer mit Stundenverdienst, höchstem Einsatz und Bedingung (`src/business-reviews.mjs`). Lohn für Helfer mindert die Umsatzsteuer nicht mehr. Steinreinigung vorsichtiger gerechnet (Sand, zweite Anfahrt).
 - Neuer Befehl `npm run parking` (`src/parking-finder.mjs`): liest inserierte Garagen und Stellplätze, erkennt Miete, Hausgeld, Zahl der Plätze und gepachteten Boden im Text und nennt den Höchstpreis.
+- Neuer Befehl `npm run gaps` (`src/court-gaps.mjs`): vergleicht bei allen unbebauten Gerichtslosen in Deutschland den Bodenwert mit dem Gerichtswert, nennt den Grund des Abschlags in Euro, das Höchstgebot und Lose ohne Mindestgebot. Merkt sich Gesehenes und markiert Neues.
+- Bauplatzsuche lehnt jetzt Erbbaurechte (Jahreszins statt Kaufpreis), abgelaufene Gebotsfristen, alte Auktionskataloge und weitergereichte Zwangsversteigerungen ab.
+- Neuer Befehl `npm run containers` (`src/office-containers.mjs`): sucht billige gebrauchte Büro- und Wohncontainer, erkennt Stückzahl, zusammengebaute Anlagen und offene Seiten, leitet den Verkaufspreis aus Anzeigen und Kaufgesuchen ab und nennt den Höchstpreis je Container. Zeigt auch offene Anlagen und bezahlte Preise bei VEBEG.
+- Neuer Befehl `npm run auctions` (`src/auction-goods.mjs`): vergleicht für Dinge, die Behörden immer wieder verkaufen, die Zuschläge mit Gebrauchtanzeigen und nennt Höchstgebot und Gewinnchance. Nennt außerdem häufige Lose, die noch keinen Vergleich haben, und merkt sich alte Zuschläge.
+- VEBEG-Listen lassen sich jetzt vollständig lesen; bisher kamen nur die ersten 20 Lose einer Gruppe.
+- Kosten für Container nach der Gegenprüfung erhöht (Kran-Lkw, Elektriker, Stellfläche).
+- Suche nach Online-Programmen (`npm run apps`) entfernt: ohne Treffer und ohne Sachwert.
+- `npm run business` rechnet jetzt auch einfache Wohnmobilstellplätze auf fremden Flächen durch (`src/motorhome-stops.mjs`).
+- Neuer Befehl `npm run caravans` (`src/vehicle-yard.mjs`): vergleicht Mieten für Wohnwagen- und Wohnmobilstellplätze mit angebotenen Gewerbeflächen in der Nähe und nennt die höchste tragbare Pacht oder Beteiligung.
+- `npm run business` rechnet jetzt auch Fotoautomaten in Bars, Kinos und Bowlingbahnen durch (`src/photo-booths.mjs`), mit Test einer ersten Box und Abbruchschwelle.
+- `npm run business` rechnet jetzt auch Schlaffässer auf fremden Campingplätzen (`src/sleeping-pods.mjs`, mit gemessener Belegung aus der Brandenburger Campingstudie) und Werbetafeln (`src/billboards.mjs`) durch.
+- Neuer Befehl `npm run yards` (`src/storage-yard.mjs`): vergleicht Mieten für Lagercontainer mit angebotenen Flächen in der Nähe und nennt die höchste tragbare Pacht.
+- Neuer Befehl `npm run meadows` (`src/dog-meadow.mjs`): zählt Buchungen eingezäunter Hundewiesen und prüft angebotene Wiesen nahe großer Städte.
+- `npm run business` rechnet jetzt auch die berufliche rechtliche Betreuung durch (`src/legal-guardian.mjs`), Monat für Monat mit gesetzlicher Vergütung 2026, Zahlen aus der Befragung des Justizministeriums und verspäteter Zahlung.
 - Neuer Befehl `npm run watch` (`src/watch.mjs`): tägliche Suche nach neuen Bauplätzen und Gärten in rund drei Minuten, mit klarer Zeile `NEUE TREFFER` oder `KEINE NEUEN TREFFER`. `AGENTS.md` enthält den Auftragstext für eine geplante Aufgabe mit beliebigen Agenten.
 - Alter von Anzeigen (`src/offer-age.mjs`): Die Nummern der Portale verraten den ersten Tag, auch bei neu eingestellten Anzeigen. Plätze, die über 60 Tage im Netz stehen, bekommen einen Hinweis.
 - `npm run gardens` fand beim vollständigen Lauf nichts, weil die Suchadressen mit Preisfilter gesperrt sind. Behoben; liest jetzt auch immobilo.de.

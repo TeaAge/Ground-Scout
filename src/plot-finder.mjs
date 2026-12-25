@@ -709,6 +709,27 @@ export function wrongParcel(offer, parcels) {
     : null;
 }
 
+// The price shown is no purchase price, or the sale is over.
+export function saleFaults(said, now = Date.now()) {
+  const faults = [];
+  if (/erbbau|erbpacht/i.test(said))
+    faults.push('Erbbaurecht: Der Preis ist meist nur der Zins für ein Jahr.');
+  // Agents repeat court lots under their own title and leave out the burdens the expert found.
+  if (/zwangsversteigerung|zuschlag ist (?:gegebenenfalls )?schon ab|amtsgericht/i.test(said))
+    faults.push('Zwangsversteigerung: mit `npm run gaps` prüfen, dort stehen Lasten und Termin.');
+  const day = ([, d, m, y]) => Date.UTC(Number(y), Number(m) - 1, Number(d) + 1);
+  const end =
+    /(?:gebotsabgabe|gebotsfrist|gebote?[^.]{0,30}\bbis)[^\d]{0,40}(\d{1,2})\.\s?(\d{1,2})\.\s?(20\d\d)/i.exec(
+      said,
+    );
+  if (end && day(end) < now)
+    faults.push(`Frist für Gebote abgelaufen am ${end[1]}.${end[2]}.${end[3]}.`);
+  const printed = /auktions-?\s?katalog[^\d]{0,40}(\d{1,2})\.(\d{1,2})\.(20\d\d)/i.exec(said);
+  if (printed && day(printed) < now - 120 * 86400000)
+    faults.push(`Auktion vorbei: Katalog vom ${printed[1]}.${printed[2]}.${printed[3]}.`);
+  return faults;
+}
+
 // What the advert itself says against building; this counts whatever parcel was found.
 export function textFaults(offer) {
   const said = `${offer.title} ${offer.text}`;
@@ -755,7 +776,13 @@ export function judgePlot({
         `Alter Auktionskatalog vom ${stale}: vermutlich verkauft, Ergebnisliste des Auktionshauses ansehen.`,
       ]
     : [];
-  const inText = textFaults(offer);
+  // Offers of the market run (with "price_kind") had their price and date checked already.
+  const over = offer.price_kind
+    ? []
+    : saleFaults(said, today ? Date.parse(today) : undefined).filter(
+        (f) => !(stale && f.startsWith('Auktion vorbei')),
+      );
+  const inText = [...textFaults(offer), ...over];
   const faults = [...inText];
   // Hits in another place are dropped with all their facts.
   const places = new Map(matches.map((m) => [m, otherPlace(offer, m.parcels ?? [m.parcel])]));

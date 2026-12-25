@@ -22,6 +22,7 @@ import {
   plotsMarkdown,
   portalPages,
   publishedValue,
+  saleFaults,
   samePlots,
   slopeOf,
   thuringiaValue,
@@ -523,4 +524,20 @@ test('A plot in a state with a closed value service stays unchecked, not rejecte
   const { candidates } = await checkPlots([card], { fetcher, pauseMs: 0 });
   assert.equal(candidates[0].verdict, 'UNKNOWN');
   assert.match(candidates[0].reasons[0], /in Niedersachsen nicht abrufbar/);
+});
+
+test('refuses sales that are over and prices that are none', () => {
+  const now = Date.parse('2026-12-24');
+  assert.match(saleFaults('Es handelt sich um ein Erbbaurechtsgrundstück.', now)[0], /Erbbaurecht/);
+  assert.match(
+    saleFaults('Ein Zuschlag ist gegebenenfalls schon ab 5.600 € möglich.', now)[0],
+    /gaps/,
+  );
+  assert.match(saleFaults('Frist zur Gebotsabgabe: am 08.12.2026', now)[0], /abgelaufen am 08.12/);
+  assert.deepEqual(saleFaults('Frist zur Gebotsabgabe: am 08.01.2027', now), []);
+  assert.match(
+    saleFaults('gedruckten Auktions-Katalog, Stand 24.10.2025', now)[0],
+    /Auktion vorbei/,
+  );
+  assert.deepEqual(saleFaults('Ebener Bauplatz im Dorf.', now), []);
 });
