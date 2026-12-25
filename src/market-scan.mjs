@@ -27,12 +27,20 @@ import {
   localValues,
   districtsOf,
 } from './market-compare.mjs';
+import {
+  AUCTION_PARCELS,
+  auctionParcelChecks,
+  checkedSection,
+  saysBuildable,
+  UNPROVEN,
+} from './auction-parcels.mjs';
 import { checkPlots, exactSize, namedParcels, textFaults, publishedValue } from './plot-finder.mjs';
 import { quantile } from './live-offers.mjs';
 
 import { investSection, nearMissLines } from './near-miss.mjs';
 
 export const MARKET = {
+  hammer_far: 2,
   // Buyer's premium of the DGA auction houses (DIIA among them) below 20,000 euro.
   auction_fee_pct: 17.85,
   // Plots with a parcel search; each asks several state services.
@@ -505,13 +513,21 @@ export function assess(o, result) {
     }
   }
   if (ask) doubt.push(`${ASK} Der Ablehnungsgrund stammt nur vom ungeprüften Treffer.`);
+  // For auction and court lots no bid figure from building land unless the advert says so.
+  const unproven = ['start', 'mindest', 'verkehrswert'].includes(o.price_kind) && !saysBuildable(o);
+  if (unproven && status?.startsWith('nur bis')) status = 'nicht prüfbar';
   const closed = status === 'abgelehnt' || status === 'nicht prüfbar';
   return {
     status,
-    max_price_eur: closed ? null : limit,
+    max_price_eur: closed || unproven ? null : limit,
     // Judged with the commission of the advert.
     commission_applied: true,
-    reasons: [...(flaws.length && status === 'nicht prüfbar' ? flaws : []), ...doubt, ...reasons],
+    reasons: [
+      ...(flaws.length && status === 'nicht prüfbar' ? flaws : []),
+      ...doubt,
+      ...(unproven && result.matches?.length ? [UNPROVEN] : []),
+      ...reasons,
+    ],
     ...(doubt.length ? { parcel_doubt: doubt[0] } : {}),
   };
 }
@@ -706,6 +722,15 @@ export async function scanMarket({
   }
   const reused = takeOver(offers, earlier, { earlier_at, today, earlier_budget, budget_eur });
   if (reused) log(`${reused} frühere Prüfergebnisse übernommen`);
+  if (lookups)
+    await auctionParcelChecks(offers, {
+      budget_eur,
+      fetcher,
+      errors,
+      today,
+      log,
+      limit: AUCTION_PARCELS.lots,
+    });
   const perState = {};
   const checkable = offers.filter((o) => !o.checked_at && !whyUnchecked(o));
   const todo = checkable
@@ -865,7 +890,13 @@ export function finishOffers(offers) {
       Object.assign(o, { status: 'nicht prüfbar', max_price_eur: null, reasons: [UNREAD_COURT] });
     const hammer = expectedHammer(o);
     delete o.compare;
-    if (hammer) o.expected_hammer = hammer;
+    delete o.hammer_note;
+    // A factor on the start price says nothing where the land is worth a multiple of it.
+    const worth = (o.value_eur_m2 ?? 0) * (o.area_m2 ?? 0);
+    if (hammer && worth >= MARKET.hammer_far * hammer.eur) {
+      delete o.expected_hammer;
+      o.hammer_note = 'Zuschlag eher deutlich höher als die üblichen Faktoren';
+    } else if (hammer) o.expected_hammer = hammer;
     const lease =
       o.price_kind === 'start' &&
       leaseDeal({
@@ -952,6 +983,7 @@ const KEPT = [
   'zone_kind',
   'checked_at',
   'commission_applied',
+  'parcel_check',
 ];
 const CLOSED = /Dienst sperrt/;
 // The same address at the same price and size: its earlier result still holds for a month.
@@ -1107,6 +1139,7 @@ function row(o, median) {
     o.expected_hammer
       ? `erwarteter Zuschlag ${euro(o.expected_hammer.eur)} (${euro(o.expected_hammer.low_eur)} bis ${euro(o.expected_hammer.high_eur)}, ${o.expected_hammer.cases} Fälle, ${AUCTION_RESULTS.source}; nur verkaufte Lose gezählt, eher zu hoch)`
       : null,
+    o.hammer_note,
     o.note,
     o.stale ? `alter Stand (zuletzt gelesen ${o.seen_at})` : null,
     ...(o.lease ? leaseLines(o.lease) : []),
@@ -1196,6 +1229,7 @@ export function marketMarkdown(
     '## Fast bestanden',
     'Scheitern knapp an der Regel; das Urteil bleibt.',
     near.join('\n') || 'Keines.',
+    ...checkedSection(offers),
     ...askSection(offers),
     ...parkingSection(court_parking, court_packages),
     '| Quelle | gelesen | Grundstücke | im Budget | davon eigene | Fehler |\n| --- | --- | --- | --- | --- | --- |\n' +

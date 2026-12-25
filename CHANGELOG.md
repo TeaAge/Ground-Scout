@@ -4,6 +4,8 @@ Neueste Änderungen zuerst. Ältere Prüfberichte liegen in [docs/archiv](docs/a
 
 ## Investitionssuche für kleine Budgets
 
+- `npm run market`: Auktions- und Gerichtslose mit Flur und Flurstück werden im Kataster gesucht (BB, SN, MV, TH, HE, NW) und bekommen ein Höchstgebot; Baulandwert nur, wenn der Text Bauland sagt; DIIA mit Gebotsschritt („Stand schon zu hoch“).
+- Behoben: zvnow-Werte mit einer Nachkommastelle wurden als 1 bis 9 € gelesen; symbolische Verkehrswerte gelten als „unklar“; versteckte Fehlermeldungen der DIIA-Seite sind kein Hinweis mehr.
 - Behoben: Orts- und Punktwerte gelten nicht als Flurstücksprüfung; Ortsnamen mit Zusatz, Provisionssätze, Verneinungen, Straßenreste und Kleingartenzonen richtig zugeordnet; ein fehlendes Exposé ist kein Quellenausfall; Abrufgrenze der Gartensuche gilt je Dienst.
 - Ortswerte für Bauland gelten nur noch für 2.000 m², der Rest zählt als Grünland; Rückfragen nennen einen abweichenden Ort im Text als Zweifel.
 - `npm run market` schreibt `fragen.md`: höchstens 15 Angebote, bei denen eine Rückfrage den größten Unterschied machen kann, mit Schwelle und Fragetext; verschickt wird nichts.

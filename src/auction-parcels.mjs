@@ -1,0 +1,651 @@
+// Auction and court lots that name their parcel: find it in the official register and judge a
+// highest bid by the rules used elsewhere. A start price or market value is never a purchase price.
+import {
+  brandenburgValue,
+  farmlandValue,
+  leaseRent,
+  monumentAt,
+  PAID_FARMLAND,
+  premiumPct,
+  evaluateLand,
+  saxonyValue,
+} from './auction-land.mjs';
+import {
+  CADASTRE,
+  centre,
+  describeLot,
+  fromUTM,
+  geoJSONParcelsURL,
+  parcelsURL,
+  readParcels,
+  toUTM,
+  zoneOf,
+} from './cadastre.mjs';
+import { lessFee, feeOf } from './commission.mjs';
+import { isParkingLot } from './court-details.mjs';
+import { farmPlaceValue } from './land-values.mjs';
+import { fetchPublic } from './network.mjs';
+import {
+  buildingValue,
+  floodAt,
+  judgePlot,
+  parcelSlope,
+  PLOT_FINDER,
+  publishedValue,
+  textFaults,
+  zonedFor,
+} from './plot-finder.mjs';
+
+export const AUCTION_PARCELS = {
+  // Only states whose register may be read; the other services are closed or unknown.
+  states: ['br', 'sn', 'mv', 'th', 'he', 'nw'],
+  kinds: ['start', 'mindest', 'verkehrswert'],
+  lots: 60,
+  requests_per_host: 100,
+  parcels_per_lot: 8,
+  reuse_days: 30,
+  area_tolerance: 0.05,
+  // A district of the same name further away from the postcode is another place.
+  near_km: 15,
+  pause_ms: 1000,
+  auction_fee_pct: 17.85,
+};
+
+const NUM = String.raw`\d+(?:\/\d+)?(?![\d\/])(?!\.\d)(?!\s*(?:m²|m2|qm|€|euro|ha\b))`;
+const SIZE = String.raw`(?:\s*\((?:ca\.\s*)?([\d.]+)\s*m²\))?`;
+const NUMS = String.raw`${NUM}${SIZE}(?:\s*(?:,|\+|&|und)\s*${NUM}${SIZE})*`;
+const PARCEL = String.raw`(?:Flurst(?:ück(?:en?|s?-?nummern?|s?-?nr\.?)?|\.)?|Flst\.?)(?![\p{L}])[\s:]*(?:Nrn?\.?[\s:]*)?`;
+const FLUR = String.raw`Flur(?![\p{L}])\s*(?:Nr\.?\s*)?(\d{1,3})`;
+const NAME = String.raw`\p{Lu}[\p{L}-]+(?:\s(?:\p{Lu}[\p{L}-]+|b\.\s\p{Lu}[\p{L}-]+))?`;
+const patterns = () => ({
+  // "Göbelnrod, Flur 2 - 36 2.035 m²"
+  row: new RegExp(
+    String.raw`(${NAME}),\s*Flur\s*(\d{1,3})\s*-\s*(${NUM})\s+([\d.]+)(?:,\d+)?\s*m²`,
+    'gu',
+  ),
+  // "Flurstück 187/51, Flur 1, Heiligenrode."
+  lead: new RegExp(String.raw`Flurstück\s+(${NUM}),\s*Flur\s*(\d{1,3}),\s*(${NAME})\s*\.`, 'gu'),
+  // "Flur 3, Flurstück 45/2" and "Flur 3 Nr. 45/2"
+  before: new RegExp(String.raw`${FLUR}\s*,?\s*(?:${PARCEL}|Nr\.\s*)(${NUMS})`, 'giu'),
+  // "Flurstück 130 der Flur 18", "Flurstück 50 Flur 11"
+  after: new RegExp(String.raw`${PARCEL}(${NUMS})\s*,?\s*(?:(?:der|in|auf)\s+)?${FLUR}`, 'giu'),
+  plain: new RegExp(String.raw`${PARCEL}(${NUMS})`, 'giu'),
+});
+
+const sqm = (s) => (s ? Number(s.replaceAll('.', '')) : null);
+const numbersIn = (list) =>
+  [...list.matchAll(new RegExp(String.raw`(${NUM})${SIZE}`, 'gu'))].map((m) => ({
+    number: m[1],
+    area_m2: sqm(m[2]),
+  }));
+
+const NOT_A_PLACE =
+  /^(?:Der|Die|Das|Flur|Blatt|Grundbuch|Flurstück|Größe|Stadt|Gemeinde|Lage|Bei|Im|In)$/;
+const NEXT_WORD = /\s(?:Gemeinden?|Landkreis|Kreis|Flurstück|Flur|Blatt|Grundbuch|Band)$/;
+// "Gemarkung X", else the land register district, else the village of the address.
+export function placeOfLot(o) {
+  const said = `${o.title} ${o.text}`;
+  for (const pattern of [
+    String.raw`Gemarkung\s+(?:von\s+)?(${NAME})`,
+    String.raw`Grundbuch(?:bezirk)?\s+(?:von\s+|des\s+)?(${NAME})`,
+  ])
+    for (const m of said.matchAll(new RegExp(pattern, 'gu')))
+      if (!NOT_A_PLACE.test(m[1].split(' ')[0])) return m[1].replace(NEXT_WORD, '');
+  // Court titles name the village: "Grundstück in Nochten".
+  const village = /Grundstück in (\p{Lu}[\p{L}-]+)(?<!lage|gebiet|rand|nähe)/u.exec(said)?.[1];
+  if (o.source === 'zvg-pilot' && village) return village;
+  const town = String(o.location ?? '')
+    .replace(/^.*?\b\d{5}\b\s*/, '')
+    .trim();
+  const part = /\b(?:OT|Ortsteil)\s+([^,/(]+?)(?=\s+Wohnplatz\b|[,/(]|$)/.exec(town)?.[1];
+  const main = town.split(/\s*(?:,|\/|\(| OT\b| - )|\s(?:i\.|b\.|an\s|am\s|im\s)/)[0];
+  return (part ?? main).trim() || null;
+}
+
+// The parcels the text names: district, Flur (null where none is said), number and size if said.
+export function statedParcels(o) {
+  const said = `${o.title} ${o.text}`.replace(/\s+/g, ' ');
+  const found = new Map();
+  const place = placeOfLot(o);
+  const add = (district, section, number, area_m2 = null) => {
+    const key = `${section ?? ''} ${number}`;
+    const old = found.get(key);
+    if (old) old.area_m2 ??= area_m2;
+    else found.set(key, { district, section, number, area_m2 });
+  };
+  const p = patterns();
+  for (const m of said.matchAll(p.row)) add(m[1], m[2], m[3], sqm(m[4]));
+  for (const m of said.matchAll(p.lead)) add(m[3], m[2], m[1]);
+  for (const m of said.matchAll(p.before))
+    for (const n of numbersIn(m[2])) add(place, m[1], n.number, n.area_m2);
+  for (const m of said.matchAll(p.after))
+    for (const n of numbersIn(m[1])) add(place, m.at(-1), n.number, n.area_m2);
+  const numbered = new Set([...found.values()].map((x) => x.number));
+  for (const m of said.matchAll(p.plain))
+    for (const n of numbersIn(m[1]))
+      if (!numbered.has(n.number)) add(place, null, n.number, n.area_m2);
+  const all = [...found.values()].filter((x) => x.district);
+  // Where Flure are named, a bare number elsewhere in the text is a neighbour.
+  const inFlur = all.filter((x) => x.section);
+  return inFlur.length ? inFlur : all;
+}
+
+const lotStated = (o) => {
+  const own = statedParcels(o);
+  const court = o.court?.places ?? [];
+  // The full text of the court names the Flur more often than the summary does.
+  return court.length && !own.some((x) => x.section) ? court : own;
+};
+
+export const isCandidate = (o, budget_eur = Infinity) =>
+  AUCTION_PARCELS.kinds.includes(o.price_kind) &&
+  o.price_eur > 0 &&
+  o.price_eur <= budget_eur &&
+  AUCTION_PARCELS.states.includes(o.state) &&
+  o.kind !== 'garage' &&
+  !isParkingLot(o) &&
+  o.status !== 'abgelehnt' &&
+  lotStated(o).length > 0;
+
+const literal = (s) => String(s).replace(/[<>&*]/g, '');
+export function lookupURL(state, stated, spot) {
+  const [above, below] = stated.number.split('/');
+  // Thuringia's register allows no filter: the surroundings of the address are read.
+  if (state === 'th') return parcelsURL(state, spot, 2500);
+  if (CADASTRE[state].json) {
+    const url = geoJSONParcelsURL(state, spot, 6000);
+    return `${url}&flstnrzae=${above}`;
+  }
+  const fes = 'xmlns:fes="http://www.opengis.net/fes/2.0"';
+  if (CADASTRE[state].inspire) {
+    const cp = 'http://inspire.ec.europa.eu/schemas/cp/4.0';
+    const [x, y] = spot;
+    const crs = `urn:ogc:def:crs:EPSG::258${zoneOf(state)}`;
+    return `${CADASTRE[state].parcels}?${new URLSearchParams({
+      SERVICE: 'WFS',
+      VERSION: '2.0.0',
+      REQUEST: 'GetFeature',
+      TYPENAMES: 'cp:CadastralParcel',
+      NAMESPACES: `xmlns(cp,${cp})`,
+      SRSNAME: crs,
+      COUNT: '2000',
+      FILTER: `<fes:Filter ${fes} xmlns:cp="${cp}" xmlns:gml="http://www.opengis.net/gml/3.2"><fes:And><fes:PropertyIsEqualTo><fes:ValueReference>cp:label</fes:ValueReference><fes:Literal>${literal(stated.number)}</fes:Literal></fes:PropertyIsEqualTo><fes:BBOX><fes:ValueReference>cp:geometry</fes:ValueReference><gml:Envelope srsName="${crs}"><gml:lowerCorner>${(x - 8000).toFixed(0)} ${(y - 8000).toFixed(0)}</gml:lowerCorner><gml:upperCorner>${(x + 8000).toFixed(0)} ${(y + 8000).toFixed(0)}</gml:upperCorner></gml:Envelope></fes:BBOX></fes:And></fes:Filter>`,
+    })}`;
+  }
+  const ave = 'http://repository.gdi-de.org/schemas/adv/produkt/alkis-vereinfacht/2.0';
+  const is = (name, value) =>
+    `<fes:PropertyIsEqualTo><fes:ValueReference>ave:${name}</fes:ValueReference><fes:Literal>${literal(value)}</fes:Literal></fes:PropertyIsEqualTo>`;
+  const number = is('flstnrzae', above) + (below ? is('flstnrnen', below) : '');
+  return `${CADASTRE[state].parcels}?${new URLSearchParams({
+    SERVICE: 'WFS',
+    VERSION: '2.0.0',
+    REQUEST: 'GetFeature',
+    TYPENAMES: 'ave:Flurstueck',
+    NAMESPACES: `xmlns(ave,${ave})`,
+    COUNT: '200',
+    FILTER: `<fes:Filter ${fes} xmlns:ave="${ave}"><fes:And><fes:PropertyIsLike wildCard="*" singleChar="." escapeChar="!"><fes:ValueReference>ave:gemarkung</fes:ValueReference><fes:Literal>${literal(stated.district)}*</fes:Literal></fes:PropertyIsLike>${number}</fes:And></fes:Filter>`,
+  })}`;
+}
+
+const near = (a, b) => Math.abs(a - b) <= b * AUCTION_PARCELS.area_tolerance;
+const districtName = (s) => s.toLowerCase().replace(/[^\p{L}]/gu, '');
+
+// The one parcel that fits what was said; null with the reason where none or several do.
+export function pickParcel(list, stated, { state, spot }) {
+  let left = list.filter((p) => p.number === stated.number && p.rings.length);
+  if (stated.section) left = left.filter((p) => String(p.section) === String(stated.section));
+  left = left.filter((p) => {
+    const [x, y] = centre([p]);
+    return Math.hypot(x - spot[0], y - spot[1]) <= AUCTION_PARCELS.near_km * 1000;
+  });
+  const exact = left.filter((p) => districtName(p.district) === districtName(stated.district));
+  if (exact.length) left = exact;
+  if (stated.area_m2) {
+    const fitting = left.filter((p) => near(p.area_m2, stated.area_m2));
+    // The size of the whole lot only helps to choose; a size said for the parcel must fit.
+    if (fitting.length || !stated.soft) left = fitting;
+  }
+  if (left.length === 1) return { parcel: left[0] };
+  const where = `${stated.district}${stated.section ? `, Flur ${stated.section}` : ''}, Flurstück ${stated.number}`;
+  return {
+    parcel: null,
+    why: `${left.length ? `${left.length} Treffer` : 'Kein Treffer'} im Kataster für ${where}${state === 'he' ? ' (Dienst ohne Gemarkungsnamen)' : ''}.`,
+  };
+}
+
+const sum = (list) => list.reduce((total, p) => total + p.area_m2, 0);
+const share = (parcels, pattern) => {
+  const uses = parcels.flatMap((p) => p.uses ?? []);
+  const total = uses.reduce((t, u) => t + u.area_m2, 0);
+  return total
+    ? uses.filter((u) => pattern.test(u.use)).reduce((t, u) => t + u.area_m2, 0) / total
+    : 0;
+};
+
+// Which value map applies: the register first, the advert where the register says nothing.
+export function landUse(o, parcels) {
+  const said = `${o.title} ${o.text}`;
+  const used = parcels.some((p) => p.uses?.length);
+  if (share(parcels, /wald|gehölz|holz|gewässer|moor|sumpf/i) > 0.5 || (!used && o.kind === 'wald'))
+    return 'wald';
+  if (share(parcels, /garten|erholung|sport|grünanlage/i) > 0.5 || o.kind === 'garten')
+    return 'garten';
+  if (
+    share(parcels, /landwirtschaft|acker|grünland|unland/i) > 0.5 ||
+    ['acker', 'gruen', 'wald'].includes(o.kind) ||
+    /außenbereich|§ ?35\b|land- und forst|landwirtschaft|acker|wiese/i.test(said)
+  )
+    return 'acker';
+  return 'bau';
+}
+
+const BUILDABLE_WORD = /(?<!\p{L})(?:bauland|baugrundstück|bauplatz|baureif|bebaubar)/giu;
+const NEGATED = /(?<!\p{L})(?:kein\p{L}*|nicht|ohne)\s+(?:\p{L}+\s+){0,2}$/iu;
+const NEVER_BUILDABLE =
+  /außenbereich|nicht bebaubar|unbebaubar|(?:flächennutzungs|bebauungs)plan[^.]{0,100}(?<!\p{L})wald|(?<!\p{L})wald\p{L}*[^.]{0,60}(?:flächennutzungs|bebauungs)plan/iu;
+// The advert itself has to say that one may build: a value zone alone proves nothing.
+export function saysBuildable(o) {
+  const said = `${o.title} ${o.text}`;
+  if (NEVER_BUILDABLE.test(said)) return false;
+  return [...said.matchAll(BUILDABLE_WORD)].some((m) => !NEGATED.test(said.slice(0, m.index)));
+}
+export const UNPROVEN = 'Liegt in Baulandzone, Bebaubarkeit aber nicht belegt.';
+
+// Which value counts for a parcel: building land, open land or none at all.
+export function valuation(o, parcels, zone) {
+  const use = landUse(o, parcels);
+  const open =
+    share(parcels, /wald|gehölz|grünanlage|landwirtschaft|acker|grünland|gewässer/i) > 0.5;
+  if (use === 'bau' && zone && !open && saysBuildable(o)) return { map: 'bau', use };
+  const note = zone
+    ? `${UNPROVEN} Baulandwert ${num(zone.eur_m2)} €/m² nicht angesetzt.`
+    : use === 'bau'
+      ? 'Keine Bauland-Zone am Flurstück: vorsichtig wie Außenbereich gerechnet.'
+      : null;
+  if (use !== 'bau') return { map: use, use, note };
+  // Nothing says what it is instead: no value at all rather than a guess.
+  const rural = open || NEVER_BUILDABLE.test(`${o.title} ${o.text}`);
+  return { map: zone && !rural ? null : 'acker', use: zone && !rural ? 'bau' : 'acker', note };
+}
+
+async function openValue(o, use, spot, fetcher) {
+  const point = fromUTM(spot, zoneOf(o.state));
+  const meadow = use !== 'acker' || o.kind === 'gruen';
+  if (use === 'wald') {
+    const value = o.state === 'th' ? farmPlaceValue(o, 'wald') : null;
+    return value && { eur_m2: value.eur_m2, basis: value.name };
+  }
+  if (o.state === 'br') {
+    const value = await brandenburgValue(point, fetcher, 'farm');
+    return value && { eur_m2: value.eur_m2, basis: `Richtwert Landwirtschaft ${value.date ?? ''}` };
+  }
+  if (o.state === 'sn') {
+    const value = await saxonyValue(point, fetcher, 'farm');
+    return value && { eur_m2: value.eur_m2, basis: `Ackerrichtwert ${value.date ?? ''}` };
+  }
+  if (o.state === 'mv') {
+    const value = await farmlandValue(point, fetcher, meadow ? 'gruenland' : 'ackerland');
+    return value && { eur_m2: value.eur_m2, basis: `Richtwert ${meadow ? 'Grünland' : 'Acker'}` };
+  }
+  if (o.state === 'th') {
+    const value = farmPlaceValue(o, meadow ? 'gruen' : 'acker');
+    return value && { eur_m2: value.eur_m2, basis: value.name };
+  }
+  return null;
+}
+
+// Hesse closes its value service to programs: the public page is used there and in the west.
+async function zoneValue(state, spot, fetcher) {
+  if (['he', 'nw'].includes(state)) {
+    const value = await publishedValue(fromUTM(spot, zoneOf(state)), fetcher);
+    return value && { ...value, source: 'grundradar.de' };
+  }
+  return buildingValue(state, spot, fetcher);
+}
+
+const euro = (n) => `${Math.round(n).toLocaleString('de-DE', { useGrouping: 'always' })} €`;
+const num = (n) => n.toLocaleString('de-DE');
+const court = (o) => o.price_kind === 'verkehrswert' || /zvg|zvnow/.test(o.source ?? '');
+const BUILT_SAYS =
+  /wohnhaus|wohngebäude|bebaut mit|scheune|stallgebäude|\bstall\b|landwirtschaftliche gebäude|gewerbehalle/i;
+
+// Reasons against any bid figure that no map can lift.
+function blockers(o) {
+  const said = `${o.title} ${o.text}`;
+  return [
+    ...(o.court?.ko ?? []),
+    ...(o.faults ?? []),
+    ...(/miteigentumsanteil|1\/\d{1,2}[- ]anteil|ideelle[rn]? /i.test(said) ||
+    o.court?.warnings?.some((w) => /Miteigentum/.test(w))
+      ? ['Womöglich nur ein Anteil.']
+      : []),
+    ...(o.court?.built || BUILT_SAYS.test(said)
+      ? ['Laut Text bebaut: Gebäude nicht bewertet.']
+      : []),
+  ];
+}
+
+// The least one has to bid now: a running bid plus the step of the page, else the price asked.
+export const nextBid = (o) => (o.bid_eur ? o.bid_eur + (o.bid_step_eur ?? 0) : (o.price_eur ?? 0));
+
+// The highest bid and the verdict, from facts already gathered.
+export function judgeLot(o, facts, { budget_eur = 30000 } = {}) {
+  const { parcels, use, value, road_access, slope_pct, flood, zoned, monument, note } = facts;
+  const area = sum(parcels);
+  const stated = o.area_m2;
+  const warnings = [...(note ? [note] : [])];
+  const unsure = stated && !near(area, stated);
+  if (unsure)
+    warnings.push(`Fläche unsicher: Kataster ${num(area)} m², Angebot ${num(stated)} m².`);
+  if (road_access === false) warnings.push('Laut Kataster grenzt kein Weg an.');
+  if (road_access == null) warnings.push('Zufahrt ungeprüft.');
+  if (slope_pct >= PLOT_FINDER.sloping_pct) warnings.push(`Hang ${num(slope_pct)} %.`);
+  if (flood?.length) warnings.push(`Hochwasser: ${flood.join(', ')}.`);
+  if (flood?.unread) warnings.push(flood.unread);
+  if (flood == null) warnings.push('Hochwasser ungeprüft.');
+  if (monument) warnings.push('Bodendenkmal eingetragen.');
+  const stop = blockers(o);
+  const base = {
+    parcels: parcels.map(({ district, section, number, area_m2 }) => ({
+      district,
+      section,
+      number,
+      area_m2,
+    })),
+    area_m2: area,
+    use,
+    road_access,
+    ...(slope_pct != null && { slope_pct }),
+    ...(value && { value_eur_m2: value.eur_m2, value_basis: value.basis }),
+    unsure: Boolean(unsure),
+    warnings,
+    max_bid_eur: null,
+  };
+  const result = (status, ...reasons) => ({ ...base, status, reasons: [...reasons, ...warnings] });
+  if (o.court?.ko?.length) return result('abgelehnt', ...stop);
+  if (!value)
+    return result(
+      'nicht prüfbar',
+      `Flurstück bestätigt, aber kein erlaubter Richtwert für ${{ bau: 'Bauland', acker: 'Acker', wald: 'Wald', garten: 'Garten' }[use]} in diesem Land.`,
+      ...stop,
+    );
+  if (unsure) return result('nicht prüfbar', ...stop);
+  if (stop.length) return result('nicht prüfbar', ...stop);
+  if (area < 100) return result('nicht prüfbar', 'Unter 100 m²: keine Rechnung.');
+  const fee = feeOf(o);
+  const premium = court(o) ? 0 : o.source === 'diia' ? AUCTION_PARCELS.auction_fee_pct : null;
+  const floor = nextBid(o);
+  let max;
+  let status = 'nur bis Höchstgebot';
+  if (use === 'bau') {
+    const parcel = parcels[0];
+    const judged = judgePlot({
+      offer: { ...o, area_m2: area, point: true, price_eur: Math.max(o.price_eur, 1000) },
+      matches: [{ parcel, parcels, value, slope_pct, flood, zoned }],
+      budget_eur,
+    });
+    const net = judged.max_price_eur;
+    max = net && premium !== 0 ? net / (1 + (premium ?? premiumPct(net)) / 100) : net;
+    max = max ? Math.floor(max / 100) * 100 : null;
+    const bad = [
+      ...textFaults(o),
+      ...judged.reasons.filter((r) => /^(?:Steilhang|Hochwasserfläche|Im Flächen)/.test(r)),
+    ];
+    if (bad.length) return result('abgelehnt', ...bad);
+    if (judged.verdict === 'MARGINAL') status = 'knapp';
+    if (monument) status = 'knapp';
+  } else {
+    const rent = leaseRent(o.text ?? '');
+    const paid = PAID_FARMLAND[o.state]?.eur_m2 ?? Infinity;
+    const model = evaluateLand({
+      price_eur: Math.min(500000, Math.max(500, o.price_eur)),
+      area_m2: Math.max(100, area),
+      value_eur_m2: Math.min(1000, Math.max(0.05, Math.min(value.eur_m2, paid))),
+      rent_eur_year: Math.min(100000, rent ?? 0),
+      state: o.state,
+      budget_eur,
+      ...(premium != null && { premium_pct: premium }),
+    });
+    max = lessFee(model.max_purchase_price_eur, fee) || null;
+  }
+  if (!max) return result('abgelehnt', 'Kein Gebot erfüllt die Regel.');
+  base.max_bid_eur = max;
+  if (road_access === false) status = 'knapp';
+  if (o.price_kind !== 'verkehrswert' && max < floor)
+    return result(
+      'abgelehnt',
+      `Stand schon zu hoch: nächstes Gebot ${euro(floor)}, höchstens ${euro(max)}.`,
+    );
+  if (o.price_kind === 'verkehrswert' && max < o.price_eur / 2) {
+    status = 'knapp';
+    warnings.push('Höchstgebot unter 5/10 des Verkehrswerts: im ersten Termin kein Zuschlag.');
+  }
+  return result(
+    status,
+    `Höchstens ${euro(max)} bieten (${value.basis}, ${num(value.eur_m2)} €/m²).`,
+  );
+}
+
+// Some registers take half a minute for one answer.
+const REGISTER = { max_bytes: 12_000_000, timeout_ms: 45_000 };
+
+// Requests per host and run are limited.
+export function limited(fetcher, { max = AUCTION_PARCELS.requests_per_host, pauseMs = 0 } = {}) {
+  const counts = {};
+  const last = {};
+  const run = async (url, options) => {
+    const { hostname } = new URL(url);
+    if ((counts[hostname] ?? 0) >= max)
+      throw Object.assign(new Error(`Grenze von ${max} Abrufen für ${hostname} erreicht.`), {
+        code: 'LIMIT',
+      });
+    counts[hostname] = (counts[hostname] ?? 0) + 1;
+    const wait = (last[hostname] ?? 0) + pauseMs - Date.now();
+    last[hostname] = Date.now() + Math.max(0, wait);
+    if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+    return fetcher(url, options);
+  };
+  return Object.assign(run, { counts });
+}
+
+async function facts(o, stated, fetcher) {
+  const state = o.state;
+  const spot = toUTM({ lat: o.latitude, lon: o.longitude }, zoneOf(state));
+  const parcels = [];
+  // Parcels with a size first: they tell the district code where the service names none.
+  const codes = new Map();
+  const ordered = [...stated].sort((a, b) => Boolean(b.area_m2) - Boolean(a.area_m2));
+  for (const one of ordered) {
+    // A lot of one parcel has that parcel's size.
+    const s =
+      stated.length === 1 && !one.area_m2 ? { ...one, area_m2: o.area_m2, soft: true } : one;
+    const lookUp = async (asked) => {
+      const { text } = await fetcher(lookupURL(state, asked, spot), REGISTER);
+      if (!/FeatureCollection/.test(text ?? '')) throw new Error('Kataster nicht lesbar');
+      const code = codes.get(s.district);
+      const list = readParcels(text).filter((p) => !code || p.district === code);
+      return pickParcel(list, asked, { state, spot });
+    };
+    let { parcel, why } = await lookUp(s);
+    // "Schönwalde-Siedlung" is a part of the Gemarkung Schönwalde; the area still has to fit.
+    const [base, rest] = s.district.split('-');
+    if (!parcel && rest && !['th', 'he'].includes(state))
+      ({ parcel = null, why = why } = await lookUp({ ...s, district: base }));
+    if (!parcel) return { why };
+    codes.set(s.district, parcel.district);
+    parcels.push(parcel);
+  }
+  const mid = centre(parcels);
+  const point = fromUTM(mid, zoneOf(state));
+  const problems = [];
+  const ask = async (name, job) => {
+    try {
+      return await job();
+    } catch (e) {
+      if (e.code === 'LIMIT') throw e;
+      problems.push(`${name} nicht lesbar.`);
+      return null;
+    }
+  };
+  const around = await ask('Umgebung', async () =>
+    readParcels((await fetcher(parcelsURL(state, mid, 250), REGISTER)).text),
+  );
+  let road_access = null;
+  if (around) {
+    const key = (p) => `${p.district}|${p.section}|${p.number}`;
+    const own = new Set(parcels.map(key));
+    const all = [...parcels, ...around.filter((p) => !own.has(key(p)))];
+    road_access = describeLot(parcels, all).road_access;
+  }
+  const zone = ['bau', 'garten'].includes(landUse(o, parcels))
+    ? await ask('Richtwert', () => zoneValue(state, mid, fetcher))
+    : null;
+  const { map, use, note } = valuation(o, parcels, zone);
+  let value = null;
+  if (map === 'bau')
+    value = {
+      ...zone,
+      basis: `Baulandrichtwert${zone.source ? ` (${zone.source}, nicht amtlich)` : ''}`,
+    };
+  else if (map) value = await ask('Richtwert', () => openValue(o, map, mid, fetcher));
+  // A service that failed is no missing value: the next run asks again.
+  if (!value && problems.includes('Richtwert nicht lesbar.'))
+    throw new Error('Richtwert nicht lesbar.');
+  const slope_pct = await ask('Hang', () => parcelSlope(state, parcels[0], fetcher));
+  const flood = await ask('Hochwasserkarte', () => floodAt(state, mid, fetcher));
+  const zoned = use === 'bau' ? await ask('FNP', () => zonedFor(state, mid, fetcher)) : null;
+  const monument =
+    state === 'br' && use === 'bau'
+      ? await ask('Denkmalkarte', () => monumentAt(point, fetcher))
+      : null;
+  return {
+    parcels,
+    use,
+    value,
+    road_access,
+    slope_pct,
+    flood,
+    zoned,
+    monument,
+    note: [note, ...problems].filter(Boolean).join(' ') || null,
+  };
+}
+
+const fresh = (o, today) =>
+  o.parcel_check &&
+  (Date.parse(today) - Date.parse(o.parcel_check.checked_at)) / 86_400_000 <=
+    AUCTION_PARCELS.reuse_days;
+
+export function applyParcelCheck(o, check) {
+  o.parcel_check = check;
+  Object.assign(o, {
+    status: check.status,
+    max_price_eur:
+      check.status === 'nur bis Höchstgebot' || check.status === 'knapp' ? check.max_bid_eur : null,
+    reasons: check.reasons,
+    checked_at: check.checked_at,
+    commission_applied: true,
+  });
+  delete o.parcel_doubt;
+  if (check.value_eur_m2) {
+    o.value_eur_m2 = check.value_eur_m2;
+    delete o.value_source;
+  }
+  if (check.slope_pct != null) o.slope_pct = check.slope_pct;
+  return o;
+}
+
+export async function auctionParcelChecks(
+  offers,
+  {
+    budget_eur = 25000,
+    fetcher = fetchPublic,
+    pauseMs = AUCTION_PARCELS.pause_ms,
+    errors = [],
+    today = new Date().toISOString().slice(0, 10),
+    log = () => {},
+    limit = AUCTION_PARCELS.lots,
+  } = {},
+) {
+  const read = limited(fetcher, { pauseMs });
+  const rate = (o) => (o.area_m2 ? o.price_eur / o.area_m2 : Infinity);
+  const open = offers
+    .filter((o) => isCandidate(o, budget_eur) && !fresh(o, today) && o.latitude != null)
+    .sort(
+      (a, b) => (a.deadline ?? '9999').localeCompare(b.deadline ?? '9999') || rate(a) - rate(b),
+    );
+  log(`Flurstücksprüfung für ${Math.min(open.length, limit)} Auktions- und Gerichtslose`);
+  if (open.length > limit)
+    errors.push({
+      source: 'Flurstücksprüfung',
+      limit: true,
+      error: `Grenze von ${limit} Losen je Lauf erreicht: ${open.length - limit} nicht geprüft.`,
+    });
+  const full = new Set();
+  for (const o of open.slice(0, limit)) {
+    const stated = lotStated(o);
+    try {
+      const found =
+        stated.length > AUCTION_PARCELS.parcels_per_lot
+          ? { why: `${stated.length} Flurstücke: Los zu groß für die Prüfung.` }
+          : await facts(o, stated, read);
+      const check = found.why
+        ? { status: 'nicht prüfbar', reasons: [found.why], parcels: [], max_bid_eur: null }
+        : judgeLot(o, found, { budget_eur });
+      applyParcelCheck(o, { ...check, checked_at: today });
+    } catch (e) {
+      if (e.code === 'LIMIT') {
+        if (!full.has(e.message))
+          errors.push({ source: 'Flurstücksprüfung', limit: true, error: e.message });
+        full.add(e.message);
+      } else
+        errors.push({
+          source: 'Flurstücksprüfung',
+          url: o.url,
+          error: String(e.message || e).slice(0, 200),
+        });
+    }
+  }
+  return read.counts;
+}
+
+// Confirmed parcels, the widest gap between highest bid and start or standing bid first.
+export function checkedLots(offers) {
+  const gap = (o) =>
+    o.parcel_check.max_bid_eur && o.status !== 'abgelehnt'
+      ? o.parcel_check.max_bid_eur - nextBid(o)
+      : -Infinity;
+  return offers
+    .filter((o) => o.parcel_check?.parcels.length)
+    .sort(
+      (a, b) =>
+        (gap(b) === gap(a) ? 0 : gap(b) - gap(a)) ||
+        (a.deadline ?? '9999').localeCompare(b.deadline ?? '9999'),
+    );
+}
+
+const safe = (s) =>
+  String(s ?? '')
+    .replace(/[|[\]\r\n]+/g, ' ')
+    .trim();
+const USE = { bau: 'Bauland', acker: 'Acker/Grünland', wald: 'Wald', garten: 'Garten' };
+const ASKED = { start: 'Start', mindest: 'Mindestgebot', verkehrswert: 'Verkehrswert' };
+
+export function checkedSection(offers, shown = Infinity) {
+  const lots = checkedLots(offers);
+  if (!lots.length) return [];
+  const rows = lots.slice(0, shown).map((o) => {
+    const c = o.parcel_check;
+    const asked = `${euro(o.price_eur)} ${ASKED[o.price_kind] ?? ''}${o.bid_eur ? `, Gebot ${euro(o.bid_eur)}` : ''}`;
+    return `| ${o.status} | [${safe(o.location ?? o.title)}](${o.url}) | ${num(c.area_m2)} m² | ${USE[c.use]} | ${c.value_eur_m2 ? `${num(c.value_eur_m2)} €/m²` : '–'} | ${c.max_bid_eur && o.status !== 'abgelehnt' ? euro(c.max_bid_eur) : '–'} | ${asked} | ${o.deadline ?? '–'} | ${safe(c.reasons.join(' ')).slice(0, 260)} |`;
+  });
+  return [
+    '## Auktionen und Gericht mit geprüftem Flurstück',
+    `${lots.length} Lose, Flurstück amtlich gefunden. Höchstgebot nach der strengen Regel, Gegenprüfung nötig; Start-, Gebots- und Verkehrswert sind keine Kaufpreise.${lots.length > shown ? ` Gezeigt ${shown}, alle in bericht.md.` : ''}`,
+    [
+      '| Urteil | Ort | Fläche | Art | Richtwert | Höchstgebot | Verlangt | Frist | Warnungen |',
+      '| --- | --- | --- | --- | --- | --- | --- | --- | --- |',
+      ...rows,
+    ].join('\n'),
+  ];
+}

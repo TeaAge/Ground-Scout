@@ -68,8 +68,9 @@ export function freeArea(text) {
   if (!sizes.length || Math.max(...sizes) > Math.min(...sizes) * 1.01) return null;
   return Math.round(Math.max(...sizes));
 }
-const euro = (text) => {
-  const m = /(\d{1,3}(?:\.\d{3})+|\d+)(?:,\d\d)?\s*(?:€|EUR)/i.exec(text ?? '');
+export const euro = (text) => {
+  // "5.703,8 €" has one decimal; the digits after the comma are never the price.
+  const m = /(?<![\d.,])(\d{1,3}(?:\.\d{3})+|\d+)(?:,(?:\d{1,2}|-))?\s*(?:€|EUR)/i.exec(text ?? '');
   return m ? Number(m[1].replaceAll('.', '')) : null;
 };
 const dom = (html) => parseHTML(String(html ?? '')).document;
@@ -95,6 +96,9 @@ export const forRent = (title) => {
 };
 
 function priceKind(fields, said) {
+  // A symbolic market value (contaminated site, way) or a misread one is no price to compare.
+  if (fields.price_kind === 'verkehrswert' && fields.price_eur != null && fields.price_eur < 10)
+    return 'unklar';
   if (fields.price_kind && fields.price_kind !== 'fest') return fields.price_kind;
   if (forRent(fields.title)) return 'pacht_jahr';
   if (fields.price_eur != null && fields.price_eur < 10) return 'unklar';
@@ -206,6 +210,7 @@ export function applyBids(lot, detail) {
     Object.assign(lot, { start_eur: lot.price_eur, price_eur: bid, bid_eur: bid });
     if (detail.bids) lot.bids = detail.bids;
   }
+  if (detail.bid_step_eur) lot.bid_step_eur = detail.bid_step_eur;
   if (detail.correction) lot.correction = `Korrektur der Quelle: ${detail.correction}`;
   const notes = [
     detail.dealers_only && 'Gebote laut Seite nur für inländische Händler.',
@@ -221,6 +226,13 @@ export function diiaDetail(html) {
     : null;
   const document = dom(html);
   const bids = Number(/\d+/.exec(document.querySelector('#bidCount')?.textContent ?? '')?.[0]);
+  const step = Number(document.querySelector('#hiddenObjectBidstep')?.getAttribute('value'));
+  // Hidden error boxes are templates of the page, not facts about this lot.
+  document
+    .querySelectorAll(
+      'template,[id$="ErrorMessage"],.alertBox[style*="display: none"],.alertBox[style*="display:none"]',
+    )
+    .forEach((x) => x.remove());
   const correction = [...document.querySelectorAll('.datenaenderungBody p')]
     .map((p) => clean(p.textContent))
     .filter(Boolean)
@@ -233,6 +245,7 @@ export function diiaDetail(html) {
     dealers_only: /nur für inländische Händler/i.test(text),
     ...(current && { bid_eur: current }),
     ...(bids && { bids }),
+    ...(step && { bid_step_eur: step }),
     ...(correction && { correction: correction.slice(0, 600) }),
   };
 }

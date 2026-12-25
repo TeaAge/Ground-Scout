@@ -4,6 +4,7 @@ import { withoutNoLeasehold } from './core.mjs';
 import { evaluateAuctionGarage, AUCTION_GARAGE_SCHEMA } from './auction-garages.mjs';
 import { freeArea, reader } from './market-sources.mjs';
 import { fetchPublic } from './network.mjs';
+import { statedParcels } from './auction-parcels.mjs';
 import { namedParcels } from './plot-finder.mjs';
 
 export const COURT_DETAILS = {
@@ -173,6 +174,7 @@ export function courtFacts(detail) {
     area_m2: detail.area_m2 ?? free,
     ...(free ? { area_unsure: true } : {}),
     parcels: [...namedParcels(text)].slice(0, 20),
+    places: statedParcels({ title: '', text, location: detail.location }).slice(0, 12),
     uses: USES.filter(([, p]) => p.test(text)).map(([name]) => name),
     rights: [
       ...(/abt(?:eilung|\.)\s*(?:II(?!I)|2(?!\d))/i.test(text) ? ['Abt. II'] : []),
