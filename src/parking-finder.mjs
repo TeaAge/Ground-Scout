@@ -175,6 +175,24 @@ export function judgeParking(offer, { budget_eur = 25000 } = {}) {
   return { ...row, ...at_price, max_price_eur: max || null, verdict };
 }
 
+// The other way round: the lowest monthly rent at which the asking price meets the rule, and the
+// highest price a given rent bears.
+export function rentNeeded(offer, { budget_eur = 25000 } = {}) {
+  const terms = parkingTerms(offer);
+  for (let rent = 10; rent <= 1000; rent += 5) {
+    const got = returns(offer, { ...terms, rent_eur_month: rent }, offer.price_eur, budget_eur);
+    if (passesRule(got, budget_eur)) return rent;
+  }
+  return null;
+}
+export function priceBorne(offer, rent_eur_month, { budget_eur = 25000 } = {}) {
+  const terms = { ...parkingTerms(offer), rent_eur_month };
+  let max = 0;
+  for (let p = 500; p <= budget_eur; p += 100)
+    if (passesRule(returns(offer, terms, p, budget_eur), budget_eur)) max = p;
+  return max;
+}
+
 // Adverts of the last run that are still young enough, by address. Older files have only the
 // judged rows; these are dated with the file.
 function known(earlier, today) {

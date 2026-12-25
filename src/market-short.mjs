@@ -64,6 +64,7 @@ export function marketShort(
   return [
     `# Kurzliste${scanned_at ? ` (Stand ${scanned_at})` : ''}`,
     'Keine Empfehlung: Zufahrt, Zustand, Baurecht und Verkaufsstand sind ungeprüft. Verkehrs- und Startwerte sind keine Kaufpreise.',
+    'Angebote, bei denen eine Rückfrage viel ändern kann, mit fertigem Fragetext: [fragen.md](fragen.md).',
     '## Bestanden',
     PASSED_NOTE,
     offers.filter(passedAtPrice).map(passedLine).join('\n') || 'Keine.',

@@ -1,5 +1,6 @@
 // Small old houses that can be lived in, bought cheaply, refreshed by hand and let.
 // No owners' association: the owner decides, and carries the whole building's upkeep.
+import { feeOf } from './commission.mjs';
 import { clean, deNumber } from './core.mjs';
 import { evaluateFlat, placeSearchURL } from './flat-deals.mjs';
 import { classifiedCards, distanceKm, quantile, readPages } from './live-offers.mjs';
@@ -72,9 +73,10 @@ export function parseHouseOffer(offer) {
     listed: /denkmal/i.test(text),
     broker_eur: broker
       ? deNumber(broker[1])
-      : /Mit Provision/.test(offer.details || '')
-        ? Math.max(3000, offer.price_eur * 0.0357)
-        : 0,
+      : Math.max(
+          /Mit Provision/.test(offer.details || '') ? Math.max(3000, offer.price_eur * 0.0357) : 0,
+          feeOf(offer)?.eur ?? 0,
+        ),
     blockers,
   };
 }

@@ -23,6 +23,7 @@ const { values } = parseArgs({
 });
 const { scanMarket, markNew, marketMarkdown } = await import('../src/market-scan.mjs');
 const { marketShort } = await import('../src/market-short.mjs');
+const { marketQuestions, readParking } = await import('../src/market-questions.mjs');
 const data = join(values.dir, 'daten.json');
 const last = existsSync(data) ? JSON.parse(readFileSync(data, 'utf8')) : null;
 const earlier = last?.offers ?? [];
@@ -51,6 +52,8 @@ const report = marketMarkdown(found, runs);
 mkdirSync(values.dir, { recursive: true });
 writeFileSync(join(values.dir, 'bericht.md'), report);
 writeFileSync(join(values.dir, 'kurz.md'), marketShort(found, runs));
+const parking = readParking(join(base, 'stellplaetze', 'daten.json'));
+writeFileSync(join(values.dir, 'fragen.md'), marketQuestions(found, { parking }));
 writeFileSync(data, JSON.stringify(found, null, 2));
 console.log(report.split('\n## ')[0]);
 console.log(`\nBericht: ${join(values.dir, 'bericht.md')}`);

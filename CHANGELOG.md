@@ -4,6 +4,8 @@ Neueste Änderungen zuerst. Ältere Prüfberichte liegen in [docs/archiv](docs/a
 
 ## Investitionssuche für kleine Budgets
 
+- `npm run market` schreibt `fragen.md`: höchstens 15 Angebote, bei denen eine Rückfrage den größten Unterschied machen kann, mit Schwelle und Fragetext; verschickt wird nichts.
+- `npm run invest` rechnet eine im Anzeigentext genannte Käuferprovision ein (inserierte Bauplätze, Gärten, Wohnungen, Häuser; ohne Doppelzählung).
 - Käuferprovision aus dem Anzeigentext zählt zu den Gesamtkosten, senkt den Höchstpreis und steht in einer eigenen Spalte; Auktionen und Zwangsversteigerungen ausgenommen.
 - `npm run market`: Exposés der Sparkasse werden gelesen (Provision, Miete, Bebauung; höchstens 80 je Lauf, 30 Tage wiederverwendet, ohne Kontaktdaten).
 - Amtliche Ortswerte für Thüringen und Brandenburg (`src/land-values.json`): Bauplätze ohne Flurstück gegen den niedrigsten Wert des Ortes („Lohnt eine Rückfrage“), Acker, Grünland und Wald gegen Gemeinde- oder Kreiswert.

@@ -80,6 +80,7 @@ import { nearMissLines } from './near-miss.mjs';
 import { plotWarnings, valueJump } from './plot-warnings.mjs';
 import { gardenFacts } from './garden-finder.mjs';
 import { evaluateHouse, parseHouseOffer, searchHouses } from './house-deals.mjs';
+import { feeOf, lessFee } from './commission.mjs';
 import { evaluateOwnSolar, searchParts } from './own-solar.mjs';
 import {
   BANK_SOURCES,
@@ -485,15 +486,17 @@ async function huntPlotOffers(p, ctx) {
     ]
       .filter(([re]) => re.test(text))
       .map(([, note]) => note);
+    // The commission of the advert is part of what the plot costs.
+    const fee = feeOf({ ...common, details: offer.details, text });
     const model = evaluatePlot({
-      price_eur: card.price_eur,
+      price_eur: card.price_eur + (fee?.eur ?? 0),
       resale_eur: resale,
       state: offer.state || card.state || undefined,
       purchase_fee_pct: 2,
       income_tax_percent: p.income_tax_percent,
       budget_eur: p.budget_eur,
     });
-    const max = model.max_purchase_price_eur;
+    const max = lessFee(model.max_purchase_price_eur, fee);
     const verdict = max >= card.price_eur * 0.75 ? 'MARGINAL' : 'REJECT';
     return {
       ...common,
@@ -503,6 +506,7 @@ async function huntPlotOffers(p, ctx) {
       reasons: [
         `Gefordert ${Math.round(card.price_eur / card.area_m2)} €/m², ${level.offers} Bauplätze ${level.scope}: unteres Viertel ${level.q25} €/m², Mitte ${level.median} €/m².`,
         max ? `Höchstens ${max} € zahlen.` : 'Kein Preis erfüllt die Regel.',
+        ...(fee?.eur ? [`Käuferprovision ${fee.label} eingerechnet.`] : []),
         ...extras,
         `Geplanter Verkauf für ${resale} € nach ${model.base.months} Monaten, schlechter Fall 20 % weniger nach ${model.stress.months} Monaten.`,
         'Der Preis liegt weit unter der Nachbarschaft. Der Grund dafür ist unbekannt, deshalb nie besser als „knapp“.',
@@ -1196,7 +1200,8 @@ async function huntFlats(p, ctx) {
       market_rent_eur_m2: Math.round(rent.q25 * 95) / 100,
       current_rent_eur_month: x.rent_eur_month || 0,
       sale_comp_eur_m2: sale.reliable ? sale.q25 : 0,
-      broker_eur: x.broker_eur,
+      // A commission the parser did not find as a sum or share is read here, never twice.
+      broker_eur: x.broker_eur || (feeOf(x)?.eur ?? 0),
       income_tax_percent: p.income_tax_percent,
       budget_eur: p.budget_eur,
       ...(heavy ? { renovation_eur_m2: 250, diy_hours_m2: 6, renovation_months: 8 } : {}),
@@ -1361,6 +1366,7 @@ async function huntGardens(p, ctx) {
         : Math.min(value.plain.q25, x.official_value_m2 ?? Infinity);
       const model = evaluateGarden({
         price_eur: x.price_eur,
+        broker_eur: feeOf({ ...x, price_kind: 'fest' })?.eur ?? 0,
         area_m2: x.area_m2,
         plain_value_m2: plain,
         paid_q25_m2: paid ? paid.q25 * size : 0,
