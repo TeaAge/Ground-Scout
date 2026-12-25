@@ -37,6 +37,7 @@ const {
   namedFailures,
   refitKind,
 } = await import('../src/market-scan.mjs');
+const { applyDocument } = await import('../src/court-documents.mjs');
 const { collect, runningLot } = await import('../src/diia-sales.mjs');
 const { rejudge } = await import('../src/auction-parcels.mjs');
 const {
@@ -67,7 +68,10 @@ if (values.stored) {
   namedFailures(last.offers, last.errors ?? []);
   // Court lots above the budget: copies are joined and their parcel checks judged again.
   last.court_above = mergeOffers(last.court_above ?? []);
-  for (const o of last.court_above) rejudge(o, { budget_eur: last.budget_eur });
+  for (const o of last.court_above) {
+    rejudge(o, { budget_eur: last.budget_eur });
+    applyDocument(o);
+  }
   for (const list of [last.offers, last.court_lapsed ?? []]) {
     for (const o of list) {
       refitKind(o);

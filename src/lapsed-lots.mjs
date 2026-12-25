@@ -2,6 +2,7 @@
 // whatever the court's valuation. Everything here follows from stored facts, without requests.
 import { COURT_FEES_MIN_EUR, evaluateLand, neededValue } from './auction-land.mjs';
 import { saysBuildable } from './auction-parcels.mjs';
+import { documentBlocks, documentWarnings } from './court-documents.mjs';
 import { TAX } from './core.mjs';
 import { evaluatePlot, PLOT_MODEL_SCHEMA } from './court-plots.mjs';
 import { PLOT_FINDER } from './plot-finder.mjs';
@@ -92,7 +93,7 @@ export function neededAt(o, bid, budget_eur, use) {
 
 // The highest bid that meets the rule if the land sells for what the court says it is worth.
 export function bidAtValuation(o, budget_eur, use) {
-  if (!(o.area_m2 >= 100) || !(o.price_eur >= 1000)) return null;
+  if (!(o.area_m2 >= 100) || !(o.price_eur >= 1000) || documentBlocks(o)) return null;
   const state = stateOf(o);
   const max = isBuilding(o, use)
     ? evaluatePlot({
@@ -163,6 +164,7 @@ export function lapsedHints(o) {
     court?.rights?.length && `Grundbuch/Rechte genannt: ${court.rights.join(', ')}.`,
     !court && 'Gerichtstext nicht gelesen.',
     o.parcel_check && !o.parcel_check.parcels.length && o.parcel_check.reasons[0],
+    ...documentWarnings(o.court_document),
   ].filter(Boolean);
 }
 

@@ -32,6 +32,7 @@ import { halfFits } from './lapsed-lots.mjs';
 import { turnedDown } from './lot-reviews.mjs';
 import { isLapsedLot } from './market-sources.mjs';
 import { allSharesSold, isParkingLot, shareOnly } from './court-details.mjs';
+import { documentBlocks, documentCautions, documentDenies } from './court-documents.mjs';
 import { farmPlaceValue } from './land-values.mjs';
 import { fetchPublic } from './network.mjs';
 import {
@@ -326,6 +327,8 @@ const NEVER_BUILDABLE =
   /außenbereich|nicht bebaubar|unbebaubar|(?:flächennutzungs|bebauungs)plan[^.]{0,100}(?<!\p{L})wald|(?<!\p{L})wald\p{L}*[^.]{0,60}(?:flächennutzungs|bebauungs)plan/iu;
 // The advert itself has to say that one may build: a value zone alone proves nothing.
 export function saysBuildable(o) {
+  // The court's paper can only take the right to build away.
+  if (documentDenies(o)) return false;
   const said = `${o.title} ${o.text}`;
   if (NEVER_BUILDABLE.test(said)) return false;
   return [...said.matchAll(BUILDABLE_WORD)].some(
@@ -443,6 +446,9 @@ const SHARE =
 function blockers(o) {
   const said = `${o.title} ${o.text}`;
   return [
+    ...(documentBlocks(o)
+      ? documentCautions(o).filter((w) => /Hochwasser|Altlasten|Kampfmittel/.test(w))
+      : []),
     ...(o.court?.ko ?? []),
     ...(o.faults ?? []),
     ...(shareOnly(o) ||
@@ -500,6 +506,7 @@ export function judgeLot(o, facts, { budget_eur = 30000 } = {}) {
   if (flood?.unread) warnings.push(flood.unread);
   if (flood == null) warnings.push('Hochwasser ungeprüft.');
   if (monument) warnings.push('Bodendenkmal eingetragen.');
+  warnings.push(...documentCautions(o));
   const stop = blockers(o);
   const base = {
     parcels: parcels.map(({ district, section, number, area_m2 }) => ({
@@ -517,11 +524,15 @@ export function judgeLot(o, facts, { budget_eur = 30000 } = {}) {
     warnings,
     max_bid_eur: null,
   };
-  const result = (status, ...reasons) => ({ ...base, status, reasons: [...reasons, ...warnings] });
+  const result = (status, ...reasons) => ({
+    ...base,
+    status,
+    reasons: [...new Set([...reasons, ...warnings])],
+  });
   if (o.court?.ko?.length) return result('abgelehnt', ...stop);
   // What the lot would be worth with a right to build: the reason to ask the town, no bid.
   const net =
-    zone?.eur_m2 && !flood?.length && area >= 100
+    zone?.eur_m2 && !flood?.length && !documentBlocks(o) && area >= 100
       ? judgePlot({
           offer: { ...o, area_m2: area, point: true, price_eur: Math.max(o.price_eur, 1000) },
           matches: [{ parcel: parcels[0], parcels, value: zone, slope_pct, flood, zoned }],
@@ -1019,7 +1030,7 @@ export async function auctionParcelChecks(
 
 // Warnings judgeLot writes itself; whatever else stands there is a note from the reading.
 const OWN_WARNING =
-  /^(?:Flurstück nur über|Früherer Termin|Fläche unsicher|Laut Kataster|Zufahrt ungeprüft|Schmale Streifen|Hang |Hochwasser|Bodendenkmal|Öffentliche Verkäufer|Höchstgebot unter)/;
+  /^(?:Gutachten|Flurstück nur über|Früherer Termin|Fläche unsicher|Laut Kataster|Zufahrt ungeprüft|Schmale Streifen|Hang |Hochwasser|Bodendenkmal|Öffentliche Verkäufer|Höchstgebot unter)/;
 // Older checks kept no facts: what the warnings and fields still say.
 function factsOf(check) {
   if (check.facts) {
@@ -1159,13 +1170,13 @@ export function openZoneSection(offers, { shown = 15, today = germanDay() } = {}
     '## Baulandzone, Baurecht ungeklärt',
     `${lots.length} Lose${lots.length > shown ? `, gezeigt ${shown}` : ''}. Die amtliche Richtwertkarte zählt das Flurstück zum Bauland, Text oder Kataster belegen aber kein Baurecht. Die Karte gibt keines: Vor jedem Gebot Bauamt und Gemeinde fragen (§ 34, Satzung, Bebauungsplan, Baulasten). „Mit Baurecht bis“ gilt nur, wenn es bestätigt ist; ohne Baurecht zählt der Preis als Garten oder Wiese.`,
     [
-      '| Ort | Fläche | Verlangt | Kleinstes Gebot | Zonenwert | Mit Baurecht bis | Frist |',
-      '| --- | --- | --- | --- | --- | --- | --- |',
+      '| Ort | Fläche | Verlangt | Kleinstes Gebot | Zonenwert | Mit Baurecht bis | Frist | Hinweis |',
+      '| --- | --- | --- | --- | --- | --- | --- | --- |',
       ...lots
         .slice(0, shown)
         .map(
           ({ o, c, zone, least }) =>
-            `| [${safe(o.location ?? o.title)}](${o.url}) | ${num(c.area_m2)} m² | ${o.price_eur > 0 ? euro(o.price_eur) : '–'} ${ASKED[o.price_kind] ?? ''} | ${least > 0 ? euro(least) : '–'} | ${num(zone)} €/m² | ${euro(c.if_buildable_eur)} | ${o.deadline ?? '–'} |`,
+            `| [${safe(o.location ?? o.title)}](${o.url}) | ${num(c.area_m2)} m² | ${o.price_eur > 0 ? euro(o.price_eur) : '–'} ${ASKED[o.price_kind] ?? ''} | ${least > 0 ? euro(least) : '–'} | ${num(zone)} €/m² | ${euro(c.if_buildable_eur)} | ${o.deadline ?? '–'} | ${safe(documentCautions(o).join(' ')) || '–'} |`,
         ),
     ].join('\n'),
   ];

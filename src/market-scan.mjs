@@ -28,6 +28,14 @@ import {
   unreadCourt,
 } from './court-details.mjs';
 import {
+  addCourtDocuments,
+  applyDocument,
+  documentBlocks,
+  documentCautions,
+  documentDenies,
+  documentWarnings,
+} from './court-documents.mjs';
+import {
   bidWithin,
   COURT_FEES_MIN_EUR,
   evaluateLand,
@@ -722,7 +730,9 @@ export const askBack = (offers) => {
         !CLAIM_ONLY.test(`${o.title} ${o.text}`) &&
         // Land in a garden zone is no building plot: that alone is no fault.
         !(o.zone_kind ? o.faults?.length : textFaults(o).length) &&
-        !noAccess(o),
+        !noAccess(o) &&
+        !documentBlocks(o) &&
+        !documentDenies(o),
     )
     .sort((a, b) => share(a) - share(b))
     .slice(0, MARKET.ask_shown);
@@ -1271,6 +1281,15 @@ export async function scanMarket({
       log,
     });
   if (lookups)
+    await addCourtDocuments(worth([...new Set([...offers, ...all])]), {
+      budget_eur,
+      earlier: [...earlier, ...earlier_court, ...earlier_lapsed],
+      fetcher,
+      today,
+      errors,
+      log,
+    });
+  if (lookups)
     await copyDetails(courtLots, all, {
       budget_eur,
       today,
@@ -1407,6 +1426,8 @@ export async function scanMarket({
     finishOffers(beside, measured);
   }
   if (lookups) await coarseSlopeChecks(worth(offers), { fetcher, pauseMs, errors, log });
+  // Court lots above the budget are not finished like offers.
+  court_above.forEach(applyDocument);
   return {
     budget_eur,
     scanned_at: today,
@@ -1456,12 +1477,19 @@ export function courtParking(all, offers, budget_eur) {
   );
   const order = ['nur bis Höchstgebot', 'abgelehnt', 'nicht prüfbar'];
   // Flaws named in the advert count as doubts, like the warnings of the court.
-  const rows = [...lots.values()].map((o) =>
-    judgeCourtParking(
+  const rows = [...lots.values()].map((o) => {
+    const row = judgeCourtParking(
       { ...o, faults: [...new Set([...(o.faults ?? []), ...faultsOf(o)])] },
       { budget_eur },
-    ),
-  );
+    );
+    row.notes = [...row.notes, ...documentCautions(o)];
+    if (documentBlocks(o)) {
+      row.blocked = true;
+      row.max_bid_eur = null;
+      if (row.verdict !== 'abgelehnt') row.verdict = 'nicht prüfbar';
+    }
+    return row;
+  });
   const byURL = new Map(rows.map((r) => [r.url, r]));
   for (const o of offers) {
     const row = byURL.get(o.url);
@@ -1633,6 +1661,7 @@ export function finishOffers(offers, sales) {
     applyPoint(o);
     const compare = comparisonOf(o);
     if (compare) o.compare = compare;
+    applyDocument(o);
   }
   return offers;
 }
@@ -1677,6 +1706,7 @@ function courtSection(list, budget_eur) {
       o.note,
       ...(o.faults ?? []),
       ...courtHints(o),
+      ...documentWarnings(o.court_document),
       o.same_place,
     ]
       .filter(Boolean)
@@ -2022,6 +2052,7 @@ function row(o, median) {
     (o.status === 'nicht prüfbar' || o.kind === 'garage') && !o.faults?.includes(o.reasons[0])
       ? o.reasons[0]
       : null,
+    ...documentWarnings(o.court_document).filter((w) => w !== o.reasons?.[0]),
   ].filter(Boolean);
   return `| ${o.is_new ? 'NEU, ' : ''}${o.status} | [${safe(o.title).slice(0, 90)}](${o.url}) | ${safe(o.location)} | ${priceCell(o)} | ${feeCell(o)} | ${o.area_m2 ? num(o.area_m2) : '–'} | ${o.eur_m2 != null ? num(o.eur_m2) : '–'} | ${o.max_price_eur ? euro(o.max_price_eur) : '–'} | ${safe(hints.join('; '))} |`;
 }
@@ -2088,7 +2119,7 @@ export function bearable(o, budget_eur) {
     lapsed: LIMITS_OFF.test(o.note ?? ''),
     ceiling: null,
   };
-  if (!FARM_KINDS.includes(o.kind) || !(o.compare?.value > 0)) return out;
+  if (!FARM_KINDS.includes(o.kind) || !(o.compare?.value > 0) || documentBlocks(o)) return out;
   try {
     const found = evaluateLand({
       price_eur: Math.min(Math.max(o.price_eur, 500), 500_000),
@@ -2127,6 +2158,7 @@ export function courtGapSection({ offers, budget_eur }, { shown = 25, today } = 
       /Anteil|Bruchteil/.test(o.note ?? '') ? o.note : null,
       o.notice?.let ? 'Laut zvnow vermietet oder verpachtet.' : null,
       /genau die Hälfte/.test(o.note ?? '') ? o.note : null,
+      ...documentWarnings(o.court_document),
     ].filter(Boolean);
     const { ceiling, half, lapsed } = bearable(o, budget_eur);
     const bears = ceiling == null ? '–' : ceiling ? euro(ceiling) : 'unter 500 €';

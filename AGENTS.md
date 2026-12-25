@@ -181,6 +181,8 @@ Hang ohne Landesdienst (`src/coarse-slope.mjs`, `market` und `gardens`): europä
 
 Aus zvg-pilot werden für Lose bis 50.000 € auch die Objektseiten gelesen (höchstens 120 je Lauf, Garagen, Gewerbe und unbebaute Lose im Budget zuerst, 30 Tage wiederverwendet; nur Fakten, kein Text). „Garagen und Stellplätze vor Gericht“ rechnet das Höchstgebot aus der Gutachtenmiete (Modell `auction-garages.mjs`, jedes Los einzeln); „angesetzt“ heißt nicht vermietet. `kurz.md` zeigt die drei wichtigsten Listen auf einer Seite. „Gerichtslose im Budget, nach Abstand zum Vergleichswert“ (höchstens 25, in `kurz.md` 8, nur künftige Termine) misst Verkehrswerte an groben Vergleichswerten: kein Kaufpreis, keine Empfehlung.
 
+Dazu liest `market` die frei verlinkten Gutachten dieser Lose (`src/court-documents.mjs`; höchstens 40 Lose je Lauf, Dokument 0 und 1, 30 Tage wiederverwendet; Slugs mit „amtsgericht“ leiten auf zvg-portal.de um und werden nicht angefragt). Gespeichert werden nur Fakten, kein Text. Sie können ein Los nur schlechter stellen: Außenbereich oder fehlendes Baurecht nimmt den Baulandwert, Hochwasser und Altlastenverdacht nehmen das Höchstgebot; der Bodenrichtwert aus dem Gutachten wird nur angezeigt. Die Erkennung ist grob: Kein Hinweis heißt nicht unbedenklich, das Gutachten vor einem Gebot selbst lesen.
+
 „Gerichtstage mit mehreren passenden Losen“ (`src/court-days.mjs`, auch in `kurz.md`): mindestens zwei Lose eines Gerichts am selben oder folgenden Tag, deren 5/10-Gebot ins Budget passt und vom groben Vergleichswert oder einem Höchstgebot getragen wird; keine Empfehlung.
 
 Zusätzlich `fragen.md`: höchstens 15 Angebote, bei denen eine Antwort des Verkäufers viel ändern kann, mit Fragetext zum Kopieren. Keine Empfehlung; das Werkzeug verschickt nichts.

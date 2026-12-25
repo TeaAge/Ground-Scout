@@ -10,6 +10,7 @@ import { comparisonOf } from './market-compare.mjs';
 import { isHouse, noAccess, WET } from './market-scan.mjs';
 import { PLOT_FINDER } from './plot-finder.mjs';
 import { germanDay } from './point-facts.mjs';
+import { documentBlocks } from './court-documents.mjs';
 
 export const COURT_DAYS = { groups: 10, lots: 6, short: 5 };
 export const COURT_DAYS_HEAD = 'Gerichtstage mit mehreren passenden Losen';
@@ -26,6 +27,7 @@ function ruledOut(o) {
   const flaws = [...(o.faults ?? []), ...(o.court?.warnings ?? [])];
   return (
     o.status === 'abgelehnt' ||
+    documentBlocks(o) ||
     o.kind === 'garage' ||
     isHouse(o) ||
     DWELLING.test(said) ||
