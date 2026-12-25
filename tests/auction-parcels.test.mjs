@@ -18,6 +18,7 @@ import {
   thuringianParcel,
   tilesAround,
 } from '../src/auction-parcels.mjs';
+import { readParcels } from '../src/cadastre.mjs';
 import { finishOffers } from '../src/market-scan.mjs';
 import { diiaDetail, offer, euro } from '../src/market-sources.mjs';
 
@@ -344,4 +345,17 @@ test('the short report counts turned-down lots without a row', () => {
   assert.doesNotMatch(short, /Neudorf/);
   assert.match(checkedSection(lots).join('\n'), /Neudorf/);
   assert.equal(checkedSection([lots[1]], 15).length, 2);
+});
+
+test('Saxony writes the section behind the district', () => {
+  const xml = (district) =>
+    `<wfs:FeatureCollection><Flurstueck gml:id="a"><gemarkung>${district}</gemarkung><flstnrzae>261</flstnrzae><flaeche>2020</flaeche><gml:posList>0 0 10 0 10 10 0 0</gml:posList></Flurstueck></wfs:FeatureCollection>`;
+  const [parcel] = readParcels(xml('Musterdorf Flur 2'));
+  assert.deepEqual([parcel.district, parcel.section], ['Musterdorf', '2']);
+  const stated = { district: 'Musterdorf', section: '2', number: '261', area_m2: 2020 };
+  const pick = (district, more) =>
+    pickParcel(readParcels(xml(district)), { ...stated, ...more }, { spot: [0, 0] }).parcel;
+  assert.ok(pick('Musterdorf Flur 2'));
+  assert.ok(pick('Musterdorf'));
+  assert.equal(pick('Musterdorf Flur 3'), null);
 });

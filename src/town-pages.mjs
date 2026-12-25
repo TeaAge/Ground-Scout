@@ -109,6 +109,18 @@ export function parcelWords(said) {
   return `Gemarkung ${[...districts][0]}${section}, Flurstück ${[...numbers].join(', ')}`;
 }
 
+// The words that say a house may be built, unless the same sentence denies it.
+const BUILD_WORDS =
+  /(?:im geltungsbereich (?:des|eines) rechts(?:wirksamen|kräftigen|gültigen) bebauungsplan\p{L}*|(?:nach|gemäß|gem\.) § ?34 (?:baugb|baugesetzbuch\p{L}*) (?:zu )?bebaubar)/iu;
+export function buildWords(said) {
+  const sentences = said.replace(/\s+/g, ' ').split(/(?<!Abs|Nr|gem|ca|bzw)[.;]\s/);
+  const hit = sentences.find(
+    (s) => BUILD_WORDS.test(s) && !/\b(?:nicht|kein\w*|außerhalb)\b/i.test(s),
+  );
+  if (!hit) return null;
+  return /bebauungsplan/i.test(hit) ? 'Bauland im Bebauungsplan' : 'Bauland, laut Text bebaubar';
+}
+
 // Turns one stretch of text into an offer, or null if it is none.
 export function readBlock({ title, text }, { town, state, url, today }) {
   // "Flur-Flurstück 1-80/2" is one parcel, not a range.
@@ -160,6 +172,7 @@ export function readBlock({ title, text }, { town, state, url, today }) {
     title: `${town}: ${head}`,
     text: [
       /Flurst/.test(head) && /Gemarkung/.test(head) ? null : parcelWords(said),
+      buildWords(said),
       ...duties(said),
     ]
       .filter(Boolean)

@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { SOURCES, townOffers, reader } from '../src/market-sources.mjs';
-import { deadlineOf, parcelWords, readBlock, townFile, townPage } from '../src/town-pages.mjs';
+import {
+  buildWords,
+  deadlineOf,
+  parcelWords,
+  readBlock,
+  townFile,
+  townPage,
+} from '../src/town-pages.mjs';
 import towns from '../src/town-offers.json' with { type: 'json' };
 
 const AT = 'https://town.example.test/angebote';
@@ -107,4 +114,21 @@ test('parcels are named only where the district is certain', () => {
   );
   assert.equal(parcelWords('Flurstück 1 Gemarkung Altdorf, Flurstück 2 Gemarkung Neudorf'), null);
   assert.equal(parcelWords('Gemarkung Altdorf'), null);
+});
+
+test('a right to build is taken over only where the text grants it', () => {
+  assert.match(
+    buildWords(
+      'Die Fläche liegt im Geltungsbereich des rechtswirksamen Bebauungsplanes „Nord“. Ende',
+    ),
+    /Bebauungsplan/,
+  );
+  assert.match(buildWords('Es ist nach § 34 Baugesetzbuch bebaubar.'), /bebaubar/);
+  assert.equal(
+    buildWords(
+      'Das Grundstück liegt nicht im Geltungsbereich eines rechtskräftigen Bebauungsplanes.',
+    ),
+    null,
+  );
+  assert.equal(buildWords('Lage außerhalb des Geltungsbereichs eines Bebauungsplanes.'), null);
 });

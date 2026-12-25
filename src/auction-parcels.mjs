@@ -215,7 +215,9 @@ const districtName = (s) => s.toLowerCase().replace(/[^\p{L}]/gu, '');
 // The one parcel that fits what was said; null with the reason where none or several do.
 export function pickParcel(list, stated, { spot }) {
   let left = list.filter((p) => p.number === stated.number && p.rings.length);
-  if (stated.section) left = left.filter((p) => String(p.section) === String(stated.section));
+  // A register without sections cannot contradict the one the offer names.
+  if (stated.section)
+    left = left.filter((p) => !p.section || String(p.section) === String(stated.section));
   left = left.filter((p) => {
     const [x, y] = centre([p]);
     return Math.hypot(x - spot[0], y - spot[1]) <= AUCTION_PARCELS.near_km * 1000;

@@ -168,12 +168,14 @@ export function readParcels(xml) {
     .map((part) => {
       const get = (name) => new RegExp(`<(?:\\w+:)?${name}>([^<]*)`).exec(part)?.[1].trim() ?? '';
       const below = get('flstnrnen');
+      // Saxony has no field for the section and writes "Knappenrode Flur 2".
+      const [, district, inName] = /^(.*?)(?:\s+Flur\s+0*(\d+))?$/s.exec(get('gemarkung'));
       return {
         // Thuringia gives the number in one piece and calls the section "Flur 1".
         number: get('flurstnr') || get('flstnrzae') + (below ? `/${below}` : ''),
-        district: get('gemarkung'),
+        district,
         municipality: get('gemeinde'),
-        section: get('flur').replace(/^(?:Flur )?0*(?=\d)/, ''),
+        section: get('flur').replace(/^(?:Flur )?0*(?=\d)/, '') || (inName ?? ''),
         area_m2: Number(get('flaeche')) || 0,
         name: get('lagebeztxt'),
         uses: usesOf(get('tntxt')),
