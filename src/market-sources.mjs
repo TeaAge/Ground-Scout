@@ -4,6 +4,7 @@ import { parseHTML } from 'linkedom';
 import { bimaPage } from './adapters.mjs';
 import REGIONS from './classified-regions.json' with { type: 'json' };
 import { clean, deNumber } from './core.mjs';
+import { appraisalOf, isUnitShare } from './court-details.mjs';
 import { courtLots, parseCourtLot } from './court-flats.mjs';
 import { neighbourPostcode, postalLocation, stateAt, stateNear } from './geography.mjs';
 import { classifiedCards, portalCards } from './live-offers.mjs';
@@ -436,7 +437,7 @@ export function zvnowDetail(html) {
 }
 
 const PILOT_LAND =
-  /unbebaut|baureif|bauland|bauplatz|land- und forst|acker|wald|garten|stellplatz|garage/i;
+  /unbebaut|baureif|bauland|bauplatz|land- und forst|acker|wald|garten|stellplatz|garage|gewerblich genutztes grundstück|gewerbefläche|gewerbegrundstück|lagerplatz|lagerfläche/i;
 const PILOT_BUILT = /haus|wohnung|wohnen|hofstelle|gebäude(?! und freifläche)/i;
 export function pilotOffers(items, today = new Date().toISOString().slice(0, 10)) {
   return items.flatMap((item) => {
@@ -445,29 +446,32 @@ export function pilotOffers(items, today = new Date().toISOString().slice(0, 10)
     if (!PILOT_LAND.test(kind) || PILOT_BUILT.test(kind)) return [];
     if (lot.auction_date && lot.auction_date < today) return [];
     return [
-      offer({
-        source: 'zvg-pilot',
-        url: lot.url,
-        title: `${kind}: ${item.titel ?? ''}`,
-        text: `${item.beschreibung ?? ''} ${item.bruchteil ? `Bruchteil ${item.bruchteil}.` : ''}`,
-        location: lot.location,
-        postcode: lot.postcode,
-        state: lot.state === 'unknown' ? null : lot.state,
-        price_eur: lot.valuation_eur,
-        price_kind: 'verkehrswert',
-        area_m2: lot.land_m2,
-        // Read for the size only; court texts are not kept in full.
-        more: `${item.detaillierteBeschreibung ?? ''} ${item.hinweis ?? ''}`,
-        deadline: lot.auction_date,
-        note: [
-          lot.limits_lapsed && 'Wiederholter Termin: Wertgrenzen laut Quelle weggefallen.',
-          lot.earlier_bid_below_half && 'Früherer Termin: Zuschlag nach § 85a ZVG versagt.',
-        ]
-          .filter(Boolean)
-          .join(' '),
-        latitude: lot.latitude,
-        longitude: lot.longitude,
-      }),
+      {
+        ...offer({
+          source: 'zvg-pilot',
+          url: lot.url,
+          title: `${kind}: ${item.titel ?? ''}`,
+          text: `${item.beschreibung ?? ''} ${item.bruchteil && !isUnitShare(item.bruchteil) ? `Bruchteil ${item.bruchteil}.` : ''}`,
+          location: lot.location,
+          postcode: lot.postcode,
+          state: lot.state === 'unknown' ? null : lot.state,
+          price_eur: lot.valuation_eur,
+          price_kind: 'verkehrswert',
+          area_m2: lot.land_m2,
+          // Read for the size only; court texts are not kept in full.
+          more: `${item.detaillierteBeschreibung ?? ''} ${item.hinweis ?? ''}`,
+          deadline: lot.auction_date,
+          note: [
+            lot.limits_lapsed && 'Wiederholter Termin: Wertgrenzen laut Quelle weggefallen.',
+            lot.earlier_bid_below_half && 'Früherer Termin: Zuschlag nach § 85a ZVG versagt.',
+          ]
+            .filter(Boolean)
+            .join(' '),
+          latitude: lot.latitude,
+          longitude: lot.longitude,
+        }),
+        appraisal: appraisalOf(item),
+      },
     ];
   });
 }

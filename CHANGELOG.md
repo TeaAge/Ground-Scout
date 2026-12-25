@@ -4,6 +4,7 @@ Neueste Änderungen zuerst. Ältere Prüfberichte liegen in [docs/archiv](docs/a
 
 ## Investitionssuche für kleine Budgets
 
+- `npm run market`: neuer Abschnitt „Garagen und Stellplätze vor Gericht“ mit Höchstgebot; laufende und im Gutachten angesetzte Miete getrennt; bei Grundstücken mit Gebäude zählt die Miete nicht zur Fläche; verschiedene Aktenzeichen werden nicht mehr zusammengelegt; Gewerbe- und Lagerflächen aus zvg-pilot werden mitgelesen; ein Teileigentum gilt nicht mehr als bloßer Anteil.
 - `npm run market` liest für Lose bis 50.000 € den Gerichtstext aus der Objektseite von zvg-pilot (Fläche, Flurstück, Baulast, Erbbaurecht, Miteigentum, Teilungsversteigerung, Miete oder Pacht) und schreibt die drei wichtigsten Listen nach `kurz.md`.
 - Gemischt oder unklar genutzte Agrarflächen werden nur mit Grünland- oder Waldwert verglichen; fehlt er, gibt es keinen Vergleich.
 - `npm run plots`: Hang, Hochwasser oder Flächennutzungsplan eines nur nach Größe gefundenen Flurstücks führen zu „nicht prüfbar“; ein anderer Ortsteil derselben Gemeinde gilt nicht als anderer Ort.

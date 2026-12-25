@@ -334,7 +334,7 @@ export const worthALook = (o) =>
 export function hintsOf(o) {
   const said = `${o.title} ${o.text ?? ''}`;
   return [
-    ...courtHints(o.court),
+    ...courtHints(o),
     /verpachtet|pachtvertrag|\bpächter/i.test(said) && 'verpachtet: Laufzeit und Kündigung prüfen',
     /teilfläche|teilstück|noch (?:zu )?(?:vermess|abzutrenn|teil)/i.test(said) &&
       'Teilfläche: Teilung offen',

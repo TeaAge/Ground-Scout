@@ -1,6 +1,18 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { addCourtDetails, applyCourt, courtFacts, KO, pilotDetail } from '../src/court-details.mjs';
+import {
+  addCourtDetails,
+  appraisalOf,
+  applyCourt,
+  BUILDING,
+  courtFacts,
+  courtHints,
+  isParkingLot,
+  judgeCourtParking,
+  KO,
+  pilotDetail,
+} from '../src/court-details.mjs';
+import { courtParking, mergeOffers } from '../src/market-scan.mjs';
 import { comparisonOf, firstLook } from '../src/market-compare.mjs';
 import { marketShort } from '../src/market-short.mjs';
 
@@ -48,6 +60,9 @@ test('facts: easement knock-out, partition, lease, rights; no text is kept', () 
   assert.doesNotMatch(JSON.stringify(full), /Muster/);
   assert.equal(courtFacts({ text: 'Das Grundstück ist nicht verpachtet.' }).lease, null);
   assert.equal(courtFacts({ text: '', let_now: true }).lease, 'Miete oder Pacht');
+  const unit = 'Miteigentumsanteil verbunden mit dem Teileigentum an einem Stellplatz.';
+  assert.deepEqual(courtFacts({ text: unit, share: '36/100.000' }).warnings, []);
+  assert.match(courtFacts({ text: unit, share: '1/4' }).warnings.join(), /anteil/);
   assert.deepEqual(courtFacts({ text: 'Erbbaurecht an dem Grundstück.' }).ko, [KO.leasehold]);
 });
 
@@ -142,4 +157,112 @@ test('the short list fits the three lists on one page', () => {
   const got = marketShort({ scanned_at: '2030-01-20', offers });
   assert.match(got, /## Zuerst ansehen[\s\S]*01234 Ort \| 20\.000 € \| 800 m² \| 50 % unter/);
   assert.match(got, /## Fast bestanden\s+Keine\.[\s\S]*## Lohnt eine Rückfrage\s+Keine\./);
+});
+
+test('running and assumed rent are kept apart; a building keeps its rent', () => {
+  const appraisal = appraisalOf({
+    kaltmieteCent: 5000,
+    istVermietet: false,
+    restnutzungsdauerJahre: 15,
+    wertgrenzenWeggefallen: true,
+  });
+  const facts = courtFacts({ text: '', rent_eur_month: 50, let_now: false, appraisal });
+  assert.equal(facts.lease, null);
+  assert.equal(facts.rent, undefined);
+  const garage = lot('g', { title: 'Garage: ', court: facts });
+  assert.match(courtHints(garage).join(' '), /Im Gutachten angesetzte Miete 50 €/);
+  assert.doesNotMatch(courtHints(garage).join(' '), /läuft|Laufende/);
+  const let_ = { ...garage, court: null, appraisal: { ...appraisal, let_now: true } };
+  assert.match(courtHints(let_).join(' '), /Laufende Miete laut zvg-pilot: 50 €/);
+  // Facts of an older run called the appraiser's figure a running rent.
+  const old = lot('h', {
+    title: 'Garage: ',
+    appraisal,
+    court: { ...facts, lease: 'Miete oder Pacht', rent: '50 € im Monat' },
+  });
+  delete old.court.appraisal;
+  assert.doesNotMatch(courtHints(applyCourt(old)).join(' '), /läuft/);
+  const farm = lot('i', {
+    title: 'land- und forstwirtschaftlich genutztes Grundstück: Wald',
+    appraisal: { rent_eur_month: 152.88, let_now: true, built: 'vor 1900' },
+  });
+  applyCourt(farm);
+  assert.deepEqual(farm.faults, [BUILDING]);
+  assert.match(courtHints(farm).join(' '), /nicht zur Fläche/);
+});
+
+test('court garages get a highest bid, measured against the legal limits', () => {
+  const garage = (extra, a = {}) =>
+    lot('g', {
+      title: 'Garage: ',
+      state: 'nw',
+      price_eur: 7000,
+      appraisal: { rent_eur_month: 150, let_now: false, ...a },
+      ...extra,
+    });
+  const judge = (o) => judgeCourtParking(o, { budget_eur: 25000 });
+  const got = judge(garage());
+  assert.equal(got.verdict, 'nur bis Höchstgebot');
+  assert.ok(got.max_bid_eur >= 2400);
+  assert.equal(got.rent_appraised_eur_month, 150);
+  assert.equal(got.rent_running_eur_month, null);
+  assert.equal(got.gross_yield_pct, 25.7);
+  // No building value left at the end lowers the bid.
+  assert.ok(judge(garage({}, { remaining_life_years: 8 })).max_bid_eur < got.max_bid_eur);
+  // A high valuation puts the bid below 5/10, unless the limits are gone.
+  const dear = garage({ price_eur: 25000 });
+  assert.equal(judge(dear).verdict, 'abgelehnt');
+  assert.equal(
+    judge(garage({ price_eur: 25000 }, { lapsed: true })).verdict,
+    'nur bis Höchstgebot',
+  );
+  assert.equal(judge(garage({}, { rent_eur_month: null })).verdict, 'nicht prüfbar');
+  assert.equal(judge(garage({}, { rent_eur_month: 600 })).verdict, 'nicht prüfbar');
+  assert.ok(!isParkingLot(lot('x', { title: 'Garage, Einfamilienhaus: ' })));
+
+  const offers = [garage()];
+  const rows = courtParking([...offers, garage({ url: 'u2', price_eur: 30000 })], offers, 25000);
+  assert.equal(rows.length, 2);
+  assert.equal(offers[0].max_price_eur, got.max_bid_eur);
+  const report = marketShort({ scanned_at: '2030-01-20', offers, court_parking: rows });
+  assert.match(report, /Garagen und Stellplätze vor Gericht[\s\S]*50 € angesetzt/);
+});
+
+test('object pages: facts without appraisal figures are read once more, parking first', async () => {
+  const asked = [];
+  const fetcher = async (url) => {
+    asked.push(url.at(-1));
+    return {
+      text: page({ detaillierteBeschreibung: 'x', kaltmieteCent: 5000, istVermietet: false }),
+    };
+  };
+  const offers = [
+    lot('a', { deadline: '2030-02-01', title: 'Ackerland: x' }),
+    lot('b', { deadline: '2030-03-01', title: 'Garage: x' }),
+  ];
+  const court = { ...courtFacts({ text: '' }), read_at: '2030-01-19' };
+  delete court.appraisal;
+  await addCourtDetails(offers, {
+    budget_eur: 25000,
+    earlier: [{ ...offers[0], court }],
+    fetcher,
+    pauseMs: 0,
+    today: '2030-01-20',
+    errors: [],
+  });
+  assert.deepEqual(asked, ['b', 'a']);
+  assert.equal(offers[0].court.appraisal.rent_eur_month, 50);
+});
+
+test('different file numbers of one source are never merged', () => {
+  const at = (n) =>
+    lot(`${n}K0107-2016-amtsgericht-x`, {
+      postcode: '63579',
+      area_m2: 1113,
+      price_eur: 4500,
+    });
+  assert.equal(mergeOffers([at(1), at(2), at(3)]).length, 3);
+  assert.equal(mergeOffers([at(1), at(1)]).length, 1);
+  const short = { ...at(1), url: 'https://www.zvg-pilot.de/objekt/1K107-2016-x' };
+  assert.equal(mergeOffers([at(1), short]).length, 1);
 });

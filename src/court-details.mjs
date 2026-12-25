@@ -1,5 +1,6 @@
 // The court's own description stands in the source of the object page of zvg-pilot, not in the
 // feed. Only facts and fixed notes are kept: the text itself can name persons.
+import { evaluateAuctionGarage, AUCTION_GARAGE_SCHEMA } from './auction-garages.mjs';
 import { freeArea, reader } from './market-sources.mjs';
 import { fetchPublic } from './network.mjs';
 import { namedParcels } from './plot-finder.mjs';
@@ -37,6 +38,25 @@ function resolved(flight, value) {
   return Buffer.from(flight.slice(start)).subarray(0, parseInt(row[1], 16)).toString('utf8');
 }
 
+const number = (x) => (Number(x) > 0 ? Number(x) : null);
+
+// The figures of the appraisal, as feed and object page carry them. Free text stays out.
+export function appraisalOf(x) {
+  const euro = (cents) => (number(cents) ? cents / 100 : null);
+  return {
+    rent_eur_month: euro(x.kaltmieteCent),
+    gross_eur_year: euro(x.jahresrohertragCent),
+    income_value_eur: euro(x.ertragswertCent),
+    rate_pct: number(x.liegenschaftszinssatz),
+    remaining_life_years: number(x.restnutzungsdauerJahre),
+    built: x.baujahr ? String(x.baujahr).slice(0, 30) : null,
+    let_now: typeof x.istVermietet === 'boolean' ? x.istVermietet : null,
+    lapsed:
+      x.wertgrenzenWeggefallen === true ||
+      /wertgrenzen[^.]{0,30}weggefallen/i.test(x.hinweis ?? ''),
+  };
+}
+
 export function pilotDetail(html) {
   const flight = [...html.matchAll(/self\.__next_f\.push\(\[1,("(?:[^"\\]|\\.)*")\]\)/g)]
     .map((m) => JSON.parse(m[1]))
@@ -55,6 +75,7 @@ export function pilotDetail(html) {
     share: x.bruchteil ?? null,
     area_m2: Number(x.grundstueckQm) || null,
     lapsed: x.wertgrenzenWeggefallen === true,
+    appraisal: appraisalOf(x),
     let_now: x.istVermietet === true,
     rent_eur_month: x.kaltmieteCent ? x.kaltmieteCent / 100 : null,
   };
@@ -102,12 +123,19 @@ function loads(text) {
   return found;
 }
 
+// 36/100.000 belongs to every unit; 1/2 or 1/4 is a share in the thing itself.
+export const isUnitShare = (share) =>
+  Number(/\/\s*([\d.]+)/.exec(share ?? '')?.[1]?.replaceAll('.', '')) > 24;
+
 export function courtFacts(detail) {
   const text = String(detail.text ?? '').replace(/\s+/g, ' ');
   const { ko, warnings } = loads(text);
+  // With a unit of its own (flat, garage) a small fraction of the ground is the normal case.
+  const unit = /teileigentum|sondereigentum/i.test(text);
   if (
-    detail.share ||
-    /miteigentumsanteil|ideelle[rn]? (?:hälfte|anteil)|(?<![\d/])1\/\d{1,2}[- ](?:mit(?:eigentums)?-?)?anteil/i.test(
+    (detail.share && !(unit && isUnitShare(detail.share))) ||
+    (!unit && /miteigentumsanteil/i.test(text)) ||
+    /ideelle[rn]? (?:hälfte|anteil)|(?<![\d/])1\/\d{1,2}[- ](?:mit(?:eigentums)?-?)?anteil/i.test(
       text,
     )
   )
@@ -125,12 +153,12 @@ export function courtFacts(detail) {
         ) && !/(?:nicht|un)\s?(?:mehr\s)?ver(?:pachtet|mietet)|kein(?:e)? (?:miet|pacht)/i.test(s),
     )
     .join(' ');
-  // A bare flag or sum in the object data does not say which of both it is.
+  // A bare flag does not say which of both it is; a bare sum is only the appraiser's figure.
   const kind = /pacht/i.test(lease)
     ? 'Pacht'
     : lease
       ? 'Miete'
-      : detail.let_now || detail.rent_eur_month
+      : detail.let_now
         ? 'Miete oder Pacht'
         : null;
   const sum = /(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d\d))?\s*(?:€|EUR|Euro)/i.exec(lease);
@@ -156,31 +184,143 @@ export function courtFacts(detail) {
     lease: kind,
     ...(sum && per
       ? { rent: `${sum[1]}${sum[2] ? `,${sum[2]}` : ''} € ${per}` }
-      : detail.rent_eur_month
+      : detail.let_now && detail.rent_eur_month
         ? { rent: `${detail.rent_eur_month.toLocaleString('de-DE')} € im Monat` }
         : {}),
     unbuildable,
+    built: /gebäude- und freifläche|(?<!un)bebaut mit/i.test(text),
+    appraisal: detail.appraisal ?? null,
     ko: [...new Set(ko)],
     warnings: [...new Set(warnings)],
   };
 }
 
-export function courtHints(court) {
-  if (!court) return [];
+// A lot that is nothing but a garage or a parking space.
+export const isParkingLot = (o) => {
+  const kind = String(o.title ?? '').split(':')[0];
+  return (
+    o.source === 'zvg-pilot' &&
+    /^(?:garage|(?:kfz-|pkw-|tiefgaragen)?stellplatz|tiefgarage|doppelgarage|grundstück mit (?:doppel)?garage)/i.test(
+      kind,
+    ) &&
+    !/haus|wohn|büro|gewerbe|lager|halle|unbebaut|garagenhof|gemeinschaft/i.test(kind)
+  );
+};
+
+const appraisal = (o) => o.court?.appraisal ?? o.appraisal ?? null;
+
+// Running rent (flag or text) and the appraiser's assumed rent are kept apart.
+export function courtRent(o) {
+  const a = appraisal(o);
+  const rent = a?.rent_eur_month ?? (a?.gross_eur_year ? Math.round(a.gross_eur_year / 12) : null);
+  const let_now = a?.let_now === true || ['Miete', 'Pacht'].includes(o.court?.lease ?? '');
+  return { let_now, running: let_now ? rent : null, appraised: let_now ? null : rent };
+}
+
+export const BUILDING = 'Gebäude vorhanden, vielleicht nur ein Anteil.';
+// Land with a building on it: the rent belongs to the building, not to the area.
+const builtOn = (o) => {
+  const { running, appraised } = courtRent(o);
+  return Boolean(
+    (running || appraised) && !isParkingLot(o) && (appraisal(o)?.built || o.court?.built),
+  );
+};
+
+const monthly = (n) => `${n.toLocaleString('de-DE')} € im Monat`;
+export function courtHints(o) {
+  const court = o?.court;
+  const { running, appraised } = o ? courtRent(o) : {};
+  const built = o && builtOn(o);
+  const rent = built
+    ? `Miete ${monthly(running ?? appraised)} (${running ? 'laufend' : 'im Gutachten angesetzt'}) gehört zum Gebäude, nicht zur Fläche.`
+    : [
+        court?.lease
+          ? `${court.lease} läuft laut zvg-pilot${court.rent ? ` (${court.rent})` : ''}.`
+          : running && `Laufende Miete laut zvg-pilot: ${monthly(running)}.`,
+        appraised &&
+          `Im Gutachten angesetzte Miete ${monthly(appraised)}, keine laufende Miete belegt.`,
+      ]
+        .filter(Boolean)
+        .join(' ');
   return [
-    court.partition &&
+    court?.partition &&
       'Teilungsversteigerung (Aufhebung der Gemeinschaft): Miteigentümer bieten mit, § 57a ZVG gilt nicht.',
-    court.repeat && 'Wiederholter Termin.',
-    court.lease && `${court.lease} läuft laut zvg-pilot${court.rent ? ` (${court.rent})` : ''}.`,
-    court.rights.length && `Grundbuch/Rechte genannt: ${court.rights.join(', ')}.`,
-    court.unbuildable && 'Laut Gericht nicht bebaubar.',
+    court?.repeat && 'Wiederholter Termin.',
+    built && BUILDING,
+    rent,
+    court?.rights.length && `Grundbuch/Rechte genannt: ${court.rights.join(', ')}.`,
+    court?.unbuildable && 'Laut Gericht nicht bebaubar.',
   ].filter(Boolean);
+}
+
+const LIMITS_GONE = /Wertgrenzen laut Quelle weggefallen/;
+
+// Highest bid on a court garage with the existing model for garages from auctions.
+export function judgeCourtParking(o, { budget_eur }) {
+  const { running, appraised } = courtRent(o);
+  const rent = running ?? appraised;
+  const a = appraisal(o);
+  const value = o.price_eur;
+  const life = a?.remaining_life_years ?? null;
+  const lapsed = Boolean(a?.lapsed || o.court?.appraisal?.lapsed || LIMITS_GONE.test(o.note ?? ''));
+  const row = {
+    url: o.url,
+    title: o.title,
+    location: o.location,
+    deadline: o.deadline ?? null,
+    valuation_eur: value,
+    rent_running_eur_month: running,
+    rent_appraised_eur_month: appraised,
+    gross_yield_pct: rent && value ? Math.round(((rent * 1200) / value) * 10) / 10 : null,
+    remaining_life_years: life,
+    limits_lapsed: lapsed,
+    limit_5_10_eur: value * 0.5,
+    limit_7_10_eur: value * 0.7,
+    max_bid_eur: null,
+    notes: [],
+  };
+  const end = (verdict, ...notes) => ({ ...row, verdict, notes: [...notes, ...row.notes] });
+  if (o.court?.ko.length) return end('abgelehnt', ...o.court.ko);
+  if (!rent) return end('nicht prüfbar', 'Miete fehlt.');
+  // A yearly sum in the monthly field must not become a yield.
+  if (rent > 1000 || rent * 12 > value * 0.3)
+    return end('nicht prüfbar', 'Miete unplausibel hoch.');
+  const doubts = [
+    ...(o.court?.warnings ?? []),
+    ...(/nur ein Anteil/i.test(o.note ?? '') ? ['Womöglich nur ein Anteil.'] : []),
+  ];
+  const { holding_years, building_share_pct } = AUCTION_GARAGE_SCHEMA.properties;
+  const worn = life != null && life <= holding_years.default;
+  if (worn) row.notes.push(`Restnutzung ${life} Jahre: am Ende ohne Gebäudewert gerechnet.`);
+  const { max_bid_eur } = evaluateAuctionGarage({
+    valuation_eur: Math.min(200_000, Math.max(100, value)),
+    rent_eur_month: Math.max(1, rent),
+    state: o.state ?? 'unknown',
+    budget_eur,
+    ...(worn ? { exit_value_pct: 100 - building_share_pct.default } : {}),
+  });
+  row.max_bid_eur = max_bid_eur;
+  if (doubts.length) return end('nicht prüfbar', ...new Set(doubts));
+  if (!max_bid_eur) return end('abgelehnt', 'Kein Gebot erfüllt die Regel.');
+  if (!lapsed && max_bid_eur < value * 0.5)
+    return end('abgelehnt', 'Höchstgebot unter der 5/10-Grenze.');
+  return end('nur bis Höchstgebot');
 }
 
 // What the court says is put onto the offer; applying it twice changes nothing.
 export function applyCourt(o) {
   const court = o.court;
+  if (builtOn(o)) o.faults = [...new Set([...(o.faults ?? []), BUILDING])];
   if (!court) return o;
+  // Facts of older runs took the appraiser's figure for a running rent.
+  if (
+    !('appraisal' in court) &&
+    court.lease === 'Miete oder Pacht' &&
+    o.appraisal?.let_now === false
+  ) {
+    court.lease = null;
+    delete court.rent;
+  }
   if (!o.area_m2 && court.area_m2) {
     o.area_m2 = court.area_m2;
     if (court.area_unsure) o.area_unsure = true;
@@ -217,6 +357,7 @@ export async function addCourtDetails(
     pauseMs = COURT_DETAILS.pause_ms,
     today,
     errors,
+    pages = COURT_DETAILS.pages,
     log = () => {},
   },
 ) {
@@ -230,13 +371,28 @@ export async function addCourtDetails(
       lots.set(o.url, [...(lots.get(o.url) ?? []), o]);
   const fresh = (c) =>
     c && (Date.parse(today) - Date.parse(c.read_at)) / 86_400_000 <= COURT_DETAILS.reuse_days;
-  const known = new Map(earlier.filter((o) => fresh(o.court)).map((o) => [o.url, o.court]));
+  const recent = earlier.filter((o) => fresh(o.court));
+  // Facts read before the appraisal figures were kept are read once more.
+  const known = new Map(recent.map((o) => [o.url, o.court]));
+  const done = new Set(recent.filter((o) => 'appraisal' in o.court).map((o) => o.url));
   const put = (url, court) => lots.get(url).forEach((o) => (o.court = court));
   for (const url of lots.keys()) if (known.has(url)) put(url, known.get(url));
-  // Lots within the budget first, then those a bid may still win; tiny shares come last.
-  const rank = ([, [o]]) => (o.price_eur < 1000 ? 2 : o.price_eur <= budget_eur ? 0 : 1);
+  // Garages, trade and unbuilt land that a bid within the budget may win come first,
+  // each group by date; tiny shares come last.
+  const rank = ([, [o]]) =>
+    o.price_eur < 1000
+      ? 3
+      : isParkingLot(o) ||
+          (o.price_eur <= budget_eur &&
+            /gewerb|lager|stellpl|garage|unbebaut|baugrund|bauland|bauplatz/i.test(
+              String(o.title).split(':')[0],
+            ))
+        ? 0
+        : o.price_eur <= budget_eur
+          ? 1
+          : 2;
   const open = [...lots]
-    .filter(([url]) => !known.has(url))
+    .filter(([url]) => !done.has(url))
     .sort(
       (a, b) =>
         rank(a) - rank(b) || (a[1][0].deadline ?? '9999').localeCompare(b[1][0].deadline ?? '9999'),
@@ -244,19 +400,19 @@ export async function addCourtDetails(
     .map(([url]) => url);
   const read = reader('zvg-pilot Objektseiten', { fetcher, pauseMs });
   let count = 0;
-  for (const url of open.slice(0, COURT_DETAILS.pages)) {
+  for (const url of open.slice(0, pages)) {
     const detail = await read.get(url, pilotDetail, { robots_policy: 'respect' });
     if (!detail) continue;
     put(url, { ...courtFacts(detail), read_at: today });
     count++;
   }
   errors.push(...read.errors);
-  if (open.length > COURT_DETAILS.pages)
+  if (open.length > pages)
     errors.push({
       source: 'zvg-pilot Objektseiten',
       limit: true,
-      error: `Grenze von ${COURT_DETAILS.pages} Seiten erreicht: ${open.length - COURT_DETAILS.pages} Lose nicht gelesen.`,
+      error: `Grenze von ${pages} Seiten erreicht: ${open.length - pages} Lose nicht gelesen.`,
     });
-  log(`Gerichtstexte: ${count} Seiten gelesen, ${known.size} frühere übernommen`);
+  log(`Gerichtstexte: ${count} Seiten gelesen, ${done.size} frühere übernommen`);
   return { pages: read.requests(), read: count };
 }

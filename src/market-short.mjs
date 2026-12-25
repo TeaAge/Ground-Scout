@@ -1,7 +1,7 @@
 // The three lists worth acting on, on one page.
 import { courtHints } from './court-details.mjs';
 import { firstLookList, hintsOf } from './market-compare.mjs';
-import { askBack } from './market-scan.mjs';
+import { askBack, PARKING_HEAD, parkingRow } from './market-scan.mjs';
 import { investSection, nearMisses } from './near-miss.mjs';
 
 const safe = (s) =>
@@ -27,7 +27,16 @@ const table = (title, rows) => [
     : 'Keine.',
 ];
 
-export function marketShort({ scanned_at, offers }, runs = []) {
+function parkingShort(rows) {
+  const open = rows.filter((r) => r.verdict === 'nur bis Höchstgebot').slice(0, 10);
+  if (open.length) return [PARKING_HEAD, ...open.map(parkingRow)].join('\n');
+  const priced = rows.filter((r) => r.rent_running_eur_month || r.rent_appraised_eur_month);
+  return priced.length
+    ? `Keines mit Höchstgebot; ${priced.length} Lose mit Miete stehen in bericht.md.`
+    : 'Keine.';
+}
+
+export function marketShort({ scanned_at, offers, court_parking = [] }, runs = []) {
   const invest = investSection(runs, { today: new Date().toISOString().slice(0, 10) });
   const near = [
     ...invest.near_list,
@@ -47,13 +56,15 @@ export function marketShort({ scanned_at, offers }, runs = []) {
     ),
     ...table(
       'Fast bestanden',
-      near.map((o) => row(o, [o.missing, ...courtHints(o.court)])),
+      near.map((o) => row(o, [o.missing, ...courtHints(o)])),
     ),
     ...table(
       'Lohnt eine Rückfrage',
       askBack(offers)
         .slice(0, 10)
-        .map((o) => row(o, [o.parcel_doubt, ...courtHints(o.court)])),
+        .map((o) => row(o, [o.parcel_doubt, ...courtHints(o)])),
     ),
+    '## Garagen und Stellplätze vor Gericht',
+    parkingShort(court_parking),
   ].join('\n\n');
 }

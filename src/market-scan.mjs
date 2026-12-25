@@ -1,6 +1,12 @@
 // Reads many plot sources in one run, merges the offers and checks what the data allows.
 // A start price or a court value is never treated as a price one can buy at.
-import { addCourtDetails, applyCourt, courtHints } from './court-details.mjs';
+import {
+  addCourtDetails,
+  applyCourt,
+  courtHints,
+  isParkingLot,
+  judgeCourtParking,
+} from './court-details.mjs';
 import { notForBuilding, plotFaults } from './court-plots.mjs';
 import { SOURCES, reader, zvnowDetail } from './market-sources.mjs';
 import { fetchPublic } from './network.mjs';
@@ -225,6 +231,16 @@ export function expectedHammer(o) {
 export const perM2 = (o) =>
   o.price_eur > 0 && o.area_m2 > 0 ? Math.round((o.price_eur / o.area_m2) * 100) / 100 : null;
 
+// Two file numbers of one source are two lots, however alike they look.
+// The slugs write one file number with or without zeros and "amtsgericht".
+const caseOf = (o) =>
+  /zvg-pilot\.de\/objekt\/(.+)$/
+    .exec(o.url)?.[1]
+    .replace('amtsgericht-', '')
+    .replace(/(^|K)0+(?=\d)/g, '$1');
+const otherCase = (a, b) =>
+  a.source === b.source && caseOf(a) && caseOf(b) && caseOf(a) !== caseOf(b);
+
 // Same postcode and size: an exact size is the same land, a round one needs the same price too.
 export function mergeOffers(offers) {
   const seen = new Map();
@@ -241,10 +257,11 @@ export function mergeOffers(offers) {
     // Court lists without a size: postcode and court value name the lot.
     if (place && o.price_eur && o.price_kind === 'verkehrswert')
       keys.push(`${place} v${o.price_eur}`);
-    const first = keys.map((k) => seen.get(k)).find(Boolean);
+    const first = keys.map((k) => seen.get(k)).find((f) => f && !otherCase(f, o));
     // Within one source only the same address or the same price is a repeat.
     const repeat =
       first &&
+      !otherCase(first, o) &&
       (first.source !== o.source ||
         first.url === o.url ||
         (first.price_eur === o.price_eur && first.area_m2 === o.area_m2));
@@ -612,6 +629,7 @@ export async function scanMarket({
     await districtsOf(offers, { fetcher, pauseMs: 400, errors, log });
     await forestChecks(offers, { budget_eur, fetcher, pauseMs, errors, today, log });
   }
+  const court_parking = courtParking(all, offers, budget_eur);
   finishOffers(offers);
   return {
     budget_eur,
@@ -620,8 +638,53 @@ export async function scanMarket({
     medians,
     offers,
     court_above: courtAbove(all, budget_eur).map(applyCourt),
+    court_parking,
     errors,
   };
+}
+
+// All court garages, whatever their value: the highest bid is bounded by the budget anyway.
+export function courtParking(all, offers, budget_eur) {
+  const lots = new Map(all.filter(isParkingLot).map((o) => [caseOf(o) ?? o.url, o]));
+  const order = ['nur bis Höchstgebot', 'abgelehnt', 'nicht prüfbar'];
+  const rows = [...lots.values()].map((o) => judgeCourtParking(o, { budget_eur }));
+  const byURL = new Map(rows.map((r) => [r.url, r]));
+  for (const o of offers) {
+    const row = byURL.get(o.url);
+    const rent = row?.rent_running_eur_month ?? row?.rent_appraised_eur_month;
+    if (!rent) continue;
+    Object.assign(o, {
+      rent_eur_month: rent,
+      status: row.verdict,
+      max_price_eur: row.verdict === 'nur bis Höchstgebot' ? row.max_bid_eur : null,
+      reasons: row.notes.length ? row.notes : ['Höchstgebot aus der Gutachtenmiete.'],
+    });
+  }
+  const share = (r) => (r.max_bid_eur ?? 0) / r.valuation_eur;
+  return rows.sort(
+    (a, b) => order.indexOf(a.verdict) - order.indexOf(b.verdict) || share(b) - share(a),
+  );
+}
+
+const rentText = (r) =>
+  r.rent_running_eur_month
+    ? `${euro(r.rent_running_eur_month)} laufend`
+    : r.rent_appraised_eur_month
+      ? `${euro(r.rent_appraised_eur_month)} angesetzt`
+      : '–';
+export const parkingRow = (r) =>
+  `| ${r.verdict} | ${safe(r.location)} | ${euro(r.valuation_eur)} | ${rentText(r)} | ${r.gross_yield_pct != null ? `${num(r.gross_yield_pct)} %` : '–'} | ${r.remaining_life_years ? `${r.remaining_life_years} J.` : '–'} | ${r.max_bid_eur ? `${euro(r.max_bid_eur)} (${Math.round((r.max_bid_eur / r.valuation_eur) * 100)} %)` : '–'} | ${r.limits_lapsed ? 'weggefallen' : `${euro(r.limit_5_10_eur)} / ${euro(r.limit_7_10_eur)}`} | ${r.deadline ?? '–'} | [ansehen](${r.url}) | ${safe(r.notes.join(' '))} |`;
+export const PARKING_HEAD =
+  '| Urteil | Ort | Verkehrswert | Miete je Monat | brutto/Jahr | Restnutzung | Höchstgebot | 5/10 / 7/10 | Termin | Link | Hinweis |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |';
+
+function parkingSection(rows) {
+  if (!rows.length) return [];
+  const priced = rows.filter((r) => r.rent_running_eur_month || r.rent_appraised_eur_month);
+  return [
+    '## Garagen und Stellplätze vor Gericht',
+    `${rows.length} Lose, ${priced.length} mit Miete (${rows.length - priced.length} ohne, in daten.json). Höchstgebot nach der strengen Regel mit der Miete aus dem Gutachten; Hausgeld unbekannt, 20 € im Monat angesetzt. „Angesetzt“ ist keine laufende Miete. Unter 5/10 gibt es im ersten Termin keinen Zuschlag (§ 85a ZVG), unter 7/10 kann ein Gläubiger ihn verhindern (§ 74a ZVG). Gutachten, Grundbuch und Hausgeld vor jedem Gebot lesen. Feste Arbeitszeit und Fahrten frisst bei einer einzelnen Garage einen großen Teil der Miete; mehrere am selben Ort verteilen sie (hier ist jedes Los einzeln gerechnet).`,
+    ...(priced.length ? [[PARKING_HEAD, ...priced.map(parkingRow)].join('\n')] : []),
+  ];
 }
 
 // What follows from the text and the yardsticks alone, without any request.
@@ -667,7 +730,7 @@ function courtSection(list) {
       ...(o.court?.ko ?? []).map((k) => `K.-o.: ${k}`),
       o.note,
       ...(o.faults ?? []),
-      ...courtHints(o.court),
+      ...courtHints(o),
     ]
       .filter(Boolean)
       .join(' ');
@@ -766,7 +829,7 @@ function row(o, median) {
       : null,
     o.note,
     o.parcel_doubt,
-    ...courtHints(o.court),
+    ...courtHints(o),
     ...(o.faults ?? []),
     (o.status === 'nicht prüfbar' || o.kind === 'garage') && !o.faults?.includes(o.reasons[0])
       ? o.reasons[0]
@@ -777,7 +840,7 @@ function row(o, median) {
 const table = (list, medians) => [HEAD, ...list.map((o) => row(o, medians[o.kind]))].join('\n');
 
 export function marketMarkdown(
-  { budget_eur, stats, medians, offers, court_above = [], errors },
+  { budget_eur, stats, medians, offers, court_above = [], court_parking = [], errors },
   runs = [],
 ) {
   const today = new Date().toISOString().slice(0, 10);
@@ -831,6 +894,7 @@ export function marketMarkdown(
     'Scheitern knapp an der Regel; das Urteil bleibt.',
     near.join('\n') || 'Keines.',
     ...askSection(offers),
+    ...parkingSection(court_parking),
     '| Quelle | gelesen | Grundstücke | im Budget | davon eigene | Fehler |\n| --- | --- | --- | --- | --- | --- |\n' +
       Object.entries(stats)
         .map(
