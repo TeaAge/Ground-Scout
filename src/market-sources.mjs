@@ -674,7 +674,9 @@ export function zvnowDetail(html) {
       .join(' ')
       .slice(0, 1500);
   }
-  return { ...detail, facts };
+  // Always set, like the facts: a stored page without it was read before the split was made.
+  const singles = page?.singles ?? null;
+  return { ...detail, facts, singles, ...(singles && { value_eur: page.market_value_eur }) };
 }
 function registerDetail(html) {
   const document = dom(html);
@@ -758,7 +760,7 @@ export const isLapsedLot = (o) =>
   /Wertgrenzen laut Quelle weggefallen/.test(o.note ?? '') &&
   openKind(String(o.title).split(':')[0]);
 
-const SINGLE = 'Einzelausgebot (§ 63 ZVG), beim Gericht bestätigen.';
+export const SINGLE = 'Einzelausgebot (§ 63 ZVG), beim Gericht bestätigen.';
 const money = (n) => `${n.toLocaleString('de-DE', { useGrouping: 'always' })} €`;
 
 const courtOf = (url) =>

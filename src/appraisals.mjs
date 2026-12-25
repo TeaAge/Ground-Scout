@@ -1,6 +1,7 @@
 // Structured extracts of court appraisals: defects, encumbrances, deductions, land value.
 // Source: zvnow.de, whose robots.txt allows every path. The extracts are partly made by AI there,
 // so the appraisal itself stays the authority.
+import { singlePlots } from './court-split.mjs';
 import { fetchPublic } from './network.mjs';
 import { readPages } from './live-offers.mjs';
 
@@ -46,6 +47,8 @@ export function parseAppraisalPage(html) {
       court_text: typeof page.description === 'string' ? page.description : '',
       postcode: page.property?.zip_code || null,
       cancelled: Boolean(page.cancelled_at),
+      market_value_eur: amount(page.market_value) || null,
+      singles: page.cancelled_at ? null : singlePlots(d, page.market_value),
       land_area_m2: amount(d.grundstuecksflaeche) || null,
       land_value_eur_m2: amount(d.bodenrichtwert) || null,
       use: d.nutzungsstatus || null,

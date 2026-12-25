@@ -4,6 +4,7 @@ Neueste Änderungen zuerst. Ältere Prüfberichte liegen in [docs/archiv](docs/a
 
 ## Investitionssuche für kleine Budgets
 
+- Gerichtsverfahren mit vielen Flurstücken: `market` macht aus den Einzelwerten auf zvnow je Flurstück ein Einzelausgebot, wenn Summe und Bestandsverzeichnis passen; Flurstücke, die ins Budget passen, stehen bei den Angeboten.
 - Nordrhein-Westfalen: Acker-, Grünland- und Waldwerte je Kreis (Grundstücksmarktbericht NRW 2026, dl-de/zero-2-0).
 - Gerichtslose von 25.000 bis 50.000 € mit künftigem Termin, deren 5/10-Gebot samt Nebenkosten ins Budget passt, werden im Kataster geprüft (nach den Losen im Budget) und bekommen ein Höchstgebot; die Tabelle nennt den Bodenwert, ab dem sich das 5/10-Gebot lohnt. „Ohne Baugenehmigung“ macht kein Grundstück mehr zum Bauplatz, und `--stored` führt auch dort doppelte Lose zusammen.
 - Bauverpflichtung, Mehrerlösklausel und Wiederkaufsrecht gelten als Mangel: Dort lohnt es nicht, unbebaut weiterzuverkaufen. Niedrige Gebote an Gemeinden tragen einen Hinweis auf den Verkauf zum vollen Wert.

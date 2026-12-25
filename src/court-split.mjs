@@ -134,3 +134,52 @@ export function splitLot(item, valuation_eur = null) {
     }),
   };
 }
+
+// The plots of one proceeding from the detail page of zvnow. Its value list is made by machine
+// and may hold parcels of others, so every plot must also stand in the register's own list, and
+// the single values must add up to the value of the whole case. Null where anything is open.
+export function singlePlots(details, market_value) {
+  const listed = details?.grundbesitz;
+  const register = details?.grundbuch?.bestand;
+  if (!Array.isArray(listed) || !Array.isArray(register) || listed.length < 2) return null;
+  const word = (s) =>
+    String(s ?? '')
+      .trim()
+      .toLowerCase();
+  const flur = (s) => word(s).replace(/^0+(?=\d)/, '');
+  const agree = (a, b) => !a || !b || a === b;
+  const numbers = new Set();
+  const entries = new Set();
+  const plots = [];
+  for (const x of listed) {
+    const number = word(x?.flurstueck);
+    const [area_m2, value_eur] = [Number(x?.['größe']), Number(x?.verkehrswert)];
+    // The field name is misspelt at the source.
+    if (!number || !(area_m2 > 0) || !(value_eur > 0) || x.miteiegntumsanteil) return null;
+    const key = `${word(x.gemarkung)}|${flur(x.flur)}|${number}`;
+    const found = register.filter(
+      (r) =>
+        word(r?.flurstueck) === number &&
+        agree(flur(r.flur), flur(x.flur)) &&
+        agree(word(r.gemarkung), word(x.gemarkung)) &&
+        Math.abs(Number(r['größe']) - area_m2) <= area_m2 * 0.02,
+    );
+    if (numbers.has(key) || found.length !== 1 || found[0].miteiegntumsanteil) return null;
+    numbers.add(key);
+    // Parcels under one number of the register are one plot and are not offered apart.
+    const entry = found[0].laufende_nummer;
+    if (entry != null) {
+      if (entries.has(String(entry))) return null;
+      entries.add(String(entry));
+    }
+    plots.push({
+      district: x.gemarkung ? String(x.gemarkung).trim() : null,
+      section: flur(x.flur) || null,
+      number: String(x.flurstueck).trim(),
+      area_m2,
+      value_eur,
+    });
+  }
+  const sum = plots.reduce((total, p) => total + p.value_eur, 0);
+  return Math.abs(sum - Number(market_value)) <= Number(market_value) * 0.02 ? plots : null;
+}

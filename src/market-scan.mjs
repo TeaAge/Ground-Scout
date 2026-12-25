@@ -102,7 +102,7 @@ import {
   sizeFits,
 } from './point-facts.mjs';
 import { errorLines } from './run-report.mjs';
-import { indexCopies } from './court-index.mjs';
+import { indexCopies, proceedingSingles } from './court-index.mjs';
 import { quantile } from './live-offers.mjs';
 
 import { investSection, nearMisses, nearMissLines } from './near-miss.mjs';
@@ -491,6 +491,12 @@ function joinCourtTwins(offers) {
   return offers.filter((o) => !gone.has(o));
 }
 
+// Two single plots of one proceeding are never one lot, however alike they look.
+const siblings = (a, b) => {
+  const [x, y] = [a.url.split('#'), b.url.split('#')];
+  return x[0] === y[0] && x[1] && y[1] && x[1] !== y[1];
+};
+
 // Same postcode and size: an exact size is the same land, a round one needs the same price too.
 export function mergeOffers(offers) {
   const seen = new Map();
@@ -526,15 +532,21 @@ export function mergeOffers(offers) {
     if (proceeding) keys.push(`az ${proceeding}`);
     let first = keys
       .map((k) => seen.get(k))
-      .find((f) => f && !otherCase(f, o) && !(f === known && !sameValue(f, o)));
+      .find((f) => f && !siblings(f, o) && !otherCase(f, o) && !(f === known && !sameValue(f, o)));
     const twin = !first && odd ? seen.get(odd) : null;
-    if (twin && twin.source !== o.source && !otherCase(twin, o) && !sizesDiffer(twin, o))
+    if (
+      twin &&
+      !siblings(twin, o) &&
+      twin.source !== o.source &&
+      !otherCase(twin, o) &&
+      !sizesDiffer(twin, o)
+    )
       first = twin;
     if (odd) keys.push(odd);
     const same = titled ? seen.get(titled) : null;
     const rounded =
       same && Math.abs(same.area_m2 - o.area_m2) <= 0.01 * Math.max(same.area_m2, o.area_m2);
-    if (rounded) first = same;
+    if (rounded && !siblings(same, o)) first = same;
     if (titled) keys.push(titled);
     if (!first && known) {
       const hint = (x) => `Gleiches Verfahren (Gericht, Aktenzeichen): ${x.url}`;
@@ -932,7 +944,8 @@ function linkWhole(o, parts) {
 export function courtTitles(offers) {
   const lots = offers.filter((o) => COURT_SOURCES.includes(o.source));
   // A copy of the whole case would count its single plots a second time.
-  const parts = offers.filter((o) => o.lot_total_eur);
+  // Plots split off a case that keeps its own entry do not replace it.
+  const parts = offers.filter((o) => o.lot_total_eur && !o.single_of);
   return offers.filter((o) => {
     if (linkWhole(o, parts)) return false;
     const split = wholeCase(o, parts);
@@ -1220,7 +1233,18 @@ export async function scanMarket({
     o.price_kind === 'anfrage' || (o.price_eur > 0 && o.price_eur <= budget_eur);
   const merged = mergeOffers(courtTitles(all));
   const offers = merged.filter(within);
-  applyReviews([...all, ...merged], reviews);
+  if (lookups) {
+    const plots = await proceedingSingles(all, merged, {
+      budget_eur,
+      today,
+      pages: zvnow_pages,
+      fetcher,
+      pauseMs,
+      errors,
+    });
+    offers.push(...singleOffers(plots, budget_eur));
+  }
+  applyReviews([...all, ...merged, ...offers], reviews);
   const worth = (list) => list.filter((o) => !turnedDown(o));
   for (const [name, s] of Object.entries(stats)) {
     s.in_budget = all.filter((o) => o.source === name && within(o)).length;
@@ -1394,6 +1418,13 @@ export async function scanMarket({
     errors,
     dropped: books.examples(),
   };
+}
+
+// Single plots of a proceeding that a bid within the budget may win.
+export function singleOffers(rows, budget_eur) {
+  return rows
+    .map((o) => ({ ...priceCheck(o), kind: kindOf(o) }))
+    .filter((o) => (o.price_eur <= budget_eur || halfFits(o, budget_eur)) && !houseLot(o));
 }
 
 // Every lot without value limits, merged; an entry that is an offer stays that object.
