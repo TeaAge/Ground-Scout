@@ -103,7 +103,7 @@ const EXPANDED_SOURCES = [
     name: 'Verbandsgemeinde Westliche Börde',
     category: 'municipality',
     state: 'st',
-    url: 'https://www.westlicheboerde.de/Wirtschaft-Bauen/Grundst%C3%BCcke-Immobilien/',
+    url: 'https://www.westlicheboerde.de/Bauen-Wohnen/Immobilienverzeichnis/Grundst%C3%BCcke/',
     role: 'direct_offers',
   },
   {

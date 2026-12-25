@@ -62,7 +62,7 @@ export const AUCTION_PARCELS = {
   pause_ms: 1000,
 };
 
-const NUM = String.raw`\d+(?:\/\d+)?(?![\d\/])(?!\.\d)(?!\s*(?:m²|m2|qm|€|euro|ha\b))`;
+const NUM = String.raw`\d+(?:\/(?:\d+|[a-z](?!\p{L})))?(?![\d\/])(?!\.\d)(?!\s*(?:m²|m2|qm|€|euro|ha\b))`;
 const SIZE = String.raw`(?:\s*\((?:ca\.\s*)?([\d.]+)\s*m²\))?`;
 const NUMS = String.raw`${NUM}${SIZE}(?:\s*(?:,|\+|&|und)\s*${NUM}${SIZE})*`;
 const PARCEL = String.raw`(?:Flurst(?:ück(?:en?|s?-?nummern?|s?-?nr\.?)?|\.)?|Flst(?:e?n)?\.?)(?![\p{L}])[\s:]*(?:Nrn?\.?[\s:]*)?`;
@@ -116,8 +116,12 @@ export function placeOfLot(o) {
 }
 
 // The parcels the text names: district, Flur (null where none is said), number and size if said.
+// Saxony has parcels like "173 d"; the register keeps the letter where others have the lower number.
+const LETTERED =
+  /(?<=(?<!\p{L})(?:Flurst|Flst)[\p{L}.]*\s*(?:Nrn?\.?\s*)?(?:\d+(?:\/\d+)?\s?\p{Ll}?\s*(?:,|und|\+|&)\s*)*)(\d+)\s?([a-z])(?!\p{L})/gu;
 export function statedParcels(o) {
-  const said = `${o.title} ${o.text}`.replace(/\s+/g, ' ');
+  const flat = `${o.title} ${o.text}`.replace(/\s+/g, ' ');
+  const said = o.state === 'sn' ? flat.replace(LETTERED, '$1/$2') : flat;
   const found = new Map();
   const place = placeOfLot(o);
   const add = (district, section, number, area_m2 = null) => {

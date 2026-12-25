@@ -359,3 +359,21 @@ test('Saxony writes the section behind the district', () => {
   assert.ok(pick('Musterdorf'));
   assert.equal(pick('Musterdorf Flur 3'), null);
 });
+
+test('a Saxon parcel with a letter is not the parcel without it', () => {
+  const numbers = (state, text) =>
+    statedParcels({ title: 'Grundstück', text, state, location: 'Musterdorf' }).map(
+      (p) => p.number,
+    );
+  assert.deepEqual(numbers('sn', 'Gemarkung Musterdorf, Flurstück 173d'), ['173/d']);
+  assert.deepEqual(numbers('sn', 'Gemarkung Musterdorf, Flurstück Nr. 1879 c, 1879 l und 12'), [
+    '1879/c',
+    '1879/l',
+    '12',
+  ]);
+  assert.deepEqual(numbers('br', 'Gemarkung Musterdorf, Flurstück 173 und 174'), ['173', '174']);
+  assert.match(
+    lookupURL('sn', { district: 'Musterdorf', number: '173/d' }, [0, 0]),
+    /flstnrnen.*%3Ed%3C/,
+  );
+});

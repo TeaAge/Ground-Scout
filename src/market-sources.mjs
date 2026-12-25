@@ -1416,11 +1416,23 @@ export async function townOffers(
   { fetcher, pauseMs = 600, towns = TOWNS, today = new Date().toISOString().slice(0, 10) },
 ) {
   const offers = [];
-  const one = async ({ town, state, url }) => {
+  // `pages`: further pages of a list; `details`: more offer pages than usual for a long list.
+  const one = async ({ town, state, url, pages = [], details }) => {
     const own = reader('gemeinde', { fetcher, pauseMs });
-    const context = { town, state, url, today };
+    const context = { town, state, url, today, details };
     const page = await own.get(url, (html) => townPage(html, context), STRICT);
     if (page) {
+      const known = new Set(page.follow.map(([link]) => link));
+      for (const next of pages) {
+        const more = await own.get(
+          new URL(next, url).href,
+          (html) => townPage(html, context),
+          ONE_PAGE,
+        );
+        page.follow.push(
+          ...(more?.follow ?? []).filter(([link]) => !known.has(link) && known.add(link)),
+        );
+      }
       if (page.cut)
         own.limit(
           `${town}: Grenze von Unterseiten oder Dateien erreicht, ${page.cut} ausgelassen.`,

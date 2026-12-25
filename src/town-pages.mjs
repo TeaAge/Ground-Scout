@@ -53,7 +53,7 @@ const CURRENCY = String.raw`(?:€|EUR\b|Euro\b)`;
 const PER_SQM = String.raw`\s*(?:\/|je|pro)\s*(?:m²|m2\b|qm\b|Quadratmeter)`;
 const LABEL = String.raw`(mindestgebot|mindestkaufpreis|mindestpreis|kaufpreisvorstellung|kaufpreis|verkaufspreis|angebotspreis|verkehrswert|preis)`;
 const PRICED = new RegExp(
-  String.raw`${LABEL}[^\d€]{0,80}?(?:${CURRENCY}\s*)?${AMOUNT}\s*(?:${CURRENCY})(?!${PER_SQM})`,
+  String.raw`${LABEL}(?:(?!kosten|gebühr|richtwert)[^\d€]){0,80}?(?:${CURRENCY}\s*)?${AMOUNT}\s*(?:${CURRENCY})(?!${PER_SQM})`,
   'i',
 );
 const RATED = new RegExp(String.raw`${AMOUNT}\s*(?:${CURRENCY})${PER_SQM}`, 'gi');
@@ -93,7 +93,7 @@ export function parcelWords(said) {
   const numbers = new Set(
     [
       ...flat.matchAll(
-        /Flurst(?:ück(?:e[ns]?|s)?|\.)(?:\s*-?Nr\.?)?:?\s*(\d+(?:\/\d+)?)(?![\d.])/g,
+        /Flurst(?:ück(?:e[ns]?|s)?|\.)(?:\s*-?Nr\.?)?:?\s*(\d+(?:\/\d+)?(?:\s?[a-z](?!\p{L}))?)(?![\d.])/gu,
       ),
     ].map((m) => m[1]),
   );
@@ -142,12 +142,18 @@ export function readBlock({ title, text }, { town, state, url, today }) {
   const size = NAMED_SIZE.exec(said) ?? new RegExp(SIZE, 'i').exec(said);
   const area = size ? number(size[1]) : null;
   const priced = PRICED.exec(said);
+  let zone = null;
   const rates = [...said.matchAll(RATED)]
     .filter((m) => {
       const before = said
         .slice(Math.max(0, m.index - 70), m.index)
         .split(/(?<!mind|ca|zzgl|inkl)[.;]\s/i)
         .at(-1);
+      // The land value of the zone is no price, even under the heading "Mindestgebot".
+      if (/richtwert/i.test(before)) {
+        zone ??= number(`${m[1]}${m[2] ?? ''}`);
+        return false;
+      }
       return /preis|gebot/i.test(before) || !/erschlie|pacht|miete|richtwert|beitr/i.test(before);
     })
     .map((m) => number(`${m[1]}${m[2] ?? ''}`));
@@ -163,6 +169,7 @@ export function readBlock({ title, text }, { town, state, url, today }) {
     rates.length && !priced
       ? `Laut Seite ${rates.map((r) => r.toLocaleString('de-DE')).join(' / ')} €/m².`
       : null,
+    zone && `Bodenrichtwert laut Seite ${zone.toLocaleString('de-DE')} €/m².`,
     published && `Veröffentlicht am ${published}.`,
     ...duties(said),
   ].filter(Boolean);
@@ -279,6 +286,9 @@ export function townPage(html, context) {
       continue;
     }
     url.hash = '';
+    // Session numbers would make the same page a new one every day.
+    for (const [key, value] of [...url.searchParams])
+      if (/^[0-9a-f]{32}$/.test(value)) url.searchParams.delete(key);
     const words = `${link.text} ${decodeURIComponent(url.pathname).replace(/[-_/]+/g, ' ')}`;
     if (url.protocol !== 'https:' || !OFFER_LINK.test(words) || NOT_AN_OFFER.test(words)) continue;
     if (/\.(?:pdf|docx?)$/i.test(url.pathname) || /Ext=(?:PDF|DOCX?)/i.test(url.search)) {
@@ -324,8 +334,9 @@ export function townPage(html, context) {
       : null,
     note: 'Angaben stehen in einer Datei, nicht gelesen.',
   }));
-  const cut = Math.max(0, open.length - TOWN.files) + Math.max(0, follow.size - TOWN.details);
-  return { inline, listed, follow: [...follow].slice(0, TOWN.details), ...(cut && { cut }) };
+  const most = context.details ?? TOWN.details;
+  const cut = Math.max(0, open.length - TOWN.files) + Math.max(0, follow.size - most);
+  return { inline, listed, follow: [...follow].slice(0, most), ...(cut && { cut }) };
 }
 
 // The page of one offer.
@@ -333,7 +344,7 @@ export function townDetail(html, context) {
   const page = pageParts(html);
   // Some sites head every page with the name of the town.
   const own = /^(?:große kreisstadt|stadt|gemeinde|amt)\b[^:]{0,40}$/i.test(page.heading);
-  const title = (own ? context.label : page.heading) || page.blocks[0]?.title || '';
+  const title = (own ? null : page.heading) || context.label || page.blocks[0]?.title || '';
   if (/wohngebäude|wohnhaus|das gebäude/i.test(page.text) && !UNBUILT.test(title)) return null;
   return readBlock({ title, text: page.text }, context);
 }

@@ -132,3 +132,40 @@ test('a right to build is taken over only where the text grants it', () => {
   );
   assert.equal(buildWords('Lage außerhalb des Geltungsbereichs eines Bebauungsplanes.'), null);
 });
+
+test('side costs and the zone value are no price', () => {
+  const read = (text) => readBlock({ title: 'Baugrundstück Feldweg', text }, context);
+  const plot = read(
+    'Grundstücksgröße: 740 m²\nMindestgebot: Der Bodenrichtwert beträgt derzeit 100,00 EURO/m². Zum Kaufpreis sind die Vermessungskosten in Höhe von ca. 4.500 € zu tragen.',
+  );
+  assert.equal(plot.price_eur, null);
+  assert.match(plot.note, /Bodenrichtwert laut Seite 100 €\/m²/);
+  assert.equal(read('Größe: 500 m²\nMindestgebot: 9.000 €').price_eur, 9000);
+});
+
+test('a long town list is read over its pages, without session numbers', async () => {
+  const session = '4efd1990842070e09dc0c55d2e547a34';
+  const asked = [];
+  const fetcher = async (url) => {
+    asked.push(url);
+    if (url.includes('grundstueck-'))
+      return { text: '<main><h2>Lage</h2><p>Größe 500 m², Kaufpreis 9.000 €</p></main>' };
+    const n = url.includes('p=2') ? 2 : 1;
+    return {
+      text: `<main><a href="/grundstueck-${n}.php?s=${session}">Baugrundstück ${n}</a></main>`,
+    };
+  };
+  const towns = [
+    { town: 'Viel', state: 'sn', url: 'https://viel.example.test/liste', pages: ['?p=2'] },
+  ];
+  const read = reader('gemeinde', { fetcher, pauseMs: 0 });
+  const offers = await townOffers(read, { fetcher, pauseMs: 0, today: '2026-12-25', towns });
+  assert.deepEqual(
+    offers.map((o) => [o.title, o.price_eur]),
+    [
+      ['Viel: Baugrundstück 1', 9000],
+      ['Viel: Baugrundstück 2', 9000],
+    ],
+  );
+  assert.ok(asked.every((url) => !url.includes(session)));
+});

@@ -42,5 +42,9 @@
   {"town": "Hesel", "state": "ni", "url": "https://rathaus.hesel.de/bauen/bauplaetze"},
   {"town": "Cremlingen", "state": "ni", "url": "https://www.cremlingen.de/aktuelles/baugrundstuecke-im-baugebiet-vor-dem-dorfe-in-schulenrode-frei"},
   {"town": "Höxter", "state": "nw", "url": "https://www.hoexter.de/portal/seiten/baugrundstuecke-908000060-22101.html"},
-  {"town": "Korbach", "state": "he", "url": "https://www.korbach.de/Stadt/Bauen-Umwelt/Wohnen-Planen-Bauen/Baupl%C3%A4tze-und-Grundst%C3%BCcke/"}
+  {"town": "Korbach", "state": "he", "url": "https://www.korbach.de/Stadt/Bauen-Umwelt/Wohnen-Planen-Bauen/Baupl%C3%A4tze-und-Grundst%C3%BCcke/"},
+  {"town": "Zwickau", "state": "sn", "url": "https://www.zwickau.de/de/wirtschaft/investieren/angebote/immobilien/immobilien_suche.php", "pages": ["?s0-p=2", "?s0-p=3"], "details": 30},
+  {"town": "Calbe", "state": "st", "url": "https://www.calbe.de/Stadtentwicklung-Wirtschaft/Bauen-und-Wohnen/Immobilien-und-Garagen/"},
+  {"town": "Ilmenau", "state": "th", "url": "https://www.ilmenau.de/de/buergerservice/planen-und-bauen/grundstuecks-und-pachtangelegenheiten/"},
+  {"town": "Westliche Börde", "state": "st", "url": "https://www.westlicheboerde.de/Bauen-Wohnen/Immobilienverzeichnis/Grundst%C3%BCcke/", "details": 14}
 ]

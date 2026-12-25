@@ -15,6 +15,8 @@ Neueste Änderungen zuerst. Ältere Prüfberichte liegen in [docs/archiv](docs/a
 - Preise wie „150 €“ werden als 150.000 € gelesen, wenn der Text es sagt; ein ehemaliges Garagengrundstück zählt als Land.
 - Gemeinden: Exposés als PDF werden gelesen (Mindestgebot, Fläche, Frist, Flurstück), damit das Kataster gefragt werden kann.
 - Sachsen: Die Flur steht im Gemarkungsnamen („Knappenrode Flur 2“); Lose mit genannter Flur wurden deshalb nie gefunden. Behoben.
+- Gemeinden: Zwickau, Calbe, Ilmenau und Westliche Börde neu, mehrere Listenseiten je Stadt; Nebenkosten und Richtwerte zählen nicht mehr als Preis.
+- Sachsen: Flurstücke mit Buchstaben („173 d“) werden im Kataster richtig gesucht.
 - Verstreute Lose: Hochwasser und Weg werden an bis zu vier Stellen geprüft statt in der Mitte aller Flurstücke, Hang und Richtwert am größten Stück; bei langen Streifen reicht der Blick bis zum Ende.
 - Gemischte Lose aus Feld und Wald werden nach Flächenanteil bewertet statt ganz nach der größeren Nutzung.
 - Hang schmaler Streifen entlang der Grenze gemessen (ein Beispiel: 15 % statt fälschlich 70 %); Thüringer Kacheln werden je Lauf nur einmal geladen.
