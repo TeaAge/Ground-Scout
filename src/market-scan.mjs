@@ -12,6 +12,7 @@ import {
 import { centre, fromUTM, zoneOf } from './cadastre.mjs';
 import { COARSE, coarseNote, coarseSlopes, steep } from './coarse-slope.mjs';
 import { feeOf, lessFee } from './commission.mjs';
+import { courtDaysSection } from './court-days.mjs';
 import { exactPoint } from './zone-gardens.mjs';
 import { neighbourPostcode, postalLocation } from './geography.mjs';
 import {
@@ -2037,7 +2038,7 @@ export const passedLine = (o) =>
   `- [${safe(o.title).slice(0, 80)}](${o.url}) (${safe(o.location) || '?'}): ${priceCell(o)}, ${o.status} ${euro(o.max_price_eur)}${o.stale ? `, alter Stand (${o.seen_at})` : ''}. Gegenprüfung nötig.`;
 
 // Court lots within the budget, those furthest below their yardstick first.
-const WET =
+export const WET =
   /Hochwasserfläche|Hochwasser:|(?:liegt|ganz|teilweise) im [^.]*Überschwemmungsgebiet|^Überschwemmungsgebiet\b(?! nicht)/i;
 export function courtGaps(offers, budget_eur, today = germanDay()) {
   const lots = offers.filter(
@@ -2211,6 +2212,7 @@ export function marketMarkdown(
     'Scheitern knapp an der Regel; das Urteil bleibt.',
     near.join('\n') || 'Keines.',
     ...checkedSection(withCheckedAbove({ offers, court_above, court_lapsed })),
+    ...courtDaysSection({ budget_eur, offers, court_above, court_lapsed }),
     ...courtGapSection({ offers, budget_eur }),
     ...lapsedSection({ budget_eur, offers, court_above, court_lapsed, court_parking }),
     ...askSection(offers),

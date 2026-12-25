@@ -48,6 +48,7 @@ const {
   splitReviewed,
   turnedDown,
 } = await import('../src/lot-reviews.mjs');
+const { courtDays } = await import('../src/court-days.mjs');
 const { marketShort } = await import('../src/market-short.mjs');
 const { marketQuestions, readParking } = await import('../src/market-questions.mjs');
 const data = join(values.dir, 'daten.json');
@@ -118,6 +119,9 @@ const open = {
   offers: found.offers.filter((o) => !turnedDown(o)),
   court_lapsed: found.court_lapsed?.filter((o) => !turnedDown(o)),
 };
+// All court days with several fitting lots; the reports show only the first.
+found.court_days = courtDays(open);
+open.court_days = found.court_days;
 const down = [];
 const elsewhere = [];
 const bvvg = join(base, 'bvvg', 'daten.json');

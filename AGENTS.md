@@ -181,6 +181,8 @@ Hang ohne Landesdienst (`src/coarse-slope.mjs`, `market` und `gardens`): europä
 
 Aus zvg-pilot werden für Lose bis 50.000 € auch die Objektseiten gelesen (höchstens 120 je Lauf, Garagen, Gewerbe und unbebaute Lose im Budget zuerst, 30 Tage wiederverwendet; nur Fakten, kein Text). „Garagen und Stellplätze vor Gericht“ rechnet das Höchstgebot aus der Gutachtenmiete (Modell `auction-garages.mjs`, jedes Los einzeln); „angesetzt“ heißt nicht vermietet. `kurz.md` zeigt die drei wichtigsten Listen auf einer Seite. „Gerichtslose im Budget, nach Abstand zum Vergleichswert“ (höchstens 25, in `kurz.md` 8, nur künftige Termine) misst Verkehrswerte an groben Vergleichswerten: kein Kaufpreis, keine Empfehlung.
 
+„Gerichtstage mit mehreren passenden Losen“ (`src/court-days.mjs`, auch in `kurz.md`): mindestens zwei Lose eines Gerichts am selben oder folgenden Tag, deren 5/10-Gebot ins Budget passt und vom groben Vergleichswert oder einem Höchstgebot getragen wird; keine Empfehlung.
+
 Zusätzlich `fragen.md`: höchstens 15 Angebote, bei denen eine Antwort des Verkäufers viel ändern kann, mit Fragetext zum Kopieren. Keine Empfehlung; das Werkzeug verschickt nichts.
 
 Auktions- und Gerichtslose, die Flur und Flurstück nennen, werden im Kataster gesucht (BB, SN, MV, TH, HE, NW; höchstens 60 Lose und 100 Abrufe je Host, 30 Tage wiederverwendet) und stehen mit Höchstgebot unter „Auktionen und Gericht mit geprüftem Flurstück“ (`src/auction-parcels.mjs`). In Hessen gibt es so nur Bauland-, keine Ackerwerte.
