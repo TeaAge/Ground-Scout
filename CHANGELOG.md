@@ -4,6 +4,8 @@ Neueste Änderungen zuerst. Ältere Prüfberichte liegen in [docs/archiv](docs/a
 
 ## Investitionssuche für kleine Budgets
 
+- `npm run market` liest zusätzlich Sparkasse, BLB Brandenburg, ZFM Sachsen, LMBV und Gemeindeseiten (`src/town-pages.mjs`, `src/town-offers.json`); Angebote ohne Preis erscheinen als „Preis erfragen“.
+- Behoben in `npm run market`: Preise je m² oder Teilbeträge im Preisfeld werden korrigiert oder als „Preis unklar“ gemeldet; ein genanntes Flurstück geht vor, reine Größentreffer heißen „Flurstück unsicher“; ohne Beleg für Bauland gibt es keinen Höchstpreis.
 - Neuer Befehl `npm run market` (`src/market-sources.mjs`, `src/market-scan.mjs`): liest zehn Grundstücksquellen in einem Lauf, entdoppelt sie, sortiert Häuser aus und prüft Bauplätze mit genauer Fläche gegen den amtlichen Richtwert. Start-, Mindest- und Gerichtswerte sowie Erbbaurecht zählen nicht als Kaufpreis; jede Quelle steht mit Zahlen und Fehlern im Bericht.
 - Behoben: `npm run option` hielt Miet- und Pachtangebote (etwa „ab 350 €/Monat“) für Verkäufe.
 - Behoben: `npm run forest` brach ab, wenn nur die Baumartenkarte nicht lesbar war. Höhe und Masse werden jetzt trotzdem gemessen.

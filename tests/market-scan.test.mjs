@@ -7,12 +7,19 @@ import {
   markNew,
   marketMarkdown,
   mergeOffers,
+  priceCheck,
   scanMarket,
+  whyUnchecked,
 } from '../src/market-scan.mjs';
 import {
   LANDS,
   SOURCES,
   bimaOffers,
+  blbCards,
+  lmbvDetail,
+  sparkasseOffers,
+  zfmAds,
+  zvnowDetail,
   diiaDetail,
   diiaList,
   hlgCards,
@@ -270,6 +277,131 @@ test('one failing source stays visible and does not stop the run; a refusal ends
 
 test('every source reader is wired to a state list', () => {
   assert.equal(LANDS.length, 16);
-  assert.equal(Object.keys(SOURCES).length, 10);
+  assert.equal(Object.keys(SOURCES).length, 15);
   assert.equal(typeof reader('x').get, 'function');
+});
+
+test('Sparkasse, BLB, ZFM and LMBV', () => {
+  const estate = (id, group, price, extra = {}) => ({
+    id,
+    estateTypeGroupingId: group,
+    estateSubTypeId: 101,
+    title: 'Sicher parken',
+    subtitle: 'Musterdorf',
+    priceData: { numeric: price },
+    mainFacts: [{ name: 'propertySpace', numeric: 414 }],
+    ...extra,
+  });
+  const spk = sparkasseOffers({
+    estates: [estate('FID-1', 397, 24000), estate('FID-2', 396, 9000), estate('FID-3', 404, 1)],
+  });
+  assert.deepEqual(
+    spk.map((o) => [o.price_eur, o.price_kind, o.url.slice(-10)]),
+    [
+      [24000, 'fest', 'FID-1.html'],
+      [1, 'unklar', 'FID-3.html'],
+    ],
+  );
+  const [blb] = blbCards(
+    `<article><a href="/x/pressemitteilung/~1"><h2>Baulandfläche in Guteborn</h2>
+    <p>Kaufpreisvorstellung: 25.000,00 EUR</p></a></article>`,
+    AT,
+  );
+  assert.deepEqual([blb.price_eur, blb.price_kind, blb.location], [25000, 'mindest', 'Guteborn']);
+  const ads = {
+    initialAds: [
+      0,
+      {
+        ads: [
+          1,
+          [
+            [
+              0,
+              {
+                url: [0, '/s-anzeige/a/1'],
+                title: [0, 'Gartengrundstück in Zeitz (Sachsen-Anhalt) - Bieterverfahren'],
+                location: [0, 'Sachsen-Anhalt - Zeitz'],
+                price: [0, '3.000 € VB'],
+                tags: [1, [[0, '999 m²']]],
+              },
+            ],
+          ],
+        ],
+      },
+    ],
+  };
+  const [ad] = zfmAds(
+    `<astro-island props="${JSON.stringify(ads).replaceAll('"', '&quot;')}"></astro-island>`,
+    AT,
+  );
+  assert.deepEqual(
+    [ad.price_eur, ad.price_kind, ad.area_m2, ad.state],
+    [3000, 'mindest', 999, 'st'],
+  );
+  const lot = lmbvDetail(
+    `<html><body><h1>Unbebautes Grundstück in Zinnitz</h1><p>Größe: 3431 m²</p>
+    <p>Land: Brandenburg</p><p>Gemarkung: Zinnitz Flur: 2</p></body></html>`,
+    AT,
+  );
+  assert.deepEqual(
+    [lot.price_kind, lot.area_m2, lot.state, lot.location],
+    ['anfrage', 3431, 'br', 'Zinnitz'],
+  );
+});
+
+test('a rate or a part sum in the price field is corrected or called unclear', () => {
+  const check = (price_eur, area_m2, text) =>
+    priceCheck({ title: 'Acker', text, price_eur, area_m2, price_kind: 'fest' });
+  const rate = check(
+    11000,
+    15988,
+    'Kaufpreis: 11,00 €/m² Gesamtkaufpreis beider Flurstücke: 175.868,00 €',
+  );
+  assert.deepEqual([rate.price_eur, rate.price_kind], [175868, 'fest']);
+  assert.equal(
+    check(100, 2367, 'Die Grundstücke werden für 100€ pro m² verkauft.').price_eur,
+    236700,
+  );
+  assert.equal(check(5000, 1000, 'Bodenrichtwert: 66 EUR/m²').price_kind, 'unklar');
+  assert.equal(check(23310, 666, 'für € 23.310,00. Bodenrichtwert € 90,00/m²').price_kind, 'fest');
+  assert.equal(check(22500, 627, 'Erschließungskosten von 26,08 €/m².').price_eur, 22500);
+  assert.equal(
+    check(5019, 20342, 'Ackerland: 1,70 €/m². Grünland: 1,00 €/m²').price_kind,
+    'unklar',
+  );
+});
+
+test('the parcel: the named one counts, a size match alone is doubtful', () => {
+  const found = {
+    verdict: 'MARGINAL',
+    max_price_eur: 20000,
+    reasons: [],
+    matches: [{ parcel: { number: '101/5' } }],
+  };
+  const lot = (text) =>
+    make('zvnow', 'u', { title: 'Grundstück', text, price_eur: 8000, price_kind: 'verkehrswert' });
+  assert.deepEqual(
+    [assess(lot(''), found).status, assess(lot(''), found).max_price_eur],
+    ['nicht prüfbar', null],
+  );
+  assert.equal(assess(lot('Voll erschlossenes Bauland'), found).status, 'knapp');
+  assert.match(assess(lot('Voll erschlossenes Bauland'), found).parcel_doubt, /unsicher/);
+  assert.equal(assess(lot('Bauland, Flurstück 26/5'), found).status, 'nicht prüfbar');
+  assert.equal(assess(lot('Flurstück 101/5'), found).status, 'knapp');
+});
+
+test('no building-land value where the advert rules out a house', () => {
+  const detail = zvnowDetail(
+    `<html><body><div>Flurstücke<b>Asbach, Flur 1 - 26/5</b><i>709 m²</i> Grundstück baulich nicht mehr
+    nutzbar, Stellplatzbaulast</div><h3>Grundbuch</h3><p>Fensterrecht für Flurstück 27/1</p></body></html>`,
+  );
+  assert.match(detail.text, /^Flurstück 26\/5, Flur 1, Asbach\..*Stellplatzbaulast$/);
+  for (const text of [detail.text, 'Gartenland', 'im Plan Grünfläche', 'nicht bebaubar'])
+    assert.match(
+      whyUnchecked({
+        ...make('zvnow', 'u', { text, area_m2: 709, price_kind: 'verkehrswert' }),
+        kind: 'bauplatz',
+      }),
+      /kein Bauland-Richtwert/,
+    );
 });

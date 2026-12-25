@@ -8,6 +8,8 @@ import { postalLocation } from './geography.mjs';
 import { portalCards } from './live-offers.mjs';
 import { fetchPublic } from './network.mjs';
 import { withAge } from './offer-age.mjs';
+import { duties, noPhone, townDetail, townPage } from './town-pages.mjs';
+import TOWNS from './town-offers.json' with { type: 'json' };
 
 export const LANDS = [
   // Order of the official state numbers, which immowelt and zvnow use in their addresses.
@@ -29,6 +31,8 @@ export const LANDS = [
   ['th', 'thueringen'],
 ];
 
+// Newer sources are only read where a readable robots.txt allows it.
+const STRICT = { robots_policy: 'respect' };
 const REFUSED = /\b(?:401|403|429)\b|captcha/i;
 const area = (text) => {
   const m = /(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d+))?\s*(?:m²|m2\b|qm\b)/i.exec(text ?? '');
@@ -335,6 +339,22 @@ export const zvnowArea = (html) =>
     /Grundstück(?:sfläche|sgröße)?\s*([\d.]+(?:,\d+)?\s*m²)/.exec(dom(html).body.textContent)?.[1],
   );
 
+// Detail page of a forced sale: size, parcel, and the appraiser's words up to the land register.
+export function zvnowDetail(html) {
+  const document = dom(html);
+  document.querySelectorAll('script,style').forEach((x) => x.remove());
+  // Neighbouring elements have no space between them in the plain text.
+  const said = clean(document.body.innerHTML.replace(/<[^>]+>/g, ' '));
+  const lot =
+    /Flurstücke\s+([\p{L} .-]+?),\s*Flur\s*(\d+)\s*-\s*(\d+(?:\/\d+)?)\s+[\d.,]+\s*m²\s*(.*?)(?=\s*Grundbuch\b|$)/u.exec(
+      said,
+    );
+  return {
+    area_m2: zvnowArea(html),
+    text: lot ? `Flurstück ${lot[3]}, Flur ${lot[2]}, ${lot[1]}. ${lot[4]}`.slice(0, 1500) : '',
+  };
+}
+
 const PILOT_LAND =
   /unbebaut|baureif|bauland|bauplatz|land- und forst|acker|wald|garten|stellplatz|garage/i;
 const PILOT_BUILT = /haus|wohnung|wohnen|hofstelle|gebäude(?! und freifläche)/i;
@@ -361,6 +381,116 @@ export function pilotOffers(items, today = new Date().toISOString().slice(0, 10)
         longitude: lot.longitude,
       }),
     ];
+  });
+}
+
+const PARKING = new Set([97, 99, 101, 137]);
+// Plots, commerce or parking and investments; houses and flats have other group numbers.
+export function sparkasseOffers(json) {
+  return json.estates.flatMap((e) => {
+    const group = e.estateTypeGroupingId;
+    if (![397, 398, 404].includes(group)) return [];
+    const fact = (name) => e.mainFacts?.find((f) => f.name === name)?.numeric ?? null;
+    const label =
+      group === 397
+        ? 'Grundstück'
+        : PARKING.has(e.estateSubTypeId)
+          ? 'Stellplatz'
+          : group === 404
+            ? 'Gewerbe'
+            : 'Anlage';
+    const title = clean(e.title);
+    const price = e.priceData?.numeric ?? null;
+    return [
+      offer({
+        source: 'sparkasse',
+        url: `https://immobilien.sparkasse.de/expose/${e.id}.html`,
+        title: new RegExp(label, 'i').test(title) ? title : `${label}: ${title}`,
+        text: /^ZV\b/.test(title) ? 'Zwangsversteigerung' : '',
+        location: e.subtitle,
+        price_eur: price,
+        price_kind: price ? null : 'anfrage',
+        area_m2: fact('propertySpace'),
+        latitude: e.lat ?? null,
+        longitude: e.lng ?? null,
+      }),
+    ];
+  });
+}
+
+export function blbCards(html, url) {
+  return [...dom(html).querySelectorAll('article')].flatMap((el) => {
+    const link = el.querySelector('a[href*="pressemitteilung"]');
+    const title = clean(el.querySelector('h2')?.textContent);
+    const price = /Kaufpreisvorstellung:?\s*([\d.]+)(?:,\d\d)?\s*(?:EUR|€)/.exec(el.textContent);
+    if (!link || !title || !price) return [];
+    const place = /\bin\s+(.+)$/.exec(title)?.[1] ?? null;
+    return [
+      offer({
+        source: 'blb-brandenburg',
+        url: new URL(link.getAttribute('href'), url).href,
+        title,
+        location: place,
+        state: 'br',
+        price_eur: Number(price[1].replaceAll('.', '')),
+        price_kind: 'mindest',
+        note: 'Kaufpreisvorstellung des Landes, Verkauf gegen Gebot.',
+      }),
+    ];
+  });
+}
+
+// The seller's shop page on Kleinanzeigen: the adverts are data inside one attribute.
+export function zfmAds(html, url) {
+  const island = dom(html).querySelector('astro-island[props*="initialAds"]');
+  if (!island) throw new Error('ZFM: Anzeigenliste nicht erkannt.');
+  const ads = JSON.parse(island.getAttribute('props')).initialAds[1].ads[1];
+  return ads.map(([, ad]) => {
+    const field = (name) => ad[name]?.[1] ?? '';
+    const title = noPhone(field('title'));
+    const where = clean(field('location'));
+    const sa = /sachsen-anhalt/i.test(where);
+    const said = `${title} ${noPhone(field('description'))}`;
+    return offer({
+      source: 'zfm-sachsen',
+      url: new URL(field('url'), url).href,
+      title,
+      text: noPhone(field('description')),
+      location: where.replace(/^[^-]+(?:-Anhalt)? - /, ''),
+      state: sa ? 'st' : 'sn',
+      price_eur: euro(field('price')),
+      price_kind: /bieterverfahren|gebot/i.test(said) ? 'mindest' : null,
+      area_m2: area((ad.tags?.[1] ?? []).map(([, t]) => t).join(' ')),
+    });
+  });
+}
+
+export function lmbvList(html) {
+  return [...dom(html).querySelectorAll('.medialink a[href*="/immobilie/"]')].map((a) =>
+    a.getAttribute('href'),
+  );
+}
+const LAND_NAMES = { Sachsen: 'sn', Brandenburg: 'br', 'Sachsen-Anhalt': 'st', Thüringen: 'th' };
+export function lmbvDetail(html, url) {
+  const document = dom(html);
+  document.querySelectorAll('script,style,nav,header,footer').forEach((x) => x.remove());
+  const said = clean(document.body.innerHTML.replace(/<[^>]+>/g, ' ').replace(/\u00ad/g, ''));
+  const title = clean(document.querySelector('h1')?.textContent).replace(/\u00ad/g, '');
+  const size = /Größe:\s*([\d.]+)\s*(m²|ha)/.exec(said);
+  const land = /Land:\s*([\p{L}-]+)/u.exec(said)?.[1];
+  const district = /Gemarkung:\s*([\p{L} .-]+?)\s+(?:Flur|Nutzung)/u.exec(said)?.[1];
+  const low = /Mindestgebot\D{0,40}?([\d.]+)(?:,\d\d|,-)?\s*(?:EUR|€|Euro)/i.exec(said)?.[1];
+  const price = low ? Number(low.replaceAll('.', '')) : null;
+  return offer({
+    source: 'lmbv',
+    url,
+    title,
+    text: duties(said).join(', '),
+    location: district ?? /\bin\s+(.+)$/.exec(title)?.[1],
+    state: LAND_NAMES[land] ?? null,
+    price_eur: price,
+    price_kind: price ? 'mindest' : 'anfrage',
+    area_m2: size ? Number(size[1].replaceAll('.', '')) * (size[2] === 'ha' ? 10_000 : 1) : null,
   });
 }
 
@@ -494,4 +624,89 @@ export const SOURCES = {
       45,
       1,
     ),
+  async sparkasse(read, { budget_eur }) {
+    const offers = [];
+    for (let page = 1, pages = 1; page <= Math.min(pages, 8); page++) {
+      const url = `https://immobilien.sparkasse.de/api/immobilien-api/estates?offerType=2&maxPrice=${budget_eur}&page=${page}&pageSize=100&size=100&limit=100`;
+      const got = await read.get(
+        url,
+        (text) => {
+          const json = JSON.parse(text);
+          return { pages: json.pageCount, rows: sparkasseOffers(json) };
+        },
+        { ...STRICT, timeout_ms: 45_000 },
+      );
+      if (!got) break;
+      pages = got.pages;
+      offers.push(...got.rows);
+    }
+    return offers;
+  },
+  async 'blb-brandenburg'(read, { budget_eur }) {
+    const url =
+      'https://blb.brandenburg.de/blb/de/aufgaben/facilitymanagement/liegenschaftsmanagement/immobilienangebote/';
+    const offers = (await read.get(url, blbCards, STRICT)) ?? [];
+    // Size and duties are only on the page of each offer.
+    for (const o of offers.filter((x) => x.price_eur <= budget_eur).slice(0, 6)) {
+      const said = await read.get(
+        o.url,
+        (html) => clean(dom(html).body.innerHTML.replace(/<[^>]+>/g, ' ')),
+        STRICT,
+      );
+      if (!said) continue;
+      const size = /Grundstück(?:sgröße|sfläche|sfläche von)?\D{0,40}?([\d.]+)\s*m²/.exec(said);
+      o.area_m2 = size ? Number(size[1].replaceAll('.', '')) : area(said);
+      o.text = duties(said).join(', ');
+    }
+    return offers;
+  },
+  // One request per run.
+  async 'zfm-sachsen'(read) {
+    const url =
+      'https://www.kleinanzeigen.de/pro/staatsbetrieb-sib-gb-zentrales-flaechenmanagement-sachsen';
+    return (await read.get(url, zfmAds, STRICT)) ?? [];
+  },
+  async lmbv(read) {
+    const url = 'https://www.lmbv.de/aufgaben/immobilien/immobilienangebote/';
+    const offers = [];
+    for (const link of ((await read.get(url, lmbvList, STRICT)) ?? []).slice(0, 10)) {
+      const found = await read.get(link, lmbvDetail, STRICT);
+      if (found) offers.push(found);
+    }
+    return offers;
+  },
+  gemeinde: (read, context) => townOffers(read, context),
 };
+
+// Each town is its own host: a refusal ends only that town. A few towns at a time.
+export async function townOffers(
+  read,
+  { fetcher, pauseMs = 600, towns = TOWNS, today = new Date().toISOString().slice(0, 10) },
+) {
+  const offers = [];
+  const one = async ({ town, state, url }) => {
+    const own = reader('gemeinde', { fetcher, pauseMs });
+    const context = { town, state, url, today };
+    const page = await own.get(url, (html) => townPage(html, context), STRICT);
+    if (page) {
+      const found = [...page.inline];
+      for (const [link, label] of page.follow) {
+        const read = (html) => townDetail(html, { ...context, url: link, label });
+        const detail = await own.get(link, read, STRICT);
+        if (detail) found.push(detail);
+      }
+      // Overview and offer page can name the same land: then only the entry with a price stays.
+      const priced = new Set(found.filter((o) => o.price_eur).map((o) => o.area_m2));
+      const kept = found.filter((o) => o.price_eur || !o.area_m2 || !priced.has(o.area_m2));
+      offers.push(
+        ...[...kept, ...page.listed].map((o) => {
+          const { note, ...rest } = o;
+          return { ...offer(rest), note };
+        }),
+      );
+    }
+    read.errors.push(...own.errors);
+  };
+  for (let i = 0; i < towns.length; i += 6) await Promise.all(towns.slice(i, i + 6).map(one));
+  return offers;
+}

@@ -1,0 +1,76 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { SOURCES, townOffers, reader } from '../src/market-sources.mjs';
+import { deadlineOf, readBlock, townPage } from '../src/town-pages.mjs';
+import towns from '../src/town-offers.json' with { type: 'json' };
+
+const AT = 'https://town.example.test/angebote';
+const context = { town: 'Musterdorf', state: 'sn', url: AT, today: '2026-12-25' };
+
+test('running text: minimum bid split by tags, rate times size, duties, no telephone', () => {
+  const { inline } = townPage(
+    `<main><h2>Grundstück Musterweg</h2><p>Grundstücksgröße&#160;&#160; 431 m²</p>
+    <p>Mindestgebot&#160;&#160;<span>1</span><span>5.000,- Euro</span></p><p>Telefon 03447 / 123456</p>
+    <h2>Baugrundstück Dorfstraße</h2><p>Größe: 1.000 m²</p><p>Verkaufspreis: mind. 16,00 €/m²</p>
+    <p>Bebauungsverpflichtung innerhalb von 5 Jahren. Angebotsfrist: 31. März 2027</p></main>`,
+    context,
+  );
+  assert.deepEqual(
+    inline.map((o) => [o.price_eur, o.price_kind, o.area_m2, o.deadline]),
+    [
+      [15000, 'mindest', 431, null],
+      [16000, 'mindest', 1000, '2027-03-31'],
+    ],
+  );
+  assert.match(inline[1].note, /Bauverpflichtung/);
+  assert.doesNotMatch(JSON.stringify(inline), /123456/);
+});
+
+test('expired, sold and built offers are left out; no price means "anfrage"', () => {
+  const read = (title, text) => readBlock({ title, text }, context);
+  assert.equal(read('Baugrundstück A', '500 m², Angebote bis zum 23.12.2026'), null);
+  assert.equal(read('Baugrundstück B (verkauft)', '500 m²'), null);
+  assert.equal(read('Grundstück mit Wohnhaus', '500 m²'), null);
+  assert.equal(read('Stellenausschreibung Bauhof', 'Grundstück 500 m²'), null);
+  assert.equal(read('Wiese am Bach', 'Größe 700 m²').price_kind, 'anfrage');
+  assert.equal(deadlineOf('Frist: ohne Frist, bis zum 01.01.2026', '2026-12-25').expired, false);
+});
+
+test('overview page: links and files, relative to the base address', () => {
+  const page = townPage(
+    `<base href="https://town.example.test/"><main><a href="angebote/grundstueck-1">Grundstück 1</a>
+    <a href="files/a.pdf">Unbebautes Grundstück Feldweg (PDF, 1 MB)</a>
+    <a href="files/b.pdf">Lageplan Grundstück</a></main>`,
+    context,
+  );
+  assert.equal(page.follow[0][0], 'https://town.example.test/angebote/grundstueck-1');
+  assert.deepEqual(
+    page.listed.map((o) => [o.price_kind, o.title]),
+    [['anfrage', 'Musterdorf: Unbebautes Grundstück Feldweg']],
+  );
+});
+
+test('each town is read on its own: a refusal ends only that town', async () => {
+  const fetcher = async (url, options) => {
+    assert.equal(options.robots_policy, 'respect');
+    if (url.includes('closed')) throw new Error('HTTP 403');
+    return { text: '<main><h2>Bauplatz</h2><p>600 m², Kaufpreis 9.000 €</p></main>' };
+  };
+  const read = reader('gemeinde', { fetcher, pauseMs: 0 });
+  const offers = await townOffers(read, {
+    fetcher,
+    pauseMs: 0,
+    today: '2026-12-25',
+    towns: [
+      { town: 'Zu', state: 'sn', url: 'https://closed.example.test/' },
+      { town: 'Offen', state: 'sn', url: 'https://open.example.test/' },
+    ],
+  });
+  assert.deepEqual(
+    offers.map((o) => [o.price_eur, o.source]),
+    [[9000, 'gemeinde']],
+  );
+  assert.equal(read.errors.length, 1);
+  assert.ok(towns.length >= 30 && towns.every((t) => t.url.startsWith('https://')));
+  assert.equal(typeof SOURCES.gemeinde, 'function');
+});

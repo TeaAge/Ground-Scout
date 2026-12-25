@@ -385,7 +385,7 @@ const NAMED = new RegExp(
   String.raw`(?:Flurst(?:ück(?:en?|s?nummern?)?|\.)?|Fl(?:st)?\.)[\s:-]*(?:Nrn?\.?[\s:]*)?(${NUMBER}(?:\s*(?:,|\+|&|und)\s*${NUMBER})*)`,
   'gi',
 );
-const namedParcels = (said) =>
+export const namedParcels = (said) =>
   new Set([...said.matchAll(NAMED)].flatMap((m) => m[1].match(/\d+(?:\/\d+)?/g)));
 // A parcel the seller names is taken even if it looks too narrow to build on.
 const namedBy = (said, parcel) => namedParcels(said).has(parcel.number);

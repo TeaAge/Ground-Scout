@@ -1,0 +1,275 @@
+// Plot offers on town websites. One reader for running text, whatever the content system.
+// Only figures, the heading and duty keywords are kept: no names, no telephone numbers.
+import { parseHTML } from 'linkedom';
+import { clean } from './core.mjs';
+
+export const TOWN = { details: 6, files: 8 };
+
+const PLOT =
+  /grundst[üu]c?k|bauplatz|bauplätze|bauland|baugrund|flurst|gartenland|gartenfläche|wiese|acker|waldfläche|garage|stellplatz|gewerbefläche|baufläche|gemarkung/i;
+const NOT_AN_OFFER =
+  /stellenausschreib|stellenangebot|\bVOB\b|\bUVgO\b|vergabeverfahren|bebauungsplan|flächennutzungsplan|grundsteuer|verpacht|\bpacht|vermiet|mietobjekt|zu mieten|laden|büro|praxis|formular|richtlinie|lageplan|datenschutz|bewerbungsbogen|bodenrichtwert|gutachterausschuss|zwangsversteigerung|untersuchung|beurteilung|angebotsschreiben|übersichtsplan|allgemeine grundsätze|vergabe de[sr] |wurden? \d+ /i;
+const BUILT =
+  /(?<!un)bebaute|bebaut mit|gebäude(?!-? ?und frei)|\bkita\b|(?:wohn|mehrfamilien|einfamilien|zweifamilien|geschäfts|reihen)haus(?! ?grundst)|eigentumswohnung|gaststätte|schulgebäude|\bschule\b|bahnhofsgebäude/i;
+const UNBUILT = /unbebaut|baugrundstück|bauplatz|bauplätze|bauland|wiese|gartenland/i;
+const GONE = /\b(?:verkauft|vergeben|reserviert)\b/i;
+const OPEN_END = /ohne (?:abgabe)?frist|fortlaufend|bis auf weiteres|dauerausschreibung/i;
+const MONTHS = 'januar februar märz april mai juni juli august september oktober november dezember';
+
+export const DUTIES = [
+  [/bau(?:ungs)?verpflichtung|bauzwang|baupflicht|bebauungsfrist/i, 'Bauverpflichtung'],
+  [/wiederkaufsrecht|rückübertragung/i, 'Wiederkaufsrecht'],
+  [/aneignungsrecht|herrenlos/i, 'Aneignungsrecht, herrenlos'],
+  [/kampfmittel/i, 'Kampfmittel'],
+  [/bodendenkmal/i, 'Bodendenkmal'],
+  [/\baufgeld|käuferprovision|courtage/i, 'Aufgeld oder Provision'],
+  [/altlast/i, 'Altlast'],
+  [/erbbau|erbpacht/i, 'Erbbaurecht'],
+  [/höchstgebot|meistbietend|bieterverfahren/i, 'Verkauf gegen Gebot'],
+  [/nicht bebaubar|baulich nicht (?:mehr )?nutzbar/i, 'nicht bebaubar'],
+  [/gartenland/i, 'Gartenland'],
+  [/grünfläche/i, 'Grünfläche'],
+  [/im außenbereich/i, 'im Außenbereich'],
+  [/stellplatzbaulast/i, 'Stellplatzbaulast'],
+  [/abriss|abbruch|rückbau/i, 'Abriss oder Rückbau'],
+];
+export const duties = (text) => DUTIES.filter(([re]) => re.test(text)).map(([, label]) => label);
+
+// linkedom writes some characters back as entities.
+const plain = (text) =>
+  text
+    .replace(/&nbsp;|&#160;/g, ' ')
+    .replace(/&#(\d+);/g, (_, code) => String.fromCodePoint(Number(code)))
+    .replace(/&amp;/g, '&');
+
+export const noPhone = (text) =>
+  clean(plain(String(text ?? '')))
+    .replace(/^(?:zum exposé|datei in neuem fenster öffnen:)\s*/i, '')
+    .replace(/(?:tel(?:efon)?\.?:?\s*)?\b0\d{2,5}\s*[/ -]\s*\d{3,}[\d -]*/gi, '');
+
+const number = (text) => Number(text.replaceAll('.', '').replace(/,(\d+)?-*$/, '.$1'));
+const AMOUNT = String.raw`(\d{1,3}(?:\.\d{3})+|\d+)(,\d{1,2}|,-+)?`;
+const CURRENCY = String.raw`(?:€|EUR\b|Euro\b)`;
+const PER_SQM = String.raw`\s*(?:\/|je|pro)\s*(?:m²|m2\b|qm\b|Quadratmeter)`;
+const LABEL = String.raw`(mindestgebot|mindestkaufpreis|mindestpreis|kaufpreisvorstellung|kaufpreis|verkaufspreis|angebotspreis|verkehrswert|preis)`;
+const PRICED = new RegExp(
+  String.raw`${LABEL}[^\d€]{0,80}?(?:${CURRENCY}\s*)?${AMOUNT}\s*(?:${CURRENCY})(?!${PER_SQM})`,
+  'i',
+);
+const RATED = new RegExp(String.raw`${AMOUNT}\s*(?:${CURRENCY})${PER_SQM}`, 'gi');
+const SIZE = String.raw`(\d{1,3}(?:\.\d{3})+|\d+)(?:,\d+)?\s*(?:m²|m2\b|qm\b)`;
+const NAMED_SIZE = new RegExp(
+  String.raw`(?:grundstücks(?:größe|fläche)|größe|fläche|groß)[^\d]{0,40}?${SIZE}`,
+  'i',
+);
+
+export function deadlineOf(said, today) {
+  const dates = [];
+  const re = /(\d{1,2})\.\s?(\d{1,2}\.|[A-Za-zä]{3,9})\s?(20\d\d)/g;
+  for (const m of said.matchAll(re)) {
+    const month = m[2].endsWith('.')
+      ? Number(m[2].slice(0, -1))
+      : MONTHS.split(' ').indexOf(m[2].toLowerCase()) + 1;
+    if (!month || month > 12) continue;
+    const near = said.slice(Math.max(0, m.index - 110), m.index + m[0].length + 60);
+    if (
+      !/frist|bis (?:zum|spätestens|\w+tag)|bis\s*:?\s*\d|einzureichen|angebotsabgabe|abzugeben|einsendeschluss|eingegangen/i.test(
+        near,
+      )
+    )
+      continue;
+    dates.push(`${m[3]}-${String(month).padStart(2, '0')}-${m[1].padStart(2, '0')}`);
+  }
+  const last = dates.sort().at(-1) ?? null;
+  return { deadline: last, expired: Boolean(last && last < today && !OPEN_END.test(said)) };
+}
+
+// Turns one stretch of text into an offer, or null if it is none.
+export function readBlock({ title, text }, { town, state, url, today }) {
+  let head = noPhone(title).slice(0, 140);
+  // "Öffentliche Ausschreibung" alone does not say which land it is.
+  const where = /(?:^|\n)(?:Lage|Anschrift|Grundstück):?\s+([^\n]{5,70})/.exec(text)?.[1];
+  if (/ausschreibung/i.test(head) && where) head = `${noPhone(where)}: ${head}`.slice(0, 140);
+  const said = `${head}\n${text}`;
+  const published = /^(\d\d\.\d\d\.20\d\d)\b/.exec(text)?.[1];
+  if (!PLOT.test(said) || NOT_AN_OFFER.test(head) || GONE.test(head)) return null;
+  if (/\bist (?:bereits )?(?:verkauft|vergeben)\b/i.test(text)) return null;
+  if (/bebaut mit/i.test(said) || (BUILT.test(head) && !UNBUILT.test(head))) return null;
+  // A whole sentence without a word for land is no heading of an offer.
+  if (head.length > 60 && head.endsWith('.') && !PLOT.test(head)) return null;
+  const { deadline, expired } = deadlineOf(said, today);
+  if (expired) return null;
+  const size = NAMED_SIZE.exec(said) ?? new RegExp(SIZE, 'i').exec(said);
+  const area = size ? number(size[1]) : null;
+  const priced = PRICED.exec(said);
+  const rates = [...said.matchAll(RATED)]
+    .filter((m) => {
+      const before = said
+        .slice(Math.max(0, m.index - 70), m.index)
+        .split(/(?<!mind|ca|zzgl|inkl)[.;]\s/i)
+        .at(-1);
+      return /preis|gebot/i.test(before) || !/erschlie|pacht|miete|richtwert|beitr/i.test(before);
+    })
+    .map((m) => number(`${m[1]}${m[2] ?? ''}`));
+  let price = priced ? number(`${priced[2]}${priced[3] ?? ''}`) : null;
+  // A year or a plot number after the word "Preis" is no price.
+  if (price !== null && price < 100) price = null;
+  const rate = rates.length === 1 ? rates[0] : null;
+  if (!price && rate && area) price = Math.round(rate * area);
+  if (!area && !price) return null;
+  const bids =
+    /mindestgebot|höchstgebot|gegen gebot|bieterverfahren|meistbietend|mindestens|\bmind\./i;
+  const notes = [
+    rates.length && !priced
+      ? `Laut Seite ${rates.map((r) => r.toLocaleString('de-DE')).join(' / ')} €/m².`
+      : null,
+    published && `Veröffentlicht am ${published}.`,
+    ...duties(said),
+  ].filter(Boolean);
+  return {
+    source: 'gemeinde',
+    url,
+    title: `${town}: ${head}`,
+    text: duties(said).join(', '),
+    location: town,
+    state,
+    price_eur: price,
+    price_kind: !price
+      ? 'anfrage'
+      : /verkehrswert/i.test(priced?.[1] ?? '')
+        ? 'verkehrswert'
+        : bids.test(said)
+          ? 'mindest'
+          : 'fest',
+    area_m2: area,
+    deadline,
+    note: notes.join(', '),
+  };
+}
+
+// The page as lines of text, cut into stretches at headings.
+export function pageParts(html) {
+  const { document } = parseHTML(String(html ?? ''));
+  document
+    .querySelectorAll(
+      'script,style,noscript,svg,nav,header,footer,aside,form,select,[class*="breadcrumb"],[class*="cookie"],[id*="cookie"]',
+    )
+    .forEach((x) => x.remove());
+  const root =
+    document.querySelector('main') ?? document.querySelector('#content') ?? document.body;
+  if (!root) return { heading: '', blocks: [], links: [], text: '' };
+  const lines = plain(
+    root.innerHTML
+      .replace(/<\/?h[1-5]\b[^>]*>/gi, (tag) => (tag[1] === '/' ? '\n' : '\n## '))
+      .replace(/<\/?(?:p|div|li|tr|table|ul|ol|article|section)\b[^>]*>|<br\s*\/?>/gi, '\n')
+      .replace(/<\/?t[dh]\b[^>]*>/gi, ' ')
+      .replace(/<!--[\s\S]*?-->|<[^>]*>/g, ''),
+  )
+    .split('\n')
+    .map((l) => clean(l))
+    .filter(Boolean);
+  const blocks = [];
+  for (const line of lines) {
+    const starts =
+      line.startsWith('## ') ||
+      /^(?:\d\d\.\d\d\.\d{4}\b|(?:öffentliche )?ausschreibung\b.{0,90}$)/i.test(line);
+    if (starts || !blocks.length) blocks.push({ title: line.replace(/^## /, ''), lines: [] });
+    blocks.at(-1).lines.push(line.replace(/^## /, ''));
+  }
+  // A heading that is only a date or "Ausschreibung" belongs to the words below it.
+  for (const b of blocks)
+    if (/^[\d.\s]*$|^(?:öffentliche )?ausschreibung\.?$/i.test(b.title))
+      b.title = b.lines.find((l) => PLOT.test(l)) ?? b.title;
+  const links = [...root.querySelectorAll('a[href]')].map((a) => ({
+    text: clean(a.innerHTML.replace(/<[^>]+>/g, ' ') || a.getAttribute('title')),
+    href: a.getAttribute('href'),
+  }));
+  return {
+    base: document.querySelector('base[href]')?.getAttribute('href') ?? null,
+    heading: clean(document.querySelector('h1')?.textContent),
+    blocks: blocks.map((b) => ({ title: b.title, text: b.lines.join('\n') })),
+    links,
+    text: lines.join('\n').replace(/^## /gm, ''),
+  };
+}
+
+const sameHost = (a, b) => a.hostname.replace(/^www\./, '') === b.hostname.replace(/^www\./, '');
+const OFFER_LINK =
+  /grundst[üu]|bauplatz|baugrund|bauland|flurst|verkauf|expos|ausschreibung|gewerbefläche|garage|stellplatz/i;
+
+// Offers named on the overview page, the pages it links to, and the files it offers.
+export function townPage(html, context) {
+  const page = pageParts(html);
+  const base = new URL(context.url);
+  // Some sites write all links relative to their front page.
+  const root = page.base ? new URL(page.base, base) : base;
+  const inline = [];
+  // Tables with one plot per line.
+  const rows = page.text
+    .split('\n')
+    .filter((l) => /Flurst|Kaufpreis/i.test(l) && /\d\s*(?:m²|qm\b)/.test(l));
+  const blocks = rows.length >= 3 ? rows.map((l) => ({ title: l, text: l })) : page.blocks;
+  for (const block of blocks) {
+    const found = readBlock(block, context);
+    if (found) inline.push({ ...found, url: `${context.url}#angebot-${inline.length + 1}` });
+  }
+  const follow = new Map();
+  const files = new Map();
+  for (const link of page.links) {
+    let url;
+    try {
+      url = new URL(link.href, root);
+    } catch {
+      continue;
+    }
+    url.hash = '';
+    const words = `${link.text} ${decodeURIComponent(url.pathname).replace(/[-_/]+/g, ' ')}`;
+    if (url.protocol !== 'https:' || !OFFER_LINK.test(words) || NOT_AN_OFFER.test(words)) continue;
+    if (/\.(?:pdf|docx?)$/i.test(url.pathname) || /Ext=(?:PDF|DOCX?)/i.test(url.search)) {
+      // Files are not read. Their link text names the land; old folders are old offers.
+      const old = /\/20(?:1\d|2[0-4])\//.test(url.pathname);
+      const label = noPhone(link.text)
+        .replace(/\(?\s*(?:PDF|DOCX?)\b[^)]*\)?/gi, '')
+        .trim();
+      if (old || GONE.test(label) || BUILT.test(label) || !PLOT.test(label)) continue;
+      files.set(url.href, label);
+    } else if (
+      sameHost(url, base) &&
+      url.href !== base.href &&
+      !/drucken|contact|sitemap|[?&]modus=/.test(url.href)
+    ) {
+      // Only pages below this one or with an address that names an offer.
+      if (
+        /verkauf|angebot|grundst|bauplatz|baugrund|immobilie|ausschreibung/i.test(
+          decodeURIComponent(url.href),
+        )
+      )
+        follow.set(url.href, link.text);
+    }
+  }
+  const listed = [...files].slice(0, TOWN.files).map(([url, label]) => ({
+    source: 'gemeinde',
+    url,
+    title: `${context.town}: ${label.slice(0, 140)}`,
+    text: duties(label).join(', '),
+    location: context.town,
+    state: context.state,
+    price_eur: null,
+    price_kind: 'anfrage',
+    area_m2: new RegExp(SIZE, 'i').test(label)
+      ? number(new RegExp(SIZE, 'i').exec(label)[1])
+      : null,
+    note: 'Angaben stehen in einer Datei, nicht gelesen.',
+  }));
+  return { inline, listed, follow: [...follow].slice(0, TOWN.details) };
+}
+
+// The page of one offer.
+export function townDetail(html, context) {
+  const page = pageParts(html);
+  // Some sites head every page with the name of the town.
+  const own = /^(?:große kreisstadt|stadt|gemeinde|amt)\b[^:]{0,40}$/i.test(page.heading);
+  const title = (own ? context.label : page.heading) || page.blocks[0]?.title || '';
+  if (/wohngebäude|wohnhaus|das gebäude/i.test(page.text) && !UNBUILT.test(title)) return null;
+  return readBlock({ title, text: page.text }, context);
+}

@@ -1,9 +1,9 @@
 // Reads many plot sources in one run, merges the offers and checks what the data allows.
 // A start price or a court value is never treated as a price one can buy at.
 import { notForBuilding, plotFaults } from './court-plots.mjs';
-import { SOURCES, reader, zvnowArea } from './market-sources.mjs';
+import { SOURCES, reader, zvnowDetail } from './market-sources.mjs';
 import { fetchPublic } from './network.mjs';
-import { checkPlots, exactSize } from './plot-finder.mjs';
+import { checkPlots, exactSize, namedParcels } from './plot-finder.mjs';
 import { quantile } from './live-offers.mjs';
 
 export const MARKET = {
@@ -36,7 +36,7 @@ const KINDS = [
   ['gewerbe', /gewerbe|industrie/i],
   [
     'wald',
-    /wald(?!rand|nähe|blick|siedlung|weg)(?=fläche|grundstück|stück|parzelle|ung|\b)|forst|gehölz/i,
+    /wald(?!rand|nähe|blick|siedlung|weg)(?=fläche|grundstück|stück|parzelle|ung|\b)|forst(?!\s*\(?\s*lausitz)|gehölz/i,
   ],
   ['garten', /garten(?!-?wohnung)|freizeitgrundst|erholung|wochenend|datschen/i],
   ['gruen', /wiese|grünland|weide|streuobst|weinberg|grünfläche/i],
@@ -52,6 +52,90 @@ export function kindOf({ title, text }) {
   return 'sonstiges';
 }
 
+// Many adverts carry a rate per square metre in the price field, or only the first of two sums.
+const SQM = String.raw`\s*(?:\/|je|pro)\s*(?:m²|m2\b|qm\b|Quadratmeter)`;
+const AMOUNT = String.raw`(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d{1,2}|-))?`;
+const RATE = new RegExp(
+  String.raw`${AMOUNT}\s*(?:\.\.\.\s*)?(?:€|EUR|Euro)${SQM}|€\s*${AMOUNT}${SQM}`,
+  'gi',
+);
+const TOTAL = new RegExp(
+  String.raw`gesamt-?(?:kauf)?preis\w*[^€\d]{0,60}?${AMOUNT}\s*(?:€|EUR)`,
+  'i',
+);
+// A rate said of something else than the price of this land.
+const OTHER_RATE = /richtwert|erschlie|pacht|miete|beitr[aä]g|grundstückswert|abwasser|vermessung/i;
+const value = (whole, part) =>
+  Number(`${whole.replaceAll('.', '')}.${/\d/.test(part ?? '') ? part : 0}`);
+export function priceCheck(o) {
+  if (
+    !(o.price_eur > 0) ||
+    ['erbbau', 'pacht_jahr', 'verkehrswert', 'start'].includes(o.price_kind)
+  )
+    return o;
+  const said = `${o.title} ${o.text}`;
+  const rates = new Set();
+  const others = new Set();
+  let from = false;
+  for (const m of said.matchAll(RATE)) {
+    const rate = value(m[1] ?? m[3], m[1] ? m[2] : m[4]);
+    // Only the words of the same sentence say what the rate belongs to.
+    const before = said
+      .slice(Math.max(0, m.index - 60), m.index)
+      .split(/[.!?;_|]\s/)
+      .at(-1);
+    const after = said.slice(m.index + m[0].length, m.index + m[0].length + 25);
+    if (OTHER_RATE.test(before) || /^\s*(?:pacht|miete|erschlie)/i.test(after)) others.add(rate);
+    else if (rate > 0) {
+      rates.add(rate);
+      from ||= /\bab\s*:?\s*$/i.test(before);
+    }
+  }
+  const t = TOTAL.exec(said);
+  const total = t ? value(t[1], t[2]) : 0;
+  const size = o.area_m2 ?? 0;
+  const far = (sum) => sum > o.price_eur * 1.3;
+  const low = rates.size && size ? Math.min(...rates) * size : 0;
+  const note = (text) => [o.note, text].filter(Boolean).join(' ');
+  const euros = (n) => `${Math.round(n).toLocaleString('de-DE', { useGrouping: 'always' })} €`;
+  const raised = (sum, why) => ({
+    ...o,
+    price_eur: Math.round(sum),
+    price_kind: o.price_kind === 'unklar' ? 'fest' : o.price_kind,
+    note: note(`${why}; im Preisfeld standen ${euros(o.price_eur)}.`),
+  });
+  const unclear = () => ({
+    ...o,
+    price_kind: 'unklar',
+    note: note('Preis unklar: der Text nennt andere Beträge als das Preisfeld.'),
+  });
+  if (far(total))
+    return rates.size === 1 && size && Math.abs(low - total) > total * 0.05
+      ? unclear()
+      : raised(total, `Gesamtpreis laut Text ${euros(total)}`);
+  // A field amount the text repeats can be the price of one part.
+  const stated =
+    o.price_eur >= 1000 && said.includes(Math.floor(o.price_eur).toLocaleString('de-DE'));
+  if (far(low))
+    return rates.size === 1 && !from && !stated
+      ? raised(
+          low,
+          `Preis aus dem Text: ${[...rates][0].toLocaleString('de-DE')} €/m² mal ${size} m²`,
+        )
+      : unclear();
+  // Without a size, a price field equal to the rate is the rate.
+  if (!size && [...rates].some((r) => Math.abs(r - o.price_eur) < 1)) return unclear();
+  if (!stated && !rates.size && size && others.size && far(Math.min(...others) * size))
+    return unclear();
+  return o;
+}
+
+// The advert itself rules out a house, so a building-land value must not be applied.
+const NO_BUILDING =
+  /nicht\s+bebaubar|baulich\s+nicht\s+(?:mehr\s+)?nutzbar|stellplatzbaulast|grünfläche|gartenland|landwirtschaftliche[sn]?\s+(?:grundstück|fläche|nutzfläche)/i;
+const BUILDING_LAND =
+  /bauland|bauplatz|baugrundstück|baureif|baugebiet|baulücke|wohnbau|(?<!nicht )bebaubar|baugenehmigung|bauvorbescheid/i;
+
 export const perM2 = (o) =>
   o.price_eur > 0 && o.area_m2 > 0 ? Math.round((o.price_eur / o.area_m2) * 100) / 100 : null;
 
@@ -62,7 +146,8 @@ export function mergeOffers(offers) {
   for (const o of offers) {
     const keys = [o.url];
     const place = o.postcode ?? o.location?.toLowerCase();
-    if (place && o.area_m2) {
+    // Without a price, equal sizes are often neighbouring plots: only the address counts.
+    if (place && o.area_m2 && o.price_kind !== 'anfrage') {
       const size = Math.round(o.area_m2);
       if (o.price_eur) keys.push(`${place} ${size} ${o.price_eur}`);
       if (exactSize(size)) keys.push(`${place} ${size}`);
@@ -105,6 +190,7 @@ export const faultsOf = (o) => {
 
 export function whyUnchecked(o) {
   if (o.price_kind === 'pacht_jahr') return 'Pacht, kein Kauf.';
+  if (o.price_kind === 'anfrage') return 'Kein Preis genannt: Preis erfragen.';
   if (!o.price_eur) return 'Kein Preis genannt.';
   if (o.price_kind === 'erbbau') return 'Erbbaurecht: Preis ist kein Kaufpreis für das Land.';
   if (o.price_kind === 'unklar') return 'Preis wohl Platzhalter oder je m².';
@@ -113,6 +199,8 @@ export function whyUnchecked(o) {
     return 'Richtwert fehlt: nur Ort bekannt, Lage des Flurstücks offen.';
   if (o.source === 'hlg') return 'Ab-Preis eines Baugebiets, kein bestimmter Platz.';
   if (notForBuilding(o.title)) return 'Laut Titel kein Bauplatz.';
+  if (NO_BUILDING.test(`${o.title} ${o.text}`))
+    return 'Laut Text kein Bauland: kein Bauland-Richtwert angesetzt.';
   if (!o.state || !o.latitude) return 'Richtwert fehlt: Ort nicht zugeordnet.';
   if (!MARKET.value_states.includes(o.state))
     return 'Richtwert fehlt: kein automatischer Dienst für dieses Land.';
@@ -143,10 +231,30 @@ export function assess(o, result) {
   // A flaw named in the advert outweighs the value map.
   const flaws = o.faults ?? [];
   if (flaws.length && status !== 'abgelehnt') status = 'nicht prüfbar';
+  // A parcel found by its size alone can be a stranger's land.
+  const named = namedParcels(`${o.title} ${o.text}`);
+  const found = (result.matches ?? []).flatMap((m) =>
+    (m.parcels ?? [m.parcel]).map((p) => p.number),
+  );
+  const doubt = [];
+  if (found.length && !found.some((n) => named.has(n))) {
+    if (named.size) {
+      doubt.push(
+        `Flurstück unsicher: Die Anzeige nennt ${[...named].join(', ')}, gefunden wurde ${found.join(', ')}.`,
+      );
+      if (status !== 'abgelehnt') status = 'nicht prüfbar';
+    } else {
+      doubt.push('Flurstück unsicher: nur über die Größe zugeordnet.');
+      if (status !== 'abgelehnt' && !BUILDING_LAND.test(`${o.title} ${o.text}`))
+        status = 'nicht prüfbar';
+    }
+  }
+  const closed = status === 'abgelehnt' || status === 'nicht prüfbar';
   return {
     status,
-    max_price_eur: status === 'abgelehnt' || status === 'nicht prüfbar' ? null : limit,
-    reasons: flaws.length && status === 'nicht prüfbar' ? [...flaws, ...reasons] : reasons,
+    max_price_eur: closed ? null : limit,
+    reasons: [...(flaws.length && status === 'nicht prüfbar' ? flaws : []), ...doubt, ...reasons],
+    ...(doubt.length ? { parcel_doubt: doubt[0] } : {}),
   };
 }
 
@@ -154,7 +262,12 @@ async function addAreas(offers, read, budget_eur) {
   const open = offers
     .filter((o) => o.source === 'zvnow' && !o.area_m2 && o.price_eur <= budget_eur)
     .slice(0, MARKET.zvnow_details);
-  for (const o of open) o.area_m2 = await read.get(o.url, zvnowArea);
+  // The same page names the parcel and what the appraiser says about it.
+  for (const o of open) {
+    const detail = await read.get(o.url, zvnowDetail);
+    o.area_m2 = detail?.area_m2 ?? null;
+    if (detail?.text) o.text = detail.text;
+  }
 }
 
 export async function scanMarket({
@@ -197,12 +310,14 @@ export async function scanMarket({
       );
     }
     errors.push(...read.errors);
-    all.push(...land.map(({ land: _, ...o }) => ({ ...o, kind: kindOf(o) })));
+    all.push(...land.map(({ land: _, ...o }) => ({ ...priceCheck(o), kind: kindOf(o) })));
   }
   // Fuller sources come first, so their entry is the one that stays.
   const order = Object.keys(SOURCES);
   all.sort((a, b) => order.indexOf(a.source) - order.indexOf(b.source));
-  const within = (o) => o.price_eur > 0 && o.price_eur <= budget_eur;
+  // Offers without a named price are kept and shown as "Preis erfragen".
+  const within = (o) =>
+    o.price_kind === 'anfrage' || (o.price_eur > 0 && o.price_eur <= budget_eur);
   const offers = mergeOffers(all).filter(within);
   for (const [name, s] of Object.entries(stats)) {
     s.in_budget = all.filter((o) => o.source === name && within(o)).length;
@@ -277,6 +392,7 @@ const PRICE = {
   unklar: '(Preis unklar)',
   erbbau: '(Erbbaurecht)',
   pacht_jahr: 'Pacht/Jahr',
+  anfrage: '',
 };
 const HEAD = `| Stand | Angebot | Ort | Preis | m² | €/m² | Höchstens | Hinweis |\n| --- | --- | --- | --- | --- | --- | --- | --- |`;
 function row(o, median) {
@@ -289,10 +405,11 @@ function row(o, median) {
     o.deadline ? `Termin ${o.deadline}` : null,
     o.bid_eur ? `Höchstgebot bisher ${euro(o.bid_eur)}` : null,
     o.note,
+    o.parcel_doubt,
     ...(o.faults ?? []),
     o.status === 'nicht prüfbar' && !o.faults?.includes(o.reasons[0]) ? o.reasons[0] : null,
   ].filter(Boolean);
-  return `| ${o.is_new ? 'NEU, ' : ''}${o.status} | [${safe(o.title).slice(0, 90)}](${o.url}) | ${safe(o.location)} | ${euro(o.price_eur)} ${PRICE[o.price_kind]} | ${o.area_m2 ? num(o.area_m2) : '–'} | ${o.eur_m2 != null ? num(o.eur_m2) : '–'} | ${o.max_price_eur ? euro(o.max_price_eur) : '–'} | ${safe(hints.join('; '))} |`;
+  return `| ${o.is_new ? 'NEU, ' : ''}${o.status} | [${safe(o.title).slice(0, 90)}](${o.url}) | ${safe(o.location)} | ${o.price_eur ? `${euro(o.price_eur)} ${PRICE[o.price_kind]}` : 'Preis erfragen'} | ${o.area_m2 ? num(o.area_m2) : '–'} | ${o.eur_m2 != null ? num(o.eur_m2) : '–'} | ${o.max_price_eur ? euro(o.max_price_eur) : '–'} | ${safe(hints.join('; '))} |`;
 }
 const table = (list, medians) => [HEAD, ...list.map((o) => row(o, medians[o.kind]))].join('\n');
 
@@ -316,6 +433,10 @@ export function marketMarkdown({ budget_eur, stats, medians, offers, errors }) {
     .sort((a, b) => (a.deadline ?? '9999').localeCompare(b.deadline ?? '9999'))
     .slice(0, MARKET.dates);
   const lease = cheap(open.filter((o) => o.price_kind === 'pacht_jahr'));
+  const unclear = cheap(open.filter((o) => o.note?.includes('Preis unklar')));
+  const asking = open
+    .filter((o) => o.price_kind === 'anfrage')
+    .sort((a, b) => (a.deadline ?? '9999').localeCompare(b.deadline ?? '9999'));
   return [
     `# Grundstücksmarkt bis ${euro(budget_eur)}`,
     `${offers.length} Angebote nach Entdoppelung. Ein niedriger Preis je m² ist nur ein Anlass zum Nachsehen: Zufahrt, Baurecht, Zustand und Verkaufsstand sind ungeprüft.`,
@@ -334,6 +455,10 @@ export function marketMarkdown({ budget_eur, stats, medians, offers, errors }) {
           '## Nächste Termine: Gebote und Versteigerungen (Preis ist nicht der Kaufpreis)',
           table(soonest, medians),
         ]
+      : []),
+    ...(asking.length ? ['## Preis erfragen', table(asking, medians)] : []),
+    ...(unclear.length
+      ? ['## Preis unklar (nicht als auffällig gewertet)', table(unclear, medians)]
       : []),
     ...(lease.length ? ['## Pacht', table(lease, medians)] : []),
     ...(errors.length
