@@ -292,5 +292,119 @@
     "url": "https://www.westlicheboerde.de/Bauen-Wohnen/Immobilienverzeichnis/Grundst%C3%BCcke/",
     "details": 14,
     "postcode": "39397"
+  },
+  {
+    "town": "Seifhennersdorf",
+    "state": "sn",
+    "url": "https://www.seifhennersdorf.de/wohnen-leben/immobilien-grundstuecke",
+    "postcode": "02782"
+  },
+  {
+    "town": "Waltershausen",
+    "state": "th",
+    "url": "https://www.waltershausen.de/rathaus/ausschreibungen/",
+    "postcode": "99880"
+  },
+  {
+    "town": "Triptis",
+    "state": "th",
+    "url": "https://www.triptis.de/seite/516187/baugrundst%C3%BCcke.html",
+    "postcode": "07819"
+  },
+  {
+    "town": "Schleiz",
+    "state": "th",
+    "url": "https://www.schleiz.de/wirtschaft-bauen-umwelt/immobilien/innenstadtgrundstuecke-in-schleiz-angebote-exposes",
+    "postcode": "07907"
+  },
+  {
+    "town": "Lübben",
+    "state": "br",
+    "url": "https://www.luebben.de/stadt-luebben/de/buergerservice/aktuelles/veraeusserung-grundstuecke/",
+    "postcode": "15907"
+  },
+  {
+    "town": "Amt Lebus",
+    "state": "br",
+    "url": "https://www.amt-lebus.de/immobilien/index/kategorie/cat/8/grundstueck",
+    "postcode": "15326"
+  },
+  {
+    "town": "Schönewalde",
+    "state": "br",
+    "url": "https://www.schoenewalde.de/immobilien/index.php",
+    "postcode": "04916"
+  },
+  {
+    "town": "Wittstock",
+    "state": "br",
+    "url": "https://www.wittstock.de/immobilien/index.php",
+    "postcode": "16909"
+  },
+  {
+    "town": "Wolgast",
+    "state": "mv",
+    "url": "https://www.wolgast.de/wirtschaft/wohnimmobilien/-bebauungsgebiete/",
+    "postcode": "17438"
+  },
+  {
+    "town": "Anklam",
+    "state": "mv",
+    "url": "https://www.anklam.de/Rathaus/Ausschreibungen/Grundst%C3%BCcksausschreibungen/",
+    "postcode": "17389"
+  },
+  {
+    "town": "Ueckermünde",
+    "state": "mv",
+    "url": "https://www.ueckermuende.de/bauen-wirtschaft/bauen-wohnen/baugrundstuecke/",
+    "postcode": "17373"
+  },
+  {
+    "town": "Eggesin",
+    "state": "mv",
+    "url": "https://www.eggesin.de/immobilien-wohnen/verkauf/",
+    "postcode": "17367"
+  },
+  {
+    "town": "Dargun",
+    "state": "mv",
+    "url": "https://www.dargun.de/immobilien-grundstuecke.html",
+    "postcode": "17159"
+  },
+  {
+    "town": "Strasburg (Uckermark)",
+    "state": "mv",
+    "url": "https://www.strasburg.de/rathaus/bauen-und-wohnen/immobilien-und-grundstuecke",
+    "postcode": "17335"
+  },
+  {
+    "town": "Neustadt-Glewe",
+    "state": "mv",
+    "url": "https://www.neustadt-glewe.de/Das-Amt/Aktuelles/Baugrundst%C3%BCcke-in-Neustadt-Glewe.php?ModID=255&FID=3279.1026.1",
+    "postcode": "19306"
+  },
+  {
+    "town": "Schwalmstadt",
+    "state": "he",
+    "url": "https://schwalmstadt.de/buergerinformationen/wirtschaft-bauen-verkehr/bauen/baugebiete.html",
+    "postcode": "34613"
+  },
+  {
+    "town": "Sontra",
+    "state": "he",
+    "url": "https://www.sontra.de/immobilien/index/kategorie/cat/6/bauland",
+    "postcode": "36205"
+  },
+  {
+    "town": "Sondershausen",
+    "state": "th",
+    "url": "https://www.sondershausen.de/grundst%C3%BCcke-und-immobilien.html",
+    "postcode": "99706"
+  },
+  {
+    "town": "Roßwein",
+    "state": "sn",
+    "url": "https://www.rosswein.de/wirtschaft/immobilien/",
+    "postcode": "04741"
   }
 ]

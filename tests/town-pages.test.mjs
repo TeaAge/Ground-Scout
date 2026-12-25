@@ -4,9 +4,11 @@ import { SOURCES, townOffers, reader } from '../src/market-sources.mjs';
 import {
   buildWords,
   deadlineOf,
+  duties,
   parcelWords,
   readBlock,
   townFile,
+  townFiles,
   townPage,
 } from '../src/town-pages.mjs';
 import towns from '../src/town-offers.json' with { type: 'json' };
@@ -168,4 +170,113 @@ test('a long town list is read over its pages, without session numbers', async (
     ],
   );
   assert.ok(asked.every((url) => !url.includes(session)));
+});
+
+test('a file behind a link is no page; "?file=a.pdf" is a file, named by the line above', () => {
+  assert.deepEqual(townPage('%PDF-1.7 <a', context).inline, []);
+  assert.deepEqual(townPage('PK\u0003\u0004', context).follow, []);
+  const page = townPage(
+    `<html class="no-cookie-consent"><body><main>
+    <p>Zwei Baugrundstücke laut Bebauungsplan Nr. 7</p>
+    <p><a href="grundstuecke?file=files/2025/Dorfheide-3.pdf">Dorfheide-3.pdf (238,9 KiB)</a></p></main></body></html>`,
+    context,
+  );
+  assert.equal(page.follow.length, 0);
+  assert.deepEqual(
+    page.listed.map((o) => o.title),
+    ['Musterdorf: Zwei Baugrundstücke laut Bebauungsplan Nr. 7'],
+  );
+});
+
+test('files of an offer page without figures are read, two at most', async () => {
+  const link = (n) => `<a href="/dateien/Anzeige_${n}.pdf">Anzeige_${n}.pdf</a>`;
+  const sub = `<main><h1>Baugrundstücke in Kleindorf</h1>${[1, 2, 3].map(link).join('')}</main>`;
+  assert.equal(townFiles(sub, context).length, 2);
+  assert.deepEqual(townFiles(sub.replace('Baugrundstücke', 'Bebautes Grundstück'), context), []);
+  const fetcher = async (url) => ({
+    text: url.endsWith('/liste')
+      ? '<main><a href="/grundstueck-1">Baugrundstück 1</a></main>'
+      : sub,
+  });
+  const towns = [{ town: 'Klein', state: 'br', url: 'https://klein.example.test/liste' }];
+  const read = reader('gemeinde', { fetcher, pauseMs: 0 });
+  const offers = await townOffers(read, { fetcher, pauseMs: 0, today: '2026-12-25', towns });
+  assert.deepEqual(
+    offers.map((o) => o.url),
+    [1, 2].map((n) => `https://klein.example.test/dateien/Anzeige_${n}.pdf`),
+  );
+});
+
+test('a price list in a file gives one offer per parcel', () => {
+  const listed = { url: 'https://town.example.test/a.pdf', title: 'Musterdorf: Baugrundstücke' };
+  const found = townFile(
+    `Die Stadt verkauft Baugrundstücke. Der Verkaufspreis beträgt 60,00 EUR je Quadratmeter.
+    Fläche in m² Kaufpreis gesamt
+    Parzelle 1 1.011 60.660 EUR
+    Parzelle 2 930 55.800 EUR`,
+    listed,
+    context,
+  );
+  assert.deepEqual(
+    found.map((o) => [o.area_m2, o.price_eur, o.url.split('#')[1]]),
+    [
+      [1011, 60660, 'parzelle-1'],
+      [930, 55800, 'parzelle-2'],
+    ],
+  );
+});
+
+test('size and price of different plots are not mixed', () => {
+  const { inline } = townPage(
+    `<main><h3>
+    <span>Stadtteil Nordheim</span></h3><p>Bauplatzgröße 630 m²</p><p>Preise / qm auf Anfrage</p>
+    <h3>
+    <span>Stadtteil Südheim</span></h3><p>Bauplatzgröße 661 m² bis 810 m²</p><p>Preise / qm 50,00 €/m²</p></main>`,
+    context,
+  );
+  assert.deepEqual(
+    inline.map((o) => [o.area_m2, o.price_eur]),
+    [
+      [630, null],
+      [661, 33050],
+    ],
+  );
+  const one = readBlock(
+    {
+      title: 'Bauland',
+      text: 'Bauplatzgröße 630 m², Preis auf Anfrage\nBauplatzgröße 700 m², 50 €/m²',
+    },
+    context,
+  );
+  assert.deepEqual([one.price_eur, one.price_kind, one.note], [null, 'anfrage', '']);
+});
+
+test('"für 42.200,- €", buildings, house headings and statutes', () => {
+  const read = (title, text) => readBlock({ title, text }, context);
+  assert.equal(read('Bauplatz', 'Das Grundstück wird für 42.200,- € verkauft.').price_eur, 42200);
+  assert.equal(read('Bauplatz', '500 m². Gutachten für 900 € Gebühr.').price_eur, null);
+  assert.equal(read('Gewerbefläche mit Bestandshallen', '900 m²'), null);
+  assert.equal(read('Grundstück', 'Fläche 900 m² mit Bestandsgebäude.'), null);
+  assert.equal(read('Einfamilienhaus Beispielweg 4', 'Grundstücksgröße 500 m²'), null);
+  assert.equal(read('Flurstück 3', '16.06.2022\nEinfamilienhaus\nBeispielweg 4\n172 m²'), null);
+  assert.equal(read('Satzung für Baugrundstücke', '500 m²'), null);
+  assert.equal(read('Vergabekriterien Bauplätze', '500 m²'), null);
+  const rows = [1, 2, 3, 4].map((n) => `<p>Flurstück: ${n} Größe: 200 m²</p>`);
+  const table = townPage(
+    `<main><p>Einfamilienhaus</p><p>Beispielweg 4</p>${rows.join('')}</main>`,
+    context,
+  );
+  assert.equal(table.inline.length, 3);
+});
+
+test('a denied duty is no duty', () => {
+  assert.deepEqual(
+    duties('Eine Bauverpflichtung besteht nicht. Altlasten sind nicht bekannt.'),
+    [],
+  );
+  assert.deepEqual(duties('Keine Bauverpflichtung, ohne Provision.'), []);
+  assert.deepEqual(duties('Bauverpflichtung von drei Jahren, Altlastenverdacht'), [
+    'Bauverpflichtung',
+    'Altlast',
+  ]);
 });

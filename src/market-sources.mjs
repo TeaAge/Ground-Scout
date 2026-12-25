@@ -21,6 +21,7 @@ import {
   parcelWords,
   townDetail,
   townFile,
+  townFiles,
   townPage,
 } from './town-pages.mjs';
 import TOWNS from './town-offers.json' with { type: 'json' };
@@ -1780,13 +1781,20 @@ export async function townOffers(
           `${town}: Grenze von Unterseiten oder Dateien erreicht, ${page.cut} ausgelassen.`,
         );
       const found = [...page.inline];
+      const files = [...page.listed];
       for (const [link, label] of page.follow) {
-        const read = (html) => townDetail(html, { ...context, url: link, label });
-        const detail = await own.get(link, read, ONE_PAGE);
-        if (detail) found.push(detail);
+        const read = (html) => {
+          const at = { ...context, url: link, label };
+          const detail = townDetail(html, at);
+          return { detail, files: detail ? [] : townFiles(html, at) };
+        };
+        const got = await own.get(link, read, ONE_PAGE);
+        if (got?.detail) found.push(got.detail);
+        for (const file of got?.files ?? [])
+          if (files.length < TOWN.files && !files.some((f) => f.url === file.url)) files.push(file);
       }
       const listed = [];
-      for (const file of page.listed) {
+      for (const file of files) {
         const readFile = async (text, _, r) => {
           const pages =
             r.bytes && /^%PDF/.test(Buffer.from(r.bytes.slice(0, 5)).toString('latin1'));
@@ -1797,7 +1805,7 @@ export async function townOffers(
           return townFile(said.join('\n'), file, context) ?? 'past';
         };
         const got = await own.get(file.url, readFile, { ...ONE_PAGE, max_bytes: TOWN.file_bytes });
-        if (got !== 'past') listed.push(got ?? file);
+        if (got !== 'past') listed.push(...[got ?? file].flat());
       }
       // Overview and offer page can name the same land: then only the entry with a price stays.
       const priced = new Set(found.filter((o) => o.price_eur).map((o) => o.area_m2));
