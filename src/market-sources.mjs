@@ -84,7 +84,7 @@ const postcodeOf = (text) => /\b(?!00000)\d{5}\b/.exec(text ?? '')?.[0] ?? null;
 
 // Many portal adverts are really lots of a forced sale or an auction: the number is no price.
 const COURT =
-  /zuschlag ist gegebenenfalls|anfragen (?:ohne|können nur mit angabe einer) telefonnummer|zwangsversteiger|amtsgericht|verkehrswert|genutztes grundstück:/i;
+  /zuschlag ist gegebenenfalls|anfragen (?:ohne|können nur mit angabe einer) telefonnummer|zwangsversteiger|amtsgericht|verkehrswert|genutzte[ns]? grundstücke?:/i;
 const AUCTION = /versteigerung|auktion|startpreis/i;
 const BIDS =
   /mindestgebot|mindestpreis|bieterverfahren|gebotsverfahren|gegen gebot|höchstgebot|höchste gebot|nachverkauf/i;

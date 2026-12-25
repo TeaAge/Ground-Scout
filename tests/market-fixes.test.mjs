@@ -10,6 +10,7 @@ import {
   passedAtPrice,
   refitKind,
 } from '../src/market-scan.mjs';
+import { offer } from '../src/market-sources.mjs';
 import { marketShort } from '../src/market-short.mjs';
 import { judgePlot } from '../src/plot-finder.mjs';
 
@@ -208,4 +209,15 @@ test('agricultural and forestry land is no "other" and takes the lowest value', 
   assert.ok(compare.value <= landLevel('he', 'acker').eur_m2);
   // No meadow or forest value in Bavaria: the arable value alone would flatter.
   assert.equal(comparisonOf({ ...o, state: 'by' }), null);
+});
+
+test('the court heading in the plural names a valuation, no price', () => {
+  const kind = (text) =>
+    offer({ source: 'sueddeutsche', url: 'u', title: 'Grünland', text, price_eur: 10300 })
+      .price_kind;
+  assert.equal(
+    kind('land- und forstwirtschaftlich genutzte Grundstücke: Nähe Quellenweg'),
+    'verkehrswert',
+  );
+  assert.equal(kind('Landwirtschaftlich genutzte Grundstücke am Ortsrand'), 'fest');
 });
