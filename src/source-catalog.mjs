@@ -71,6 +71,8 @@ const EXPANDED_SOURCES = [
     state: 'all',
     url: 'https://land.immo/',
     role: 'land_marketplace',
+    // Its terms (§ 7) forbid automated reading.
+    enabled: false,
   },
   {
     id: 'select_auktionen',
