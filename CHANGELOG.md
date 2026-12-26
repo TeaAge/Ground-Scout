@@ -4,6 +4,7 @@ Neueste Änderungen zuerst. Ältere Prüfberichte liegen in [docs/archiv](docs/a
 
 ## Investitionssuche für kleine Budgets
 
+- `landuse` ordnet Gerichtslose nicht mehr einem gleichnamigen Dorf fern vom Gericht zu.
 - `market` erkennt ein stehendes Haus auch, wenn die Flächenangabe davor einen Tausenderpunkt hat („1.250 m² und ist mit einer Doppelhaushälfte bebaut“).
 - `plots` nennt keinen Höchstpreis und keine Rendite mehr, wenn das nur nach Größe gefundene Flurstück steil, überschwemmt oder wahrscheinlich ein fremdes ist.
 - Thüringen: Nennt ein Angebot nur Dorf und Fläche, liest das Werkzeug die Lage des Dorfs aus den Richtwertzonen und sucht dort das passende Flurstück, auch als Paar aus einem geteilten alten Flurstück (`src/village-parcels.mjs`).

@@ -239,3 +239,31 @@ test('a field too dear for the budget is turned down', () => {
   const f = judgeField({ price_eur: 24000, area_m2: 3000, state: 'he', faults: [] });
   assert.equal(f.verdict, 'abgelehnt');
 });
+
+test('a village of the same name near another town is not the lot', async () => {
+  const at = (n, plz, ort) =>
+    item({
+      id: String(n),
+      slug: `000${n}K0001-2026-amtsgericht-bayreuth`,
+      bundesland: 'bayern',
+      plz,
+      ort,
+      location: null,
+    });
+  const items = [
+    at(1, '95444', 'Bayreuth'),
+    at(2, '95445', 'Bayreuth'),
+    at(3, '95447', 'Bayreuth'),
+    // The site looked "Pettendorf" up by name and found the one near Regensburg.
+    { ...at(4, null, 'Pettendorf'), location: { x: 12.0, y: 49.06 } },
+    // A postcode in another state than the court.
+    at(5, '42399', 'Wuppertal'),
+  ];
+  const { fields } = await findLandUse({
+    fetcher: async () => ({ text: JSON.stringify({ items, totalPages: 1, total: items.length }) }),
+    reader: async () => ({ pages: [], errors: [] }),
+    pauseMs: 0,
+  });
+  assert.deepEqual([...new Set(fields.map((f) => f.town.name ?? f.town))], ['Bayreuth']);
+  assert.equal(fields.length, 3);
+});

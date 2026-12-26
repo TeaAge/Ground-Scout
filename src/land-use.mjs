@@ -11,9 +11,10 @@ import {
   requiredRent,
   yardRentYear,
 } from './court-yards.mjs';
-import { distanceKm, postalCenter } from './geography.mjs';
+import { distanceKm, postalCenter, postalLocation, stateNear } from './geography.mjs';
 import { HARVEST_EVIDENCE, evaluateHarvestGarden, harvestField } from './harvest-garden.mjs';
 import { classifiedCards, classifiedOffer, readPages } from './live-offers.mjs';
+import { settlePoints } from './market-sources.mjs';
 import { fetchPublic } from './network.mjs';
 import { withAge } from './offer-age.mjs';
 
@@ -116,6 +117,21 @@ export function judgeYard(lot, { budget_eur = 25000 } = {}) {
   };
 }
 
+// A village of the same name elsewhere is near another town: such a lot keeps no point.
+function placed(lots) {
+  for (const lot of lots) {
+    const at = lot.postcode && postalLocation(lot.postcode);
+    if (
+      at &&
+      lot.state !== 'unknown' &&
+      at.state !== lot.state &&
+      !stateNear(lot.state, at.latitude, at.longitude)
+    )
+      Object.assign(lot, { postcode: null, latitude: null, longitude: null });
+  }
+  return settlePoints(lots, lots);
+}
+
 export async function findLandUse({
   budget_eur = 25000,
   pages = 2,
@@ -127,7 +143,7 @@ export async function findLandUse({
     courtLots({ fetcher, pauseMs }),
     reader(fieldPages(pages), classifiedCards, { fetcher, pauseMs: pauseMs && 350 }),
   ]);
-  const lots = feed.items.map(parseCourtLot);
+  const lots = placed(feed.items.map(parseCourtLot));
   const courtFields = lots.flatMap((lot) => {
     const field = harvestField({
       title: lot.title,
