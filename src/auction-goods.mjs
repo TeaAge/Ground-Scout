@@ -281,11 +281,18 @@ export function remember(old, { awards, cards, today }) {
       first_seen: ads[c.id]?.first_seen ?? today,
       gone: null,
     };
-  for (const [id, a] of Object.entries(ads)) if (!live.has(id) && !a.gone) a.gone = today;
+  // A run that read no advert at all says nothing about which ones are gone.
+  if (cards.length)
+    for (const [id, a] of Object.entries(ads)) if (!live.has(id) && !a.gone) a.gone = today;
   return { awards: [...known.values()], ads };
 }
 
-export async function findGoods({ memory = null, fetcher, pauseMs = 150 } = {}) {
+export async function findGoods({
+  memory = null,
+  budget_eur = Infinity,
+  fetcher,
+  pauseMs = 150,
+} = {}) {
   const options = { workers: 3, pauseMs, ...(fetcher && { fetcher }) };
   const terms = [...new Set(SERIES.flatMap((s) => s.terms))];
   const [awardPage, lists, adPages] = await Promise.all([
@@ -342,7 +349,14 @@ export async function findGoods({ memory = null, fetcher, pauseMs = 150 } = {}) 
       lots: lists.pages.flatMap((p) => p.value.candidates).length,
       ads: cards.length,
     },
-    series: SERIES.map((s) => assessSeries(s, { cards, awards: state.awards, lots })),
+    series: SERIES.map((s) => assessSeries(s, { cards, awards: state.awards, lots })).map((s) => ({
+      ...s,
+      lots: s.lots.map((l) =>
+        l.verdict === 'nur bis Höchstgebot' && l.bid.max_net_eur * 1.19 > budget_eur
+          ? { ...l, verdict: 'über Budget' }
+          : l,
+      ),
+    })),
     unknown: unknownSeries(all),
     errors: [...awardPage.errors, ...lists.errors, ...adPages.errors, ...details.errors],
     memory: state,
@@ -365,6 +379,8 @@ export function goodsMarkdown({ today, read, series, unknown, errors }) {
     `Gelesen: ${read.awards} Zuschläge, ${read.lots} offene Lose, ${read.ads} Anzeigen. Bieten dürfen nur Gewerbetreibende. Gebote sind netto, dazu kommen 19 % Umsatzsteuer. Das Höchstgebot lässt nach allen Kosten und 25 € je Arbeitsstunde im Plan 15 % Gewinn und im schlechten Fall keinen Verlust.`,
     '',
   ];
+  if (!read.ads)
+    out.push('Keine Anzeigen gelesen: kein Preisvergleich möglich, nur Zuschläge gesammelt.', '');
   if (good.length) {
     out.push(
       '| Los | Ort | Frist | Höchstgebot netto | Chance |',

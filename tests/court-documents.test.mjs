@@ -218,3 +218,11 @@ test('a listed building is named, a listed neighbour is not', () => {
   );
   assert.ok(!said('Das Gebäude steht nicht unter Denkmalschutz.').includes(line));
 });
+
+test('reads a land value named for building land', () => {
+  const said = 'Der Bodenrichtwert für baureifes Land beträgt laut Gutachterausschuss 28,00 €/m².';
+  assert.equal(facts(said).land_value_eur_m2, 28);
+  // A date in between could be taken for the value: such a sentence stays unread.
+  const dated = 'Der Bodenrichtwert für baureifes Land beträgt zum 01.01.2024 28,00 €/m².';
+  assert.equal(facts(dated).land_value_eur_m2, null);
+});

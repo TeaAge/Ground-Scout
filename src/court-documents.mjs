@@ -107,6 +107,7 @@ const either = (yes, no) => (yes === no ? null : yes);
 
 const LAND_VALUE = [
   /Bodenrichtwert(?: von| beträgt|:) ?(?:rd\. |ca\. )?(\d{1,4}(?:[.,]\d{1,2})?) ?(?:€|EUR|Euro) ?\/ ?(?:m²|m2|qm)/giu,
+  /Bodenrichtwert für (?:baureifes Land|Bauland|Wohnbauland)[^0-9€]{0,40}?beträgt[^0-9€]{0,60}?(\d{1,4}(?:,\d{1,2})?) ?(?:€|EUR|Euro) ?\/ ?(?:m²|m2|qm)/giu,
   // A value set as a figure of its own below the sentence about the value map.
   /Bodenrichtwertkarte[^0-9€]{0,60}?(\d{1,4}(?:,\d{1,2})?) ?€ ?\/ ?m²/giu,
 ];

@@ -4,6 +4,7 @@ Neueste Änderungen zuerst. Ältere Prüfberichte liegen in [docs/archiv](docs/a
 
 ## Investitionssuche für kleine Budgets
 
+- `auctions` nimmt `--budget` an und sammelt Zuschläge auch dann, wenn keine Anzeigen gelesen werden.
 - `landuse` ordnet Gerichtslose nicht mehr einem gleichnamigen Dorf fern vom Gericht zu.
 - `market` erkennt ein stehendes Haus auch, wenn die Flächenangabe davor einen Tausenderpunkt hat („1.250 m² und ist mit einer Doppelhaushälfte bebaut“).
 - `plots` nennt keinen Höchstpreis und keine Rendite mehr, wenn das nur nach Größe gefundene Flurstück steil, überschwemmt oder wahrscheinlich ein fremdes ist.

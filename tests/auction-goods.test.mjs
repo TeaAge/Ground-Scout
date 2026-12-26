@@ -148,4 +148,18 @@ test('Serienlauf ohne Internet: ganze Losliste, Bericht mit Los und Frist', asyn
   assert.deepEqual(r.errors, []);
   assert.match(goodsMarkdown(r), /TREFFER: 1 offene Lose[\s\S]*SHOW_AUS=2702270&SHOW_LOS=16/);
   assert.equal(r.memory.awards.length, 3);
+  const small = await findGoods({ fetcher, pauseMs: 0, budget_eur: 100 });
+  assert.match(goodsMarkdown(small), /KEINE TREFFER/);
+  // Without adverts the awards are still collected, and no known advert counts as gone.
+  const bare = await findGoods({
+    memory: r.memory,
+    fetcher: async (url) => {
+      if (/kleinanzeigen/.test(url)) throw new Error('ausgeschaltet');
+      return fetcher(url);
+    },
+    pauseMs: 0,
+  });
+  assert.match(goodsMarkdown(bare), /Keine Anzeigen gelesen/);
+  assert.equal(bare.memory.awards.length, 3);
+  assert.ok(Object.values(bare.memory.ads).every((a) => a.gone === null));
 });
