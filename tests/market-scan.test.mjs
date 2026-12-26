@@ -243,6 +243,20 @@ test('houses out, kinds from the title first', () => {
   assert.equal(isHouse({ title: 'Wohnhausruine' }), true);
   assert.equal(isHouse({ title: 'Bauplatz für Ihr Einfamilienhaus' }), false);
   assert.equal(isHouse({ title: 'Wiese zwischen Wohnhäusern' }), false);
+  assert.equal(
+    isHouse({
+      title: 'Baureifes Land',
+      text: 'Das Grundstück umfasst 1.250 m² und ist mit einer Doppelhaushälfte aus dem Baujahr 1900 bebaut.',
+    }),
+    true,
+  );
+  assert.equal(
+    isHouse({
+      title: 'Baureifes Land',
+      text: 'Das Grundstück umfasst 1.250 m² und kann mit einer Doppelhaushälfte bebaut werden.',
+    }),
+    false,
+  );
   assert.equal(kindOf({ title: 'Garten am Waldrand' }), 'garten');
   assert.equal(kindOf({ title: 'Unbebautes Grundstück', text: 'mit Garage' }), 'sonstiges');
 });

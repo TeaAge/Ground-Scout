@@ -169,10 +169,11 @@ const PULLED_DOWN =
 export const houseStands = (text) => STANDS.test(text ?? '') && !PULLED_DOWN.test(text ?? '');
 const houseLot = (o) =>
   !(o.category === 'garage' && /garage|stellpl|carport|parker/i.test(o.title)) && isHouse(o);
-export function isHouse({ title: full, text }) {
+export function isHouse({ title: full, text: whole }) {
+  // The dot in "1.250 m²" ends no sentence.
+  const text = String(whole ?? '').replace(/(\d)\.(?=\d{3}(?!\d))/g, '$1');
   if (houseStands(text)) return true;
-  if (BUILT_SAYS.test(withoutStores(text ?? '')) || /mietwohngrundst/i.test(full ?? ''))
-    return true;
+  if (BUILT_SAYS.test(withoutStores(text)) || /mietwohngrundst/i.test(full ?? '')) return true;
   const title = withoutStores(String(full ?? '').replace(ONLY_PLANNED, ' '));
   if (BUILT.test(title)) return true;
   if (/wohnung(?![\p{L}])/iu.test(title) && !/grundst|bauplatz|bauland/i.test(title)) return true;
