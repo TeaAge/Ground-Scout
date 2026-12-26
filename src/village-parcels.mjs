@@ -40,7 +40,7 @@ export const villageURL = ({ town, village }, date = LIST.date) =>
     REQUEST: 'GetFeature',
     TYPENAMES: 'boris:bodenrichtwertzone',
     NAMESPACES: `xmlns(boris,${NS})`,
-    FILTER: `<fes:Filter xmlns:fes="http://www.opengis.net/fes/2.0" xmlns:boris="${NS}"><fes:And>${same('STICHTAG', date)}${same('GEMEINDENAME', town)}${same('GEMARKUNGSNAME', village)}${same('ENTWICKLUNGSZUSTAND', 'Baureifes Land (B)')}</fes:And></fes:Filter>`,
+    FILTER: `<fes:Filter xmlns:fes="http://www.opengis.net/fes/2.0" xmlns:boris="${NS}"><fes:And>${same('STICHTAG', date)}${town ? same('GEMEINDENAME', town) : ''}${same('GEMARKUNGSNAME', village)}${same('ENTWICKLUNGSZUSTAND', 'Baureifes Land (B)')}</fes:And></fes:Filter>`,
   })}`;
 
 // The boxes around the zones for homes and mixed use, without holiday parks and works outside.
@@ -88,14 +88,19 @@ export function villageTiles(boxes, { tile_m, tiles } = VILLAGE_PARCELS) {
 }
 
 const kept = new WeakMap();
-// All parcels of the village; null where it is too large. Asked for once per run.
-export async function villageParcels(place, fetcher) {
+const FAR_M = 15_000;
+// All parcels of the village; null where it is too large. Asked for once per run. Without its
+// municipality a village of the same name far from the given point is another one.
+export async function villageParcels(place, fetcher, spot = null) {
   if (!kept.has(fetcher)) kept.set(fetcher, new Map());
   const known = kept.get(fetcher);
-  const id = `${place.town}|${place.village}`;
+  const id = `${place.town ?? spot}|${place.village}`;
   if (!known.has(id)) {
     const options = { maxBytes: VILLAGE_PARCELS.max_bytes, timeout_ms: 60_000 };
-    const boxes = readVillage((await fetcher(villageURL(place), options)).text);
+    const boxes = readVillage((await fetcher(villageURL(place), options)).text).filter(
+      ([[a, b], [c, d]]) =>
+        !spot || Math.hypot((a + b) / 2 - spot[0], (c + d) / 2 - spot[1]) <= FAR_M,
+    );
     const tiles = villageTiles(boxes);
     const found = new Map();
     for (const tile of tiles ?? []) {

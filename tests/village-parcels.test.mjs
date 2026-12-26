@@ -4,6 +4,7 @@ import {
   readVillage,
   villageMatch,
   villageOf,
+  villageParcels,
   villageTiles,
   villageURL,
 } from '../src/village-parcels.mjs';
@@ -126,4 +127,23 @@ test('two pieces of one old parcel go before neighbours that happen to add up', 
   const two = { text: 'Das Grundstück besteht aus zwei Flurstücken.' };
   assert.deepEqual(numbers(list, two), ['146/3+146/1']);
   assert.deepEqual(numbers(list.slice(2), two), ['20+21']);
+});
+
+test('without its municipality only the village near the point counts', async () => {
+  const asked = [];
+  const fetcher = async (url) => {
+    asked.push(url);
+    return {
+      text: url.includes('boris_wfs')
+        ? `<wfs:FeatureCollection>${zone('MI', '600000 5600000 600500 5600400')}${zone('MI', '700000 5600000 700500 5600400')}`
+        : '<wfs:FeatureCollection></wfs:FeatureCollection>',
+    };
+  };
+  const there = await villageParcels({ village: 'Tannrod' }, fetcher, [601000, 5601000]);
+  assert.equal(there.boxes.length, 1);
+  assert.equal(asked.length, 2);
+  assert.doesNotMatch(new URL(asked[0]).searchParams.get('FILTER'), /GEMEINDENAME/);
+  // Asked for once per run.
+  await villageParcels({ village: 'Tannrod' }, fetcher, [601000, 5601000]);
+  assert.equal(asked.length, 2);
 });

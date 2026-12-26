@@ -838,7 +838,15 @@ async function facts(o, stated, fetcher, from = null, districts = null) {
       stated.length === 1 && !one.area_m2 ? { ...one, area_m2: o.area_m2, soft: true } : one;
     const lookUp = async (asked) => {
       if (state === 'he') return hessianParcel(asked, spot, fetcher, districts);
-      if (state === 'th') return thuringianParcel(asked, spot, fetcher, codes.get(s.district));
+      if (state === 'th') {
+        // The named village is found by its zones, wherever the point of the source lies; that
+        // takes a few requests where the squares around the point take up to 25.
+        const there =
+          !OPEN_LAND[o.kind] && (await villageParcels({ village: s.district }, fetcher, spot));
+        const inVillage = there && pickParcel(there.parcels, asked, { spot });
+        if (inVillage?.parcel) return inVillage;
+        return thuringianParcel(asked, spot, fetcher, codes.get(s.district));
+      }
       const { text } = await fetcher(lookupURL(state, asked, spot), REGISTER);
       if (!/FeatureCollection/.test(text ?? '')) throw new Error('Kataster nicht lesbar');
       const code = codes.get(s.district);
